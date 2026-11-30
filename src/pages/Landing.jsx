@@ -149,11 +149,12 @@ export default function Landing({ embedded = false }) {
             <a href="#planos">Planos</a>
           </nav>
           {/* Dentro do site da Zadok, o cabeçalho da marca-mãe já tem o "Falar com a Zadok". */}
-          {!embedded && (
-            <div className="site-actions">
-              <Cta className="btn btn-secondary" />
-            </div>
-          )}
+          <div className="site-actions">
+            <Link to="/entrar" className="btn btn-secondary site-login">
+              Entrar
+            </Link>
+            {!embedded && <Cta className="btn btn-primary" />}
+          </div>
         </div>
       </header>
 
