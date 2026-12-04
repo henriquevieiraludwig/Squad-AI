@@ -241,15 +241,21 @@
 }
 
 .phone-status {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  min-height: 34px;
   padding: 12px 22px 4px;
   font-weight: 600;
   font-size: 11px;
 }
 
 .phone-island {
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  transform: translateX(-50%);
   width: 32%;
   height: 20px;
   border-radius: 999px;
@@ -431,4 +437,329 @@
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Cena: MacBook + iPhone de lado */
+.auth-art {
+  align-self: stretch;
+  width: 100%;
+}
+
+.scene {
+  position: relative;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  min-width: 0;
+}
+
+.scene > figcaption {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+
+.scene-stage {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 10px);
+  transform-origin: center center;
+}
+
+.mac {
+  position: absolute;
+  left: 0;
+  top: 30px;
+  width: 620px;
+}
+
+.mac-lid {
+  position: relative;
+  padding: 14px 14px 18px;
+  border-radius: 22px 22px 6px 6px;
+  background: #0b0f14;
+  box-shadow: 0 0 0 2px #3b414a inset;
+}
+
+.mac-cam {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #2a313b;
+}
+
+.mac-screen {
+  height: 372px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #fafaf8;
+}
+
+.mac-base {
+  position: relative;
+  height: 16px;
+  margin: 0 -40px;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(#d9dbde, #a9adb3);
+  box-shadow: 0 24px 40px -18px rgba(11, 15, 20, 0.55);
+}
+
+.mac-base span {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 110px;
+  height: 6px;
+  margin-left: -55px;
+  border-radius: 0 0 8px 8px;
+  background: #b9bdc2;
+}
+
+.mac-app {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  height: 100%;
+  color: #0b0f14;
+  font-size: 8px;
+}
+
+.mac-side {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 10px 7px;
+  background: #fff;
+  border-right: 1px solid #eaeae6;
+}
+
+.mac-logo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  font-size: 9.5px;
+}
+
+.mac-logo b {
+  letter-spacing: 0.06em;
+}
+
+.mac-logo span {
+  color: #5c6572;
+  font-weight: 300;
+}
+
+.mac-side > span {
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: #2a313b;
+}
+
+.mac-side > span.on {
+  background: #f3f3f0;
+  font-weight: 600;
+  box-shadow: inset -2px 0 0 #c89b2c;
+}
+
+.mac-main {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  overflow: hidden;
+}
+
+.mac-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mac-title div {
+  display: grid;
+}
+
+.mac-title strong {
+  font-size: 14px;
+}
+
+.mac-title span {
+  color: #5c6572;
+}
+
+.mac-title i,
+.mac-card-head i {
+  font-style: normal;
+  padding: 3px 8px;
+  border: 1px solid #868d97;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.mac-card-head i.dark {
+  background: #0b0f14;
+  border-color: #0b0f14;
+  color: #fff;
+}
+
+.mac-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.mac-kpi {
+  display: grid;
+  gap: 1px;
+  padding: 6px 7px;
+  background: #fff;
+  border: 1px solid #eaeae6;
+  border-top: 3px solid #15913f;
+  border-radius: 8px;
+}
+
+.mac-kpi.tone-warn {
+  border-top-color: #c26a00;
+}
+
+.mac-kpi span {
+  color: #5c6572;
+  font-size: 7px;
+}
+
+.mac-kpi strong {
+  font-size: 12.5px;
+}
+
+.mac-kpi em {
+  font-style: normal;
+  font-size: 7px;
+  font-weight: 600;
+  color: #0a6b33;
+}
+
+.mac-kpi.tone-warn em {
+  color: #8a4b00;
+}
+
+.mac-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  align-items: start;
+}
+
+.mac-col {
+  display: grid;
+  gap: 6px;
+}
+
+.mac-card {
+  display: grid;
+  gap: 2px;
+  padding: 7px 8px;
+  background: #fff;
+  border: 1px solid #eaeae6;
+  border-radius: 8px;
+}
+
+.mac-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 3px;
+}
+
+.mac-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid #f0f0ec;
+}
+
+.mac-row span {
+  display: grid;
+}
+
+.mac-row small {
+  color: #5c6572;
+  font-size: 6.5px;
+}
+
+.mac-row em {
+  font-style: normal;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 6.5px;
+  font-weight: 600;
+}
+
+.mac-row em.danger {
+  background: #fde3e3;
+  color: #b01818;
+}
+
+.mac-row em.warn {
+  background: #fdefd7;
+  color: #8a4b00;
+}
+
+.mac-goal {
+  display: grid;
+  gap: 2px;
+  padding: 3px 0;
+}
+
+.mac-goal span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.mac-goal i {
+  height: 4px;
+  border-radius: 2px;
+  background: #eaeae6;
+  overflow: hidden;
+}
+
+.mac-goal u {
+  display: block;
+  height: 100%;
+}
+
+.mac-goal u.ok {
+  background: #15913f;
+}
+
+.mac-goal u.warn {
+  background: #c26a00;
+}
+
+.mac-goal u.danger {
+  background: #dc2b2b;
+}
+
+/* iPhone na frente, de lado */
+.scene-phone {
+  position: absolute;
+  right: 34px;
+  bottom: 0;
+  transform: perspective(1400px) rotateY(-24deg) rotateX(5deg) rotateZ(3deg);
+  transform-origin: center bottom;
+  filter: drop-shadow(-24px 30px 30px rgba(11, 15, 20, 0.35));
+}
+
+.phone-bare .phone-frame {
+  height: 470px;
 }

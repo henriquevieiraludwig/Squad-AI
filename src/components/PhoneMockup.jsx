@@ -8,9 +8,9 @@ const KPIS = [
   { label: 'Caixa hoje', value: 'R$ 62.000', delta: 'Acima do mínimo', tone: 'ok' },
 ];
 
-export default function PhoneMockup() {
+export default function PhoneMockup({ bare = false }) {
   return (
-    <figure className="phone" aria-label="Tela inicial do PENN App no celular, com dados de exemplo">
+    <figure className={`phone ${bare ? 'phone-bare' : ''}`} aria-label="Tela inicial do PENN App no celular, com dados de exemplo">
       <div className="phone-frame">
         <div className="phone-screen">
           <div className="phone-status" aria-hidden="true">
@@ -97,7 +97,7 @@ export default function PhoneMockup() {
           </nav>
         </div>
       </div>
-      <figcaption>Dados de exemplo</figcaption>
+      {!bare && <figcaption>Dados de exemplo</figcaption>}
     </figure>
   );
 }

@@ -1,6 +1,6 @@
 import Logo, { Endorsement } from './Logo.jsx';
 import { useBrand } from '../brand.jsx';
-import PhoneMockup from './PhoneMockup.jsx';
+import DeviceScene from './DeviceScene.jsx';
 import '../pages/auth.css';
 
 // Formulário compacto em área clara, arte em painel escuro ao lado.
@@ -19,7 +19,7 @@ export default function AuthLayout({ children, aside }) {
       </main>
       <aside className="auth-aside" aria-label={`Sobre o ${brand.name}`}>
         <div className="auth-art">
-          <PhoneMockup />
+          <DeviceScene />
         </div>
         <div className="auth-aside-body">{aside}</div>
       </aside>
