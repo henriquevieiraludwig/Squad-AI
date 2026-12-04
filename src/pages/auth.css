@@ -790,7 +790,7 @@
 }
 
 .device-mac {
-  left: 0;
+  left: 36px;
   top: 24px;
   filter: drop-shadow(0 26px 30px rgba(11, 15, 20, 0.28));
 }
@@ -817,11 +817,11 @@
 }
 
 .device-phone {
-  right: 10px;
+  right: 64px;
   bottom: 6px;
   z-index: 2;
   transform-style: preserve-3d;
-  transform: perspective(1200px) rotateY(-26deg) rotateX(5deg) rotateZ(2deg);
+  transform: perspective(1200px) rotateY(-22deg) rotateX(4deg) rotateZ(2deg);
   transform-origin: center bottom;
 }
 
