@@ -11,6 +11,9 @@ import { enqueue } from '../jobs.js';
 import { MEMORY_TOOLS, runMemoryTool, memoriesFor, memoryPromptBlock, contactKeyFor } from './memory.js';
 import { SCHEDULE_TOOLS, SCHEDULE_TOOL_NAMES, runScheduleTool } from './scheduleTools.js';
 import { DASHBOARD_TOOL, runDashboardTool } from './dashboards.js';
+import { TASK_TOOL, runTaskTool } from './taskTool.js';
+import { audit } from '../audit.js';
+import { directivesForPrompt } from '../../domain/penn.js';
 
 const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
@@ -35,8 +38,15 @@ const getClient = () =>
 // ---------- Ferramentas do agente ----------
 
 export async function agentToolModes(agentId) {
-  const rows = await db.all('SELECT action_id, mode FROM agent_tools WHERE agent_id = $1', [agentId]);
-  return Object.fromEntries(rows.map((r) => [r.action_id, r.mode]));
+  const rows = await db.all('SELECT action_id, mode, limit_text, autonomy_level FROM agent_tools WHERE agent_id = $1', [agentId]);
+  // Gateway (escada de autonomia): ação de escrita só executa sozinha com nível 3+ e limite escrito; senão vai para a fila.
+  return Object.fromEntries(
+    rows.map((r) => {
+      const risk = ACTION_BY_ID[r.action_id]?.risk;
+      const auto = r.mode === 'auto' && (risk !== 'write' || (r.limit_text && (r.autonomy_level || 3) >= 3));
+      return [r.action_id, auto ? 'auto' : 'approval'];
+    }),
+  );
 }
 
 async function enabledTools(agent, partner) {
@@ -145,14 +155,14 @@ export async function appendMessage(conversationId, role, content, author) {
 async function pendingDecisionNote(conversationId) {
   const runs = await db.all(
     `UPDATE action_runs SET notified = true WHERE conversation_id = $1 AND notified = false AND status != 'pendente'
-     RETURNING id, action_id, status, result`,
+     RETURNING id, action_id, status, result, decision_note`,
     [conversationId],
   );
   if (!runs.length) return null;
   const lines = runs.map((r) => {
     const label = ACTION_BY_ID[r.action_id]?.label || r.action_id;
     if (r.status === 'executada') return `Pedido #${r.id} (${label}) foi aprovado e executado. Resultado: ${JSON.stringify(r.result)}`;
-    if (r.status === 'recusada') return `Pedido #${r.id} (${label}) foi recusado pela equipe e não foi executado.`;
+    if (r.status === 'recusada') return `Pedido #${r.id} (${label}) foi recusado pela equipe e não foi executado.${r.decision_note ? ` Motivo: ${r.decision_note}. Leve isso em conta nos próximos pedidos.` : ''}`;
     return `Pedido #${r.id} (${label}) foi aprovado, mas falhou ao executar: ${JSON.stringify(r.result)}`;
   });
   return `Atualização das aprovações desde a última mensagem:\n${lines.join('\n')}`;
@@ -181,6 +191,7 @@ async function runTool(ctx, block, toolsByName) {
 
   if (entry.mode === 'approval') {
     const id = await recordRun({ ...common, status: 'pendente', notified: false });
+    await audit({ orgId: ctx.orgId, actorType: 'agente', actorId: ctx.agentId, action: 'acao_preparada', entity: 'action_run', entityId: id, after: { acao: entry.action.id, entrada: block.input } });
     await enqueue('aviso_aprovacao', { runId: id });
     return {
       run: { id, actionId: entry.action.id, label: entry.action.label, status: 'pendente', input: block.input },
@@ -191,6 +202,9 @@ async function runTool(ctx, block, toolsByName) {
   try {
     const output = await executeAction(ctx.orgId, entry.action.id, block.input);
     const id = await recordRun({ ...common, status: 'executada', result: output });
+    if (entry.action.risk === 'write') {
+      await audit({ orgId: ctx.orgId, actorType: 'agente', actorId: ctx.agentId, action: 'acao_executada', entity: 'action_run', entityId: id, after: { acao: entry.action.id, entrada: block.input } });
+    }
     return {
       run: { id, actionId: entry.action.id, label: entry.action.label, status: 'executada', input: block.input },
       result: { ...base, content: JSON.stringify(output) },
@@ -310,6 +324,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   const toolDefs = [
     ...MEMORY_TOOLS,
     DASHBOARD_TOOL,
+    TASK_TOOL,
     ...(others.length ? [handoffTool(others)] : []),
     // Agendar tarefas: só para alguém da equipe conversando pela plataforma.
     ...(teamUserId ? SCHEDULE_TOOLS : []),
@@ -326,7 +341,11 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     const ROLE_NAMES = { owner: 'proprietário(a)', admin: 'administrador(a)', approver: 'aprovador(a)', member: 'membro da equipe' };
     if (u) person = `${u.name} (${u.email}), ${ROLE_NAMES[u.role] || 'da equipe'} da ${org.name}, pela plataforma`;
   }
-  const { stable: system, dynamic: context } = systemPrompt({ agent, orgName: org.name, channel: conv.channel, knowledge, memories, person });
+  const { stable: system, dynamic: baseContext } = systemPrompt({ agent, orgName: org.name, channel: conv.channel, knowledge, memories, person });
+  // Diretrizes permanentes do dono: entram no contexto dinâmico e valem já na mensagem seguinte (RN-09/RN-18).
+  const directives = await db.all('SELECT text, scope, revoked_at AS "revokedAt" FROM directives WHERE org_id = $1 AND revoked_at IS NULL ORDER BY id', [orgId]);
+  const directivesBlock = directivesForPrompt(directives);
+  const context = directivesBlock ? `${baseContext}\n\n${directivesBlock}` : baseContext;
 
   const messages = await loadHistory(conversationId);
   // "content" traz texto + anexos (imagens, PDFs, documentos); sem anexos, é só o texto.
@@ -399,6 +418,12 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     for (const block of toolUses) {
       if (block.name === 'lembrar' || block.name === 'esquecer') {
         results.push(await runMemoryTool(ctx, block));
+        continue;
+      }
+      if (block.name === 'criar_tarefa') {
+        const t = await runTaskTool(ctx, block);
+        results.push(t.result);
+        if (t.run) runs.push(t.run);
         continue;
       }
       if (block.name === 'criar_dashboard') {
@@ -508,7 +533,10 @@ export async function handleInbound(integration, provider, { externalId, contact
 
 // ---------- Aprovações ----------
 
-export async function decideRun({ orgId, runId, userId, approve }) {
+export async function decideRun({ orgId, runId, userId, approve, note = '' }) {
+  const reason = String(note || '').trim().slice(0, 500);
+  // Recusar exige motivo: o agente aprende com ele.
+  if (!approve && !reason) throw new AgentError('Escreva o motivo da recusa. O agente aprende com ele.', 400);
   const run = await db.get(`SELECT * FROM action_runs WHERE id = $1 AND org_id = $2`, [runId, orgId]);
   if (!run) throw new AgentError('Pedido não encontrado.', 404);
   if (run.status !== 'pendente') throw new AgentError('Este pedido já foi decidido.', 409);
@@ -531,7 +559,8 @@ export async function decideRun({ orgId, runId, userId, approve }) {
       result = { erro: err.message };
     }
   }
-  await db.run(`UPDATE action_runs SET status = $2, result = $3, notified = false WHERE id = $1`, [runId, status, result == null ? null : json(result)]);
+  await db.run(`UPDATE action_runs SET status = $2, result = $3, notified = false, decision_note = $4 WHERE id = $1`, [runId, status, result == null ? null : json(result), reason]);
+  await audit({ orgId, actorType: 'pessoa', actorId: userId, action: approve ? 'aprovacao_aprovada' : 'aprovacao_recusada', entity: 'action_run', entityId: runId, before: { status: 'pendente' }, after: { status, motivo: reason || undefined } });
 
   const conv = run.conversation_id && (await db.get('SELECT channel, external_id FROM conversations WHERE id = $1', [run.conversation_id]));
   if (conv?.external_id && connectors[conv.channel]?.reply) {

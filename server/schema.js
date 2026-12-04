@@ -361,4 +361,91 @@ export const MIGRATIONS = [
   -- PENN App: a plataforma padrão passa a se chamar PENN App (empresa mãe: EC11).
   UPDATE partners SET name = 'PENN App' WHERE is_default AND name IN ('Squad AI', 'Zadok');
   `,
+  `
+  -- PENN App, onda 1: mapa de responsáveis, plano de ação (ToDo de 6 estados), diretrizes do dono,
+  -- PENN informal (9 capítulos), log de auditoria imutável e autonomia com limite por ferramenta.
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS area TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS superior_id INT REFERENCES users(id) ON DELETE SET NULL;
+
+  CREATE TABLE IF NOT EXISTS tasks (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    what TEXT NOT NULL,
+    why TEXT NOT NULL,
+    where_text TEXT NOT NULL DEFAULT '',
+    how TEXT NOT NULL DEFAULT '',
+    how_much TEXT NOT NULL DEFAULT '',
+    responsible_id INT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    level TEXT NOT NULL CHECK (level IN ('critico', 'importante', 'rotina')),
+    state INT NOT NULL CHECK (state BETWEEN 1 AND 6),
+    due_date DATE NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'manual',
+    agent_id INT REFERENCES agents(id) ON DELETE SET NULL,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    evidence JSONB,
+    confirmed_by INT REFERENCES users(id) ON DELETE SET NULL,
+    confirmed_at TIMESTAMPTZ,
+    validated_by INT REFERENCES users(id) ON DELETE SET NULL,
+    validated_at TIMESTAMPTZ,
+    adjust_note TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_tasks_org ON tasks (org_id, state, due_date);
+  CREATE INDEX IF NOT EXISTS idx_tasks_resp ON tasks (responsible_id, state);
+  ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
+
+  CREATE TABLE IF NOT EXISTS directives (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'todos',
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at TIMESTAMPTZ,
+    revoked_by INT REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_directives_org ON directives (org_id);
+  ALTER TABLE directives ENABLE ROW LEVEL SECURITY;
+
+  CREATE TABLE IF NOT EXISTS penn_fragments (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    chapter INT NOT NULL CHECK (chapter BETWEEN 1 AND 9),
+    text TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'Manual',
+    scores BOOLEAN NOT NULL DEFAULT true,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_penn_org ON penn_fragments (org_id, chapter);
+  ALTER TABLE penn_fragments ENABLE ROW LEVEL SECURITY;
+
+  -- Log de auditoria imutável (RNF-06): quem, o quê, quando, antes, depois. Sem chave estrangeira
+  -- de empresa, para o registro sobreviver a exclusões; alteração e exclusão são negadas pelo banco.
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id BIGSERIAL PRIMARY KEY,
+    org_id INT,
+    actor_type TEXT NOT NULL CHECK (actor_type IN ('pessoa', 'agente', 'sistema')),
+    actor_id INT,
+    actor_label TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    entity TEXT NOT NULL,
+    entity_id TEXT,
+    before JSONB,
+    after JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_audit_org ON audit_log (org_id, created_at DESC);
+  ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+  CREATE OR REPLACE FUNCTION audit_log_immutable() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'O log de auditoria é imutável: alteração e exclusão não são permitidas.'; END; $$ LANGUAGE plpgsql;
+  DROP TRIGGER IF EXISTS audit_log_no_change ON audit_log;
+  CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION audit_log_immutable();
+
+  ALTER TABLE agent_tools ADD COLUMN IF NOT EXISTS autonomy_level INT;
+  ALTER TABLE agent_tools ADD COLUMN IF NOT EXISTS limit_text TEXT;
+  ALTER TABLE agent_tools ADD COLUMN IF NOT EXISTS policy_version INT NOT NULL DEFAULT 1;
+  ALTER TABLE action_runs ADD COLUMN IF NOT EXISTS decision_note TEXT NOT NULL DEFAULT '';
+  `,
 ];

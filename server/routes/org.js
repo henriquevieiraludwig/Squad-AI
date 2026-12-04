@@ -597,7 +597,7 @@ export function registerOrgRoutes(app) {
   }));
 
   app.post('/api/approvals/:id', requireOrg('aprovar'), h(async (req, res) => {
-    res.json(await decideRun({ orgId: req.user.orgId, runId: Number(req.params.id), userId: req.user.id, approve: Boolean(req.body?.approve) }));
+    res.json(await decideRun({ orgId: req.user.orgId, runId: Number(req.params.id), userId: req.user.id, approve: Boolean(req.body?.approve), note: req.body?.note }));
   }));
 
   // ---------- Visão geral e uso ----------
