@@ -16,12 +16,12 @@ const C = {
   ink: hex('#EEF4EE'),
   soft: hex('#A9BDB0'),
   faint: hex('#7E9587'),
-  lime: hex('#B8F479'),
+  lime: hex('#C89B2C'),
   down: hex('#FF9B8C'),
 };
 // Mesma paleta dos gráficos da plataforma (validada para daltonismo).
-const SERIES = ['#6CA82C', '#3A86D6', '#C98118', '#A375E8', '#DC5644', '#17A08E'].map(hex);
-const SINGLE = hex('#B8F479');
+const SERIES = ['#2A313B', '#C89B2C', '#1F5FA8', '#868D97', '#8A4B00', '#5C6572'].map(hex);
+const SINGLE = hex('#C89B2C');
 
 const NUMBER_FORMAT = {
   moeda: { type: 'CURRENCY', pattern: '"R$" #,##0' },

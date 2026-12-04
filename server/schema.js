@@ -448,4 +448,9 @@ export const MIGRATIONS = [
   ALTER TABLE agent_tools ADD COLUMN IF NOT EXISTS policy_version INT NOT NULL DEFAULT 1;
   ALTER TABLE action_runs ADD COLUMN IF NOT EXISTS decision_note TEXT NOT NULL DEFAULT '';
   `,
+  `
+  -- PENN App: a marca da plataforma volta às cores do tema Papel (as cores verdes salvas do Squad AI cobriam o PENN).
+  -- Parceiros de white label mantêm as cores deles.
+  UPDATE partners SET brand = COALESCE(brand, '{}'::jsonb) - 'colors' WHERE is_default;
+  `,
 ];
