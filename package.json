@@ -12,7 +12,8 @@
     "start": "NODE_ENV=production node server/index.js",
     "create-admin": "node scripts/create-admin.js",
     "test": "NODE_ENV=test node --test --test-concurrency=1 test/*.test.js",
-    "db:check": "node scripts/db-check.js"
+    "db:check": "node scripts/db-check.js",
+    "set-password": "node scripts/set-password.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.11.0",
