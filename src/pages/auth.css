@@ -203,3 +203,232 @@
   gap: 16px;
   margin-top: 24px;
 }
+
+/* iPhone com a tela inicial do PENN App */
+.phone {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.phone figcaption {
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+
+.phone-frame {
+  height: clamp(420px, calc(100vh - 290px), 620px);
+  aspect-ratio: 9 / 19;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 46px;
+  background: #0b0f14;
+  box-shadow: 0 0 0 2px #2a313b, 0 30px 60px -24px rgba(11, 15, 20, 0.55);
+}
+
+.phone-screen {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border-radius: 37px;
+  background: #fafaf8;
+  color: #0b0f14;
+  font-size: 11px;
+  container-type: inline-size;
+}
+
+.phone-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 22px 4px;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.phone-island {
+  width: 32%;
+  height: 20px;
+  border-radius: 999px;
+  background: #0b0f14;
+}
+
+.phone-icons {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.phone-icons i {
+  width: 12px;
+  height: 7px;
+  border-radius: 2px;
+  background: #0b0f14;
+}
+
+.phone-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 12px;
+  background: #fff;
+  border-bottom: 1px solid #eaeae6;
+}
+
+.phone-head div {
+  display: grid;
+}
+
+.phone-head strong {
+  font-size: 13px;
+}
+
+.phone-head span {
+  color: #5c6572;
+  font-size: 10px;
+}
+
+.phone-body {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+.phone-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.phone-kpi {
+  display: grid;
+  gap: 1px;
+  padding: 7px 8px;
+  background: #fff;
+  border: 1px solid #eaeae6;
+  border-top: 3px solid #15913f;
+  border-radius: 9px;
+}
+
+.phone-kpi.tone-warn {
+  border-top-color: #c26a00;
+}
+
+.phone-kpi span {
+  color: #5c6572;
+  font-size: 8.5px;
+}
+
+.phone-kpi strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.phone-kpi em {
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #0a6b33;
+}
+
+.phone-kpi.tone-warn em {
+  color: #8a4b00;
+}
+
+.phone-source {
+  margin: 0;
+  color: #5c6572;
+  font-size: 8.5px;
+}
+
+.phone-card {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #eaeae6;
+  border-radius: 10px;
+}
+
+.phone-card b {
+  font-size: 10.5px;
+  margin-bottom: 2px;
+}
+
+.phone-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid #f0f0ec;
+}
+
+.phone-row span {
+  display: grid;
+  font-size: 10px;
+}
+
+.phone-row small {
+  color: #5c6572;
+  font-size: 8.5px;
+}
+
+.phone-pill {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 600;
+}
+
+.phone-pill.gold {
+  border: 1px solid #c89b2c;
+  background: #fff;
+}
+
+.phone-pill.danger {
+  background: #fde3e3;
+  color: #b01818;
+}
+
+.phone-pill.warn {
+  background: #fdefd7;
+  color: #8a4b00;
+}
+
+.phone-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 6px 0 14px;
+  background: #fff;
+  border-top: 1px solid #eaeae6;
+}
+
+.phone-tabs span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #5c6572;
+  font-size: 8.5px;
+}
+
+.phone-tabs span.on {
+  color: #0b0f14;
+  font-weight: 700;
+}
+
+.phone-tabs svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
