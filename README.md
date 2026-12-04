@@ -1,6 +1,8 @@
-# Squad AI
+# PENN App
 
-Agentes de IA para empresas que querem automatizar processos repetitivos. Uma solução **matriz.ai**, pronta para ser vendida em **white label**.
+Gestão executada para PMEs, com gestores de IA. Uma solução **EC11 Inteligência Estratégica**, construída sobre a base do Squad AI e pronta para **white label**.
+
+Um único interlocutor (o PENN) atravessa as áreas, confronta as versões e devolve ao dono uma leitura só, com a origem de cada número. As tarefas seguem 6 estados e só fecham com prova. Veja `CLAUDE.md` (regras) e `docs/inventario.md` (o que já existe e o que falta).
 
 As empresas ensinam o contexto e os processos, conectam o Microsoft 365, o Google Workspace e os canais de conversa (WhatsApp, Telegram, Teams, Google Chat, Slack) e escolhem, ação por ação, o que cada agente faz sozinho e o que precisa de aprovação humana.
 
@@ -14,7 +16,7 @@ Plataforma (Matriz AI)
 
 - **Plataforma:** a equipe da Matriz cria parceiros e acompanha o uso de IA de cada um (base para cobrar).
 - **Parceiro:** acessa `/parceiro` no próprio domínio, configura a marca, cria clientes, define limites (mensagens/mês, agentes, pessoas, espaço de contexto) e suspende ou exclui clientes.
-- **Cliente:** acessa `/app` no domínio do parceiro e vê só a marca do parceiro. O rodapé "tecnologia Squad AI" é opcional.
+- **Cliente:** acessa `/app` no domínio do parceiro e vê só a marca do parceiro. O rodapé "tecnologia PENN App" é opcional.
 
 O parceiro é escolhido pelo domínio da requisição. Cada parceiro pode ter vários domínios e, com `PARTNER_SUBDOMAIN_BASE`, ganha `slug.seudominio` automaticamente.
 
