@@ -763,3 +763,73 @@
 .phone-bare .phone-frame {
   height: 470px;
 }
+
+/* Aparelhos com foto real: a tela do PENN é encaixada sobre a área da tela de cada foto. */
+.device {
+  position: absolute;
+}
+
+.device-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.device-screen {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  background: #fafaf8;
+}
+
+.device-canvas {
+  transform-origin: top left;
+}
+
+.device-mac {
+  left: 0;
+  top: 24px;
+  filter: drop-shadow(0 26px 30px rgba(11, 15, 20, 0.28));
+}
+
+.device-mac .device-screen {
+  border-radius: 6px 6px 0 0;
+}
+
+.device-mac .mac-app {
+  height: 100%;
+}
+
+/* Câmera (entalhe) do MacBook por cima do conteúdo */
+.device-mac .device-screen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 12%;
+  height: 3.6%;
+  transform: translateX(-50%);
+  border-radius: 0 0 6px 6px;
+  background: #0b0f14;
+}
+
+.device-phone {
+  right: 4px;
+  bottom: 6px;
+  z-index: 2;
+  transform: perspective(1400px) rotateY(-20deg) rotateX(4deg) rotateZ(2deg);
+  transform-origin: center bottom;
+  filter: drop-shadow(-20px 28px 26px rgba(11, 15, 20, 0.38));
+}
+
+.device-phone .device-screen {
+  border-radius: 22px;
+}
+
+.device-phone .phone-screen {
+  height: 100%;
+  border-radius: 0;
+}
