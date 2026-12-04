@@ -1,4 +1,4 @@
-// Ícones lineares (traço 1.8), desenhados para o Squad AI.
+// Ícones lineares (traço 1.8) do PENN App.
 const Svg = ({ size = 20, children, ...rest }) => (
   <svg
     width={size}
@@ -189,5 +189,65 @@ export const IconKey = (p) => (
   <Svg {...p}>
     <circle cx="8" cy="15" r="4" />
     <path d="m11 12 9-9M16 7l3 3" />
+  </Svg>
+);
+
+// ---------- PENN App ----------
+export const IconCheckCircle = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 3 3 5-6" />
+  </Svg>
+);
+export const IconBank = (p) => (
+  <Svg {...p}>
+    <path d="M3 9l9-5 9 5" />
+    <path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />
+  </Svg>
+);
+export const IconTarget = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="5" />
+    <circle cx="12" cy="12" r="1" />
+  </Svg>
+);
+export const IconListCheck = (p) => (
+  <Svg {...p}>
+    <path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17M10 6h11M10 12h11M10 18h11" />
+  </Svg>
+);
+export const IconScale = (p) => (
+  <Svg {...p}>
+    <path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z" />
+  </Svg>
+);
+export const IconMegaphone = (p) => (
+  <Svg {...p}>
+    <path d="M4 10v4h3l7 4V6L7 10z" />
+    <path d="M17 9.5a3.5 3.5 0 0 1 0 5M7 14l1 5h2" />
+  </Svg>
+);
+export const IconUsers = (p) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2" />
+  </Svg>
+);
+export const IconBook = (p) => (
+  <Svg {...p}>
+    <path d="M3 5.5C5.5 4.5 8.5 4.5 12 6.5c3.5-2 6.5-2 9-1V19c-2.5-1-5.5-1-9 1-3.5-2-6.5-2-9-1z" />
+    <path d="M12 6.5V20" />
+  </Svg>
+);
+export const IconFlag = (p) => (
+  <Svg {...p}>
+    <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+  </Svg>
+);
+export const IconLog = (p) => (
+  <Svg {...p}>
+    <rect x="5" y="3" width="14" height="18" rx="2" />
+    <path d="M9 8h6M9 12h6M9 16h3" />
   </Svg>
 );

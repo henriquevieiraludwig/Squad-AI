@@ -7,9 +7,11 @@ import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 
-export default function TestChat({ agents, openCreate, refreshSummary, notify }) {
+export default function TestChat({ agents, openCreate, refreshSummary, notify, fixedAgent, title = 'Testar conversas', lede, side }) {
   const [params, setParams] = useSearchParams();
-  const agentId = Number(params.get('agente')) || agents?.[0]?.id || null;
+  // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
+  if (fixedAgent) agents = [fixedAgent];
+  const agentId = fixedAgent?.id || Number(params.get('agente')) || agents?.[0]?.id || null;
   const agent = agents?.find((a) => a.id === agentId);
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -96,7 +98,9 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
       </>
     );
 
-  const suggestions = [
+  const suggestions = fixedAgent
+    ? ['Como está a minha semana? O que espera a minha decisão?', 'Combine com o Rafael a renegociação do fornecedor de hortifruti até sexta.', 'Nunca dê desconto acima de 10% sem falar comigo.']
+    : [
     'Quais compromissos eu tenho amanhã?',
     'Envie um e-mail para financeiro@empresa.com com o resumo do reembolso de R$ 186.',
     'Avise o canal de operações que a visita das 14h foi remarcada.',
@@ -104,10 +108,11 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
 
   return (
     <>
-      <PageHead title="Testar conversas" lede="As ações que pedem aprovação vão para a fila de aprovações, como aconteceria de verdade.">
+      <PageHead title={title} lede={lede || 'As ações que pedem aprovação vão para a fila de aprovações, como aconteceria de verdade.'}>
       </PageHead>
 
-      <div className="chat-layout">
+      <div className={`chat-layout ${fixedAgent ? 'chat-layout-penn' : ''}`}>
+      {!fixedAgent && (
       <nav className="chat-agents" aria-label="Agentes">
         <span className="chat-agents-title">Agentes</span>
         <ul>
@@ -132,6 +137,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
           + Novo agente
         </button>
       </nav>
+      )}
 
       <section className="chat-panel" aria-label={`Conversa com ${agent?.name}`}>
         <div className="chat-panel-head">
@@ -143,9 +149,11 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
             </div>
           </div>
           <div className="chat-panel-links">
-            <Link to={`/app/agentes/${agentId}`} className="link">
-              Ferramentas do agente
-            </Link>
+            {!fixedAgent && (
+              <Link to={`/app/agentes/${agentId}`} className="link">
+                Ferramentas do agente
+              </Link>
+            )}
             {messages.length > 0 && (
               <button
                 className="btn btn-ghost btn-sm"
@@ -229,9 +237,10 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
           onSend={send}
           sending={sending}
           notify={notify}
-          placeholder="Escreva uma mensagem"
+          placeholder={fixedAgent ? 'Escreva para o PENN' : 'Escreva uma mensagem'}
         />
       </section>
+      {side}
       </div>
     </>
   );

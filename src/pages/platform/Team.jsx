@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, DEMO } from '../../api.js';
 import { can } from '../../auth.jsx';
 import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
+import { MapaResponsaveis, GestoresAutonomia } from './penn/Mapa.jsx';
 
 const ROLE_HELP = {
   owner: 'Tudo, inclusive transferir a propriedade.',
@@ -66,7 +67,9 @@ export default function Team({ user, notify }) {
 
   return (
     <>
-      <PageHead title="Equipe" lede={`Quem participa de ${user.orgName} e o que cada pessoa pode fazer.`} />
+      <PageHead title="Equipe" lede="Quem faz o quê, quem aprova e o quanto cada gestor de IA pode fazer" />
+      <MapaResponsaveis user={user} notify={notify} />
+      <GestoresAutonomia />
       {user.orgSlug && <AccessAddress slug={user.orgSlug} notify={notify} />}
 
       {manage && (

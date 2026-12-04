@@ -9,6 +9,8 @@ import { AREAS } from '../shared/areas.js';
 import { validateSchedule, nextRunAt, describeSchedule } from '../shared/schedule.js';
 import { normalizeSpec } from '../shared/dashboardSpec.js';
 import { SAMPLE_DASHBOARD_INPUT } from '../shared/sampleDashboard.js';
+import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as validateTask, escalation, situation, LEVELS, STATES } from '../domain/tasks.js';
+import { completeness } from '../domain/penn.js';
 
 let state = null;
 
@@ -503,6 +505,13 @@ async function integrationRoutes(s, method, path, body) {
     }
   }
 
+  // ---------- PENN App (simulado com o mesmo núcleo de regras) ----------
+  const pennOut = pennDemo(s, path, method, body);
+  if (pennOut !== undefined) {
+    save();
+    return pennOut;
+  }
+
   if (path.startsWith('/approvals')) {
     const u = requireUser();
     if (method === 'GET') {
@@ -513,7 +522,18 @@ async function integrationRoutes(s, method, path, body) {
         .map((r) => runView(s, r));
       return { runs };
     }
+    if (path === '/approvals/batch' && method === 'POST') {
+      const results = (body.ids || []).map((id) => {
+        const run = s.runs.find((r) => r.id === Number(id) && r.orgId === u.orgId && r.status === 'pendente');
+        if (!run) return { id, error: 'Já decidido.' };
+        Object.assign(run, { status: 'executada', result: { simulado: true }, decidedAt: now(), decidedBy: u.id });
+        return { id, status: 'executada' };
+      });
+      save();
+      return { results };
+    }
     if ((m = path.match(/^\/approvals\/(\d+)$/)) && method === 'POST') {
+      if (!body.approve && !String(body.note || '').trim()) throw new ApiError('Escreva o motivo da recusa. O agente aprende com ele.', 400);
       const run = s.runs.find((r) => r.id === Number(m[1]) && r.orgId === u.orgId);
       if (!run) throw new ApiError('Pedido não encontrado.', 404);
       if (run.status !== 'pendente') throw new ApiError('Este pedido já foi decidido.', 400);
@@ -745,6 +765,161 @@ async function companyRoutes(s, method, path, body) {
           .map((c) => ({ id: c.id, agentId: c.agentId, channel: 'teste', contact: c.contact, handledBy: 'agente', agentName: agentName(c.agentId), agentAvatar: agentAvatar(c.agentId), lastMessageAt: c.lastMessageAt, preview: c.messages.at(-1)?.text.slice(0, 140), pending: 0 })),
       };
     }
+  }
+  return undefined;
+}
+
+
+// ---------- PENN App na demonstração: equipe, plano de ação, diretrizes e PENN informal (dados fictícios) ----------
+function pennSeed(s, u) {
+  s.pennSeeded ??= {};
+  if (s.pennSeeded[u.orgId]) return;
+  s.pennSeeded[u.orgId] = true;
+  const owner = s.users.find((x) => x.id === u.id);
+  Object.assign(owner, { jobTitle: owner.jobTitle || 'Dona', area: owner.area || 'Direção' });
+  const mk = (name, jobTitle, area) => {
+    const p = { id: nextId(), orgId: u.orgId, name, email: `${name.toLowerCase()}@exemplo.com`, role: 'member', jobTitle, area, superiorId: u.id, demo: true };
+    s.users.push(p);
+    return p;
+  };
+  const rafael = mk('Rafael', 'Gerente de cozinha', 'Operação');
+  const julia = mk('Júlia', 'Assistente financeira', 'Financeiro');
+  const caio = mk('Caio', 'Líder de entregas', 'Delivery');
+  caio.superiorId = rafael.id;
+  const day = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  s.tasks ??= [];
+  const add = (t, extra = {}) => s.tasks.push({ ...schedule(newTask(t)), id: nextId(), orgId: u.orgId, origin: 'manual', createdAt: now(), ...extra });
+  add({ what: 'Renovar alvará sanitário', why: 'Vence em dezembro', responsibleId: rafael.id, dueDate: day(-3), level: 'critico' }, { state: 4 });
+  add({ what: 'Conciliar extrato de novembro', why: 'Fechamento do mês', responsibleId: julia.id, dueDate: day(-1), level: 'importante' }, { state: 4 });
+  add({ what: 'Renegociar fornecedor de hortifruti', why: 'CMV acima do orçado', responsibleId: rafael.id, dueDate: day(0), level: 'importante' }, { state: 5, confirmedBy: rafael.id, evidence: { file: 'proposta.pdf', note: 'Proposta com 8% de desconto' } });
+  add({ what: 'Treinar equipe no fechamento de caixa', why: 'Diferenças no caixa', responsibleId: caio.id, dueDate: day(7), level: 'rotina' });
+  add({ what: 'Revisar preço de 4 itens com margem baixa', why: 'Margem de contribuição caiu', responsibleId: u.id, dueDate: day(0), level: 'importante' }, { state: 4 });
+  s.directives ??= [];
+  s.directives.push({ id: nextId(), orgId: u.orgId, text: 'Nunca dar desconto acima de 10% sem falar comigo', scope: 'Todos', createdAt: now() });
+  s.directives.push({ id: nextId(), orgId: u.orgId, text: 'Compras acima de R$ 2.000 pedem duas cotações', scope: 'Operação', createdAt: now() });
+  s.penn ??= [];
+  [[1, 12, 'Pré-Diagnóstico e triagem'], [2, 9, 'Triagem'], [3, 7, 'Conversas'], [4, 5, 'Conselho Fiscal'], [5, 4, 'Conversas'], [6, 2, 'Processos']].forEach(([c, n, o]) => {
+    for (let i = 0; i < n; i++) s.penn.push({ orgId: u.orgId, chapter: c, origin: o, text: `Fragmento ${i + 1}` });
+  });
+}
+
+function pennDemo(s, path, method, body) {
+  if (!/^\/(people|tasks|directives|penn|audit|home)/.test(path)) return undefined;
+  const u = requireUser();
+  pennSeed(s, u);
+  s.tasks ??= [];
+  s.directives ??= [];
+  s.penn ??= [];
+  s.audit ??= [];
+  const log = (action, after) => s.audit.unshift({ id: nextId(), orgId: u.orgId, actorType: 'pessoa', actorLabel: u.name, action, entity: 'demo', after, at: new Date().toISOString() });
+  const people = s.users.filter((x) => x.orgId === u.orgId);
+  const nameOf = (id) => people.find((p) => p.id === id)?.name || '—';
+  const view = (t) => {
+    const cur = advanceByDate(advanceByDate(t));
+    Object.assign(t, { state: cur.state });
+    return {
+      ...t,
+      responsibleName: nameOf(t.responsibleId),
+      confirmedByName: t.confirmedBy ? nameOf(t.confirmedBy) : null,
+      levelLabel: LEVELS[t.level].label,
+      evidenceRule: LEVELS[t.level].evidence,
+      stateLabel: STATES[t.state - 1].label,
+      situation: situation(t),
+      escalation: escalation(t),
+      canConfirm: t.state > 1 && t.state < 5 && t.responsibleId === u.id,
+      canValidate: t.state === 5 && t.confirmedBy !== u.id,
+      canSchedule: t.state === 1,
+    };
+  };
+  const mine = s.tasks.filter((t) => t.orgId === u.orgId);
+  let m;
+  if (path === '/people' && method === 'GET') {
+    return { people: people.map((p) => ({ id: p.id, name: p.name, email: p.email, role: p.role === 'admin' ? 'owner' : p.role, jobTitle: p.jobTitle || '', area: p.area || '', superiorId: p.superiorId || null, superiorName: p.superiorId ? nameOf(p.superiorId) : null })) };
+  }
+  if ((m = path.match(/^\/people\/(\d+)$/)) && method === 'PUT') {
+    const p = people.find((x) => x.id === Number(m[1]));
+    if (!p) throw new ApiError('Pessoa não encontrada.', 404);
+    Object.assign(p, { jobTitle: body.jobTitle || '', area: body.area || '', superiorId: body.superiorId || null });
+    log('mapa_responsaveis_alterado', { text: p.name });
+    return { ok: true };
+  }
+  if (path.startsWith('/tasks') && method === 'GET') {
+    const scope = path.includes('scope=mine');
+    return { tasks: mine.filter((t) => !scope || t.responsibleId === u.id).map(view).sort((a, b) => (a.state === 6) - (b.state === 6) || a.dueDate.localeCompare(b.dueDate)), levels: LEVELS, states: STATES };
+  }
+  if (path === '/tasks' && method === 'POST') {
+    const t = schedule(newTask({ ...body }));
+    s.tasks.push({ ...t, id: nextId(), orgId: u.orgId, origin: 'manual', createdAt: now() });
+    log('tarefa_criada', { what: t.what });
+    return { id: s.tasks.at(-1).id };
+  }
+  if ((m = path.match(/^\/tasks\/(\d+)\/(schedule|confirm|validate)$/)) && method === 'POST') {
+    const t = mine.find((x) => x.id === Number(m[1]));
+    if (!t) throw new ApiError('Tarefa não encontrada.', 404);
+    try {
+      if (m[2] === 'schedule') Object.assign(t, schedule(t));
+      if (m[2] === 'confirm') Object.assign(t, confirmTask(t, { actorId: u.id, evidence: { note: body.note, file: body.file } }));
+      if (m[2] === 'validate') {
+        if (body.approved === false && !String(body.note || '').trim()) throw new Error('Diga o que falta na evidência para a pessoa ajustar.');
+        Object.assign(t, validateTask(t, { actorId: u.id, approved: body.approved !== false, note: body.note }));
+      }
+    } catch (err) {
+      throw new ApiError(err.message, 400);
+    }
+    log(`tarefa_${m[2] === 'schedule' ? 'agendada' : m[2] === 'confirm' ? 'confirmada' : t.state === 6 ? 'validada' : 'ajuste_pedido'}`, { what: t.what });
+    return { ok: true, state: t.state };
+  }
+  if (path === '/directives' && method === 'GET') return { directives: s.directives.filter((d) => d.orgId === u.orgId && !d.revokedAt).reverse() };
+  if (path === '/directives' && method === 'POST') {
+    if (String(body.text || '').trim().length < 5) throw new ApiError('Escreva a diretriz.', 400);
+    s.directives.push({ id: nextId(), orgId: u.orgId, text: body.text.trim(), scope: body.scope || 'Todos', createdAt: now() });
+    log('diretriz_criada', { text: body.text });
+    return { ok: true };
+  }
+  if ((m = path.match(/^\/directives\/(\d+)(\/revoke)?$/))) {
+    const d = s.directives.find((x) => x.id === Number(m[1]) && x.orgId === u.orgId);
+    if (!d) throw new ApiError('Diretriz não encontrada.', 404);
+    if (m[2]) {
+      d.revokedAt = now();
+      log('diretriz_revogada', { text: d.text });
+    } else {
+      d.text = body.text || d.text;
+      log('diretriz_editada', { text: d.text });
+    }
+    return { ok: true };
+  }
+  if (path === '/penn' && method === 'GET') {
+    const rows = s.penn.filter((f) => f.orgId === u.orgId);
+    return { ...completeness(rows), recent: [] };
+  }
+  if (path === '/penn/fragments' && method === 'POST') {
+    s.penn.push({ orgId: u.orgId, chapter: Number(body.chapter), text: body.text, origin: 'Manual' });
+    log('penn_fragmento', { text: body.text });
+    return { ok: true };
+  }
+  if (path === '/penn/agent' && method === 'POST') {
+    let a = s.agents.find((x) => x.orgId === u.orgId && x.area === 'Interlocutor');
+    if (!a) {
+      a = { id: nextId(), orgId: u.orgId, name: 'PENN', area: 'Interlocutor', roleDescription: 'Interlocutor único', status: 'publicado', createdAt: now() };
+      s.agents.push(a);
+    }
+    return { agent: { id: a.id, name: a.name, area: a.area } };
+  }
+  if (path === '/audit') return { entries: s.audit.filter((e) => e.orgId === u.orgId).slice(0, 200) };
+  if (path === '/home') {
+    const tasks = mine.map(view);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const runs = s.runs.filter((r) => r.orgId === u.orgId && r.status === 'pendente');
+    return {
+      waiting: [
+        ...runs.map((r) => ({ kind: 'acao', id: r.id, title: ACTION_BY_ID[r.actionId]?.label || r.actionId, by: s.agents.find((a) => a.id === r.agentId)?.name })),
+        ...tasks.filter((t) => t.canValidate).map((t) => ({ kind: 'validar', id: t.id, title: `Validar: ${t.what}`, by: t.responsibleName })),
+        ...tasks.filter((t) => t.canSchedule).map((t) => ({ kind: 'agendar', id: t.id, title: `Aprovar tarefa: ${t.what}`, by: 'Gestor' })),
+      ],
+      overdue: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5),
+      today: tasks.filter((t) => t.dueDate === todayStr && t.state < 5),
+      mine: tasks.filter((t) => t.responsibleId === u.id && t.state < 6),
+    };
   }
   return undefined;
 }

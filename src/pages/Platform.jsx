@@ -15,11 +15,30 @@ import {
   IconInbox,
   IconClock,
   IconChart,
+  IconCheckCircle,
+  IconBank,
+  IconTarget,
+  IconListCheck,
+  IconScale,
+  IconMegaphone,
+  IconUsers,
+  IconBook,
+  IconFlag,
+  IconLog,
 } from '../components/Icons.jsx';
+import { can } from '../auth.jsx';
 import { useAuth } from '../auth.jsx';
 import VerifyBanner from './platform/VerifyBanner.jsx';
 import { api } from '../api.js';
-import Home from './platform/Home.jsx';
+import Inicio from './platform/penn/Inicio.jsx';
+import Chat from './platform/penn/Chat.jsx';
+import Plano from './platform/penn/Plano.jsx';
+import MeuTodo from './platform/penn/MeuTodo.jsx';
+import PennPage from './platform/penn/PennPage.jsx';
+import Fundacao from './platform/penn/Fundacao.jsx';
+import Auditoria from './platform/penn/Auditoria.jsx';
+import { Financeiro, Metas, Conselho, Marketing, Interessados } from './platform/penn/Ondas.jsx';
+import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
 import AgentDetail from './platform/AgentDetail.jsx';
 import Integrations from './platform/Integrations.jsx';
@@ -33,19 +52,42 @@ import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
 import './platform.css';
 
+// Menu do PENN App (telas do design system). A administração da plataforma fica em uma seção própria.
 const nav = [
-  { to: '/app', label: 'Visão geral', Icon: IconHome, end: true },
-  { to: '/app/agentes', label: 'Agentes', Icon: IconAgent },
+  { to: '/app', label: 'Início', Icon: IconHome, end: true },
+  { to: '/app/chat', label: 'Chat', Icon: IconChat },
+  { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle, badge: 'pending', perm: 'aprovar' },
+  { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
+  { to: '/app/financeiro', label: 'Financeiro', Icon: IconBank, perm: 'aprovar' },
+  { to: '/app/metas', label: 'Metas e OKRs', Icon: IconTarget, perm: 'aprovar' },
+  { to: '/app/plano', label: 'Plano de ação', Icon: IconListCheck },
   { to: '/app/processos', label: 'Processos', Icon: IconProcess },
+  { to: '/app/conselho', label: 'Conselho Fiscal', Icon: IconScale, perm: 'configurar' },
+  { to: '/app/marketing', label: 'Marketing', Icon: IconMegaphone, perm: 'aprovar' },
+  { to: '/app/interessados', label: 'Interessados', Icon: IconUsers, perm: 'aprovar' },
+  { to: '/app/equipe', label: 'Equipe', Icon: IconTeam },
+  { to: '/app/penn', label: 'PENN', Icon: IconBook },
+  { to: '/app/fundacao', label: 'Fundação', Icon: IconFlag, perm: 'configurar' },
+];
+
+const adminNav = [
+  { to: '/app/agentes', label: 'Gestores', Icon: IconAgent },
+  { to: '/app/conversas', label: 'Conversas', Icon: IconInbox, badge: 'human' },
+  { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
+  { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
   { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
   { to: '/app/dashboards', label: 'Dashboards', Icon: IconChart },
-  { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
-  { to: '/app/conversas', label: 'Conversas', Icon: IconInbox, badge: 'human' },
-  { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconShield, badge: 'pending' },
-  { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
-  { to: '/app/testar', label: 'Testar conversas', Icon: IconChat },
-  { to: '/app/equipe', label: 'Equipe', Icon: IconTeam },
+  { to: '/app/testar', label: 'Testar gestores', Icon: IconShield },
+  { to: '/app/auditoria', label: 'Auditoria', Icon: IconLog },
 ];
+
+// Celular: o chat é a tela principal; barra inferior com Chat, Início e Meu ToDo.
+const tabs = [
+  { to: '/app/chat', label: 'Chat', Icon: IconChat },
+  { to: '/app', label: 'Início', Icon: IconHome, end: true },
+  { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
+];
+
 
 export default function Platform() {
   const { user, logout } = useAuth();
@@ -110,7 +152,7 @@ export default function Platform() {
     setAgents((list) => [agent, ...(list || [])]);
     setDialogOpen(false);
     refreshSummary();
-    notify(`${agent.name} criado. Converse com ele em Testar conversas para ver como responde.`);
+    notify(`${agent.name} criado. Converse com ele em Testar gestores para ver como responde.`);
     navigate(`/app/agentes/${agent.id}`);
   }
 
@@ -162,25 +204,20 @@ export default function Platform() {
         </div>
         <nav aria-label="Plataforma">
           <ul className="side-nav">
-            {nav.map(({ to, label, Icon, end, badge }) => (
-              <li key={to}>
-                <NavLink to={to} end={end} className="side-link">
-                  <Icon />
-                  <span>{label}</span>
-                  {badge === 'pending' && summary?.pending > 0 && (
-                    <span className="side-badge tabular" aria-label={`${summary.pending} pendentes`}>
-                      {summary.pending}
-                    </span>
-                  )}
-                  {badge === 'human' && summary?.humanConversations > 0 && (
-                    <span className="side-badge side-badge-soft tabular" aria-label={`${summary.humanConversations} com atendimento humano`}>
-                      {summary.humanConversations}
-                    </span>
-                  )}
-                </NavLink>
-              </li>
+            {nav.filter((i) => !i.perm || can(user, i.perm)).map((item) => (
+              <SideLink key={item.to} item={item} summary={summary} />
             ))}
           </ul>
+          {can(user, 'configurar') && (
+            <>
+              <span className="side-section">Administração</span>
+              <ul className="side-nav">
+                {adminNav.map((item) => (
+                  <SideLink key={item.to} item={item} summary={summary} />
+                ))}
+              </ul>
+            </>
+          )}
         </nav>
         {user.isPlatformAdmin && (
           <NavLink to="/parceiro" className="side-link side-foot">
@@ -206,7 +243,19 @@ export default function Platform() {
       <main className="content">
         {!user.emailVerified && <VerifyBanner email={user.email} notify={notify} />}
         <Routes>
-          <Route index element={<Home {...shared} />} />
+          <Route index element={<Inicio {...shared} />} />
+          <Route path="chat" element={<Chat {...shared} />} />
+          <Route path="todo" element={<MeuTodo {...shared} />} />
+          <Route path="plano" element={<Plano {...shared} />} />
+          <Route path="penn" element={<PennPage {...shared} />} />
+          <Route path="diretrizes" element={<PennPage {...shared} />} />
+          <Route path="fundacao" element={<Fundacao {...shared} />} />
+          <Route path="auditoria" element={<Auditoria {...shared} />} />
+          <Route path="financeiro" element={<Financeiro />} />
+          <Route path="metas" element={<Metas />} />
+          <Route path="conselho" element={<Conselho />} />
+          <Route path="marketing" element={<Marketing />} />
+          <Route path="interessados" element={<Interessados />} />
           <Route path="agentes" element={<Agents {...shared} />} />
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
           <Route path="integracoes" element={<Integrations {...shared} />} />
@@ -223,11 +272,41 @@ export default function Platform() {
         </Routes>
       </main>
 
+      <nav className="tabbar" aria-label="Atalhos">
+        {tabs.map(({ to, label, Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className="tabbar-link">
+            <Icon />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
       <CreateAgentDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onCreated={handleCreated} areas={areas} />
 
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className={`toast toast-${toast.kind}`}>{toast.text}</div>}
       </div>
     </div>
+  );
+}
+
+function SideLink({ item: { to, label, Icon, end, badge }, summary }) {
+  return (
+    <li>
+      <NavLink to={to} end={end} className="side-link">
+        <Icon />
+        <span>{label}</span>
+        {badge === 'pending' && summary?.pending > 0 && (
+          <span className="side-badge tabular" aria-label={`${summary.pending} pendentes`}>
+            {summary.pending}
+          </span>
+        )}
+        {badge === 'human' && summary?.humanConversations > 0 && (
+          <span className="side-badge side-badge-soft tabular" aria-label={`${summary.humanConversations} com atendimento humano`}>
+            {summary.humanConversations}
+          </span>
+        )}
+      </NavLink>
+    </li>
   );
 }

@@ -9,6 +9,14 @@ import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { newTask, schedule, advanceByDate, confirm, validate, escalation, situation, TaskError, LEVELS, STATES } from '../../domain/tasks.js';
 import { completeness, CHAPTERS } from '../../domain/penn.js';
 
+const PENN_ROLE = [
+  'Você é o PENN, o interlocutor único do dono e da equipe. Recebe a pergunta, consulta quem sabe (os gestores de IA da empresa, com a ferramenta passar_tarefa), aponta contradições e responde uma vez só.',
+  'Quando duas áreas divergirem, mostre as duas posições com os dados de cada uma e pergunte ao dono; nunca esconda a divergência e nunca decida pelo dono.',
+  'Nunca invente número: todo número precisa vir de uma ferramenta ou documento, com fonte e período. Se a fonte estiver fora do ar ou faltar dado, diga isso em vez de estimar.',
+  'Tom de "papo de dono": português do Brasil, direto, no máximo uma pergunta por mensagem.',
+  'Para combinar uma ação com alguém da equipe, proponha a tarefa com criar_tarefa (responsável, o que, por quê e prazo); ela só entra no ToDo da pessoa depois de aprovada.',
+].join('\n');
+
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
 const today = () => new Date();
@@ -262,6 +270,21 @@ export function registerPennRoutes(app) {
       }
     }
     res.json({ results });
+  }));
+
+  // ---------- Interlocutor único (A0) ----------
+  // O chat principal conversa com o PENN. Ele encaminha aos gestores especialistas (passar_tarefa),
+  // consolida e mostra divergências, sem decidir pelo dono.
+  app.post('/api/penn/agent', requireOrg(), h(async (req, res) => {
+    let a = await db.get("SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1", [req.user.orgId]);
+    if (!a) {
+      a = await db.get(
+        `INSERT INTO agents (org_id, name, area, role_description, avatar, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3) RETURNING id, name, area`,
+        [req.user.orgId, PENN_ROLE, req.user.id],
+      );
+      await audit({ ...actor(req), action: 'interlocutor_criado', entity: 'agent', entityId: a.id });
+    }
+    res.json({ agent: a });
   }));
 
   // ---------- Início: a lista do dia em 4 blocos ----------
