@@ -120,7 +120,7 @@ export function registerAuthRoutes(app) {
     const email = clean(req.body.email, 200).toLowerCase();
     const company = clean(req.body.company, 160);
     const message = clean(req.body.message, 2000);
-    const interest = clean(req.body.interest, 60) || 'Zadok';
+    const interest = clean(req.body.interest, 60) || 'PENN App';
     if (!name || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Informe o seu nome e um e-mail válido.' });
     await db.run('INSERT INTO leads (name, email, company, message, interest) VALUES ($1, $2, $3, $4, $5)', [name, email, company, message, interest]);
     const platform = await db.get('SELECT id FROM partners WHERE is_default LIMIT 1');

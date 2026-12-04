@@ -101,7 +101,7 @@ export default function Processes({ user, agents, notify }) {
                       {s}
                       {owner && (
                         <span className="step-owner">
-                          <AgentAvatar avatar={owner.avatar} name={owner.name} size={18} />
+                          <AgentAvatar avatar={owner.avatar} name={owner.name} area={owner.area} size={18} />
                           {owner.name}
                         </span>
                       )}

@@ -1,19 +1,20 @@
-/* Dashboard dos agentes: tema escuro da marca (Floresta + Limão). */
+/* Dashboard dos gestores: tema Papel do PENN App (claro, tinta e ouro pontual). */
 .dash {
-  --dash-bg: #10271e;
-  --dash-card: #183a2b;
-  --dash-line: rgba(238, 244, 238, 0.1);
-  --dash-ink: #eef4ee;
-  --dash-soft: #a9bdb0;
-  --dash-faint: #7e9587;
-  --dash-lime: #b8f479;
+  --dash-bg: #ffffff;
+  --dash-card: #fafaf8;
+  --dash-line: #eaeae6;
+  --dash-ink: #0b0f14;
+  --dash-soft: #2a313b;
+  --dash-faint: #5c6572;
+  --dash-lime: #8a6a12;
+  border: 1px solid #eaeae6;
   display: grid;
   gap: 16px;
   padding: clamp(16px, 2.4vw, 28px);
   background: var(--dash-bg);
   color: var(--dash-ink);
   border-radius: 16px;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font);
 }
 
 .dash-head {
@@ -86,8 +87,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--dash-lime);
-  color: var(--dash-bg);
+  background: var(--dash-ink);
+  color: #ffffff;
 }
 
 .dash-kpi-label {
@@ -121,11 +122,11 @@
 }
 
 .dash-trend.is-alta {
-  color: var(--dash-lime);
+  color: #0a6b33;
 }
 
 .dash-trend.is-queda {
-  color: #ff9b8c;
+  color: #b01818;
 }
 
 /* Gráficos */
@@ -177,7 +178,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--dash-soft);
-  font: 500 0.78rem Inter, system-ui, sans-serif;
+  font: 500 0.78rem var(--font);
   cursor: pointer;
 }
 
@@ -203,12 +204,12 @@
 }
 
 .dash-axis {
-  stroke: rgba(238, 244, 238, 0.28);
+  stroke: #868d97;
   stroke-width: 1;
 }
 
 .dash-cross {
-  stroke: rgba(238, 244, 238, 0.35);
+  stroke: #868d97;
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
@@ -260,10 +261,10 @@
   gap: 4px;
   min-width: 140px;
   padding: 8px 10px;
-  background: #0b1c15;
-  border: 1px solid rgba(238, 244, 238, 0.16);
+  background: #ffffff;
+  border: 1px solid #eaeae6;
   border-radius: 8px;
-  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 30px -14px rgba(11, 15, 20, 0.35);
   font-size: 0.8rem;
   pointer-events: none;
   white-space: nowrap;
@@ -388,7 +389,7 @@
 }
 
 .dash-table tbody tr:hover td {
-  background: rgba(238, 244, 238, 0.03);
+  background: #f3f3f0;
 }
 
 @media (max-width: 860px) {

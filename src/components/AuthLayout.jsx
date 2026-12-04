@@ -1,5 +1,4 @@
 import Logo, { Endorsement } from './Logo.jsx';
-import HeroTeam from './HeroTeam.jsx';
 import { useBrand } from '../brand.jsx';
 import '../pages/auth.css';
 
@@ -19,7 +18,22 @@ export default function AuthLayout({ children, aside }) {
       </main>
       <aside className="auth-aside" aria-label={`Sobre o ${brand.name}`}>
         <div className="auth-art">
-          <HeroTeam />
+          <div className="auth-morning" aria-label="Exemplo: lista da manhã">
+            <strong>Bom dia, Ana.</strong>
+            <span>
+              <b>Hoje</b> 1. Revisar preço de 4 itens
+            </span>
+            <span>
+              <b>Atrasadas</b> Nenhuma
+            </span>
+            <span>
+              <b>Aguardando validação</b> 1. Extrato conciliado
+            </span>
+            <span>
+              <b>Próximos dias</b> Conselho Fiscal, 10/12
+            </span>
+            <small>Dados de exemplo</small>
+          </div>
         </div>
         <div className="auth-aside-body">{aside}</div>
       </aside>

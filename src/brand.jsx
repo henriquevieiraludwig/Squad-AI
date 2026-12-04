@@ -4,10 +4,10 @@ import { api } from './api.js';
 const BrandContext = createContext(null);
 
 const FALLBACK = {
-  name: 'Squad AI',
+  name: 'PENN App',
   isPlatform: true,
   logo: null,
-  colors: { action: '#B8F479', dark: '#10271E', accent: '#346A42' },
+  colors: { action: '#0B0F14', dark: '#0B0F14', accent: '#8A6A12' },
   showPoweredBy: true,
   allowSignup: false,
 };
@@ -41,7 +41,7 @@ export function applyBrand(brand) {
   root.setProperty('--forest-2', shade(dark, 0.1));
   root.setProperty('--leaf', accent);
   root.setProperty('--on-action', onColor(action) || dark);
-  document.title = `${brand.name} | Agentes de IA para processos repetitivos`;
+  document.title = `${brand.name} | Gestão executada`;
   // Parceiro com logotipo próprio: ele substitui todos os ícones (aba, iPhone).
   if (brand.logo) document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => (el.href = brand.logo));
 }

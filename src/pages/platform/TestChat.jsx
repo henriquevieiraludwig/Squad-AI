@@ -119,7 +119,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
                 aria-current={a.id === agentId ? 'true' : undefined}
                 onClick={() => setParams({ agente: String(a.id) })}
               >
-                <AgentAvatar avatar={a.avatar} name={a.name} size={36} />
+                <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} size={36} />
                 <span>
                   <strong>{a.name}</strong>
                   <span className="muted">{a.area}</span>
@@ -136,7 +136,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify })
       <section className="chat-panel" aria-label={`Conversa com ${agent?.name}`}>
         <div className="chat-panel-head">
           <div className="chat-agent">
-            <AgentAvatar avatar={agent?.avatar} name={agent?.name} size={40} />
+            <AgentAvatar avatar={agent?.avatar} name={agent?.name} area={agent?.area} size={40} />
             <div>
               <strong>{agent?.name}</strong>
               <span className="muted">{agent?.area}</span>

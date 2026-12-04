@@ -60,7 +60,7 @@ export const PROVIDERS = [
     steps: [
       'No Telegram, abra uma conversa com @BotFather e envie /newbot.',
       'Escolha o nome e o usuário do bot. O BotFather responde com o token.',
-      'Cole o token aqui. O Squad AI configura o recebimento de mensagens automaticamente.',
+      'Cole o token aqui. O PENN App configura o recebimento de mensagens automaticamente.',
     ],
   },
   {
@@ -235,7 +235,7 @@ export const ACTIONS = [
     service: 'OneDrive',
     label: 'Salvar arquivo no OneDrive',
     risk: 'write',
-    description: 'Cria ou substitui um arquivo de texto na pasta "Squad AI" do OneDrive (até 4 MB). Use para salvar relatórios, atas e resumos.',
+    description: 'Cria ou substitui um arquivo de texto na pasta "PENN App" do OneDrive (até 4 MB). Use para salvar relatórios, atas e resumos.',
     input_schema: obj({ fileName: str('Nome do arquivo com extensão, ex.: ata-reuniao.txt ou relatorio.md'), content: str('Conteúdo do arquivo em texto') }, ['fileName', 'content']),
   },
 

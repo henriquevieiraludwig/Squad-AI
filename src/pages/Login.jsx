@@ -46,14 +46,14 @@ export default function Login() {
     <AuthLayout
       aside={
         <>
-          <p className="auth-quote">Seus agentes continuam de onde pararam.</p>
-          <p className="auth-quote-sub">Aprovações pendentes, conversas e processos ficam esperando por você no painel.</p>
+          <p className="auth-quote">Gestão executada.</p>
+          <p className="auth-quote-sub">O que precisa ser feito, quem faz, com que prova e se o resultado melhorou. Tudo esperando por você.</p>
         </>
       }
     >
       <h1>{org ? `Entrar na ${org.name}` : `Entrar no ${brand.name}`}</h1>
       <p className="auth-sub">
-        {org ? `Área dos agentes de IA da ${org.name}, no ${brand.name}.` : 'Use o endereço de acesso da sua empresa, que você recebeu por e-mail.'}
+        {org ? `Área de gestão da ${org.name}, no ${brand.name}.` : 'Use o endereço de acesso da sua empresa, que você recebeu por e-mail.'}
       </p>
       {orgError && (
         <div className="form-alert" role="alert">

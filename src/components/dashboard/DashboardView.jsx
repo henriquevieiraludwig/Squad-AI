@@ -4,7 +4,7 @@ import './dashboard.css';
 // Paleta para várias séries, validada para fundo escuro (faixa de luminosidade, daltonismo e contraste).
 // Uma série só usa o verde-limão da marca.
 const SERIES = ['#6CA82C', '#3A86D6', '#C98118', '#A375E8', '#DC5644', '#17A08E'];
-const LIME = '#B8F479';
+const LIME = '#2A313B'; // série única: tinta (o ouro fica para destaque pontual)
 const colorOf = (series, i) => (series.length === 1 ? LIME : SERIES[i % SERIES.length]);
 
 // ---------- Formatos ----------

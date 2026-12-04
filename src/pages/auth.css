@@ -82,8 +82,8 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   border-radius: var(--r-panel);
-  background: var(--forest);
-  color: var(--on-dark);
+  background: var(--soft);
+  color: var(--ink);
   overflow: hidden;
 }
 
@@ -94,8 +94,28 @@
   padding: 24px;
 }
 
-.auth-art .hero-team {
-  max-width: 520px;
+.auth-morning {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 330px);
+  padding: 22px 24px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px -24px rgba(11, 15, 20, 0.35);
+  font-size: 0.9rem;
+}
+
+.auth-morning span {
+  display: grid;
+  color: var(--ink-soft);
+}
+
+.auth-morning b {
+  color: var(--ink);
+}
+
+.auth-morning small {
+  color: var(--ink-faint);
 }
 
 .auth-aside-body {
@@ -112,7 +132,7 @@
 
 .auth-quote-sub {
   margin-top: 10px;
-  color: var(--on-dark-soft);
+  color: var(--ink-faint);
 }
 
 .auth-steps {
@@ -129,7 +149,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--on-dark);
+  color: var(--ink);
 }
 
 .auth-steps li::before {
@@ -140,8 +160,8 @@
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: rgba(184, 244, 121, 0.14);
-  color: var(--lime);
+  background: var(--accent-wash);
+  color: var(--accent-text);
   font-size: 0.82rem;
   font-weight: 700;
 }

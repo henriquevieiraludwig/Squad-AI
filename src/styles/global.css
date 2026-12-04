@@ -2,32 +2,43 @@
    Editorial e tecnológica: títulos grandes, áreas claras, paleta de verdes.
    O verde-lima é reservado à ação principal de cada tela. */
 :root {
-  --bg: #f9fbf7; /* branco esverdeado: fundo principal */
-  --bg-app: #f2f6f0; /* verde-claro: fundo do painel interno */
-  --ink: #12251d; /* texto principal */
-  --ink-soft: #4b5f55;
-  --ink-faint: #75877d;
-  --forest: #10271e; /* painéis escuros */
-  --forest-2: #183a2b;
-  --leaf: #346a42; /* destaques nos títulos */
-  --lime: #b8f479; /* ação principal */
-  --lime-hover: #a6e862;
-  --on-action: #10271e; /* texto sobre a cor de ação (calculado pela marca) */
-  --soft: #eaf3e9; /* ícones e itens selecionados */
-  --line: #dce6dc; /* bordas finas */
-  --line-strong: #c3d2c4;
+  /* PENN App, tema Papel (claro): muito claro, cor com significado.
+     A ação principal é em tinta; o ouro fica para destaque pontual (fio do item ativo). */
+  --bg: #ffffff; /* páginas do site */
+  --bg-app: #fafaf8; /* fundo da aplicação */
+  --ink: #0b0f14; /* títulos e ação principal */
+  --ink-soft: #2a313b; /* corpo */
+  --ink-faint: #5c6572; /* legendas */
+  --forest: #0b0f14; /* faixas escuras */
+  --forest-2: #1a1f27;
+  --leaf: #8a6a12; /* ouro escuro: texto de destaque sobre branco */
+  --lime: #0b0f14; /* ação principal (tinta) */
+  --lime-hover: #2a313b;
+  --on-action: #ffffff;
+  --soft: #f3f3f0; /* recuo: item ativo */
+  --accent: #c89b2c; /* ouro: o fio, uso pontual; nunca texto em fundo claro */
+  --accent-wash: #faf3e0;
+  --accent-text: #8a6a12;
+  --link: #1f5fa8;
+  --line: #eaeae6;
+  --line-strong: #868d97;
   --surface: #ffffff;
-  --on-dark: #e9f1ea;
-  --on-dark-soft: #a9bdb0;
+  --on-dark: #ffffff;
+  --on-dark-soft: #a9b0ba;
+  --penn-paper: #ffffff;
 
-  --ok: #2c6a3d;
-  --ok-wash: #e3f2e2;
-  --warn: #7a5300;
-  --warn-wash: #fdf3d8;
-  --danger: #b42318;
-  --danger-wash: #fdecea;
+  /* Desempenho: a cor diz se o resultado é bom (texto / barras). */
+  --ok: #0a6b33;
+  --ok-wash: #ddf4e4;
+  --ok-solid: #15913f;
+  --warn: #8a4b00;
+  --warn-wash: #fdefd7;
+  --warn-solid: #c26a00;
+  --danger: #b01818;
+  --danger-wash: #fde3e3;
+  --danger-solid: #dc2b2b;
 
-  --font: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 
   --step--1: 0.875rem;
   --step-0: 1rem;
@@ -37,14 +48,14 @@
   --step-4: clamp(1.9rem, 1.5rem + 1.4vw, 2.5rem);
   --step-5: clamp(2.6rem, 1.6rem + 3.6vw, 4.6rem);
 
-  --r-btn: 8px;
+  --r-btn: 10px;
   --r-card: 12px;
   --r-panel: 14px;
-  --r-input: 8px;
+  --r-input: 6px;
 
   --gutter: clamp(16px, 4vw, 48px);
   --max: 1200px;
-  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--leaf);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
 *,
@@ -684,4 +695,56 @@ select.input {
   box-shadow: 0 10px 30px rgba(16, 39, 30, 0.25);
   font-size: 0.9rem;
   max-width: calc(100vw - 32px);
+}
+
+/* ---------- PENN App: ícone de gestor (sem rostos) ---------- */
+.gestor-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3f3f0;
+  color: var(--ink);
+}
+
+.gestor-icon.is-dark {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.penn-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  flex: none;
+}
+
+.penn-wordmark {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.penn-wordmark strong {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.penn-wordmark span {
+  font-weight: 300;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 8px;
+}
+
+.skip-link:focus {
+  top: 12px;
 }

@@ -3,7 +3,7 @@
 import { ApiError } from './api.js';
 import { PROVIDERS, ACTIONS, ACTION_BY_ID, PROVIDER_BY_ID, connectionFor } from '../shared/catalog.js';
 
-const KEY = 'squad-ai-demo-v2';
+const KEY = 'penn-app-demo-v1';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 import { AREAS } from '../shared/areas.js';
 import { validateSchedule, nextRunAt, describeSchedule } from '../shared/schedule.js';
@@ -320,7 +320,7 @@ async function integrationRoutes(s, method, path, body) {
   let m;
   if (path === '/brand') {
     return {
-      brand: { name: 'Squad AI', isPlatform: true, logo: null, colors: { action: '#B8F479', dark: '#10271E', accent: '#346A42' }, showPoweredBy: true, allowSignup: true },
+      brand: { name: 'PENN App', isPlatform: true, logo: null, colors: { action: '#0B0F14', dark: '#0B0F14', accent: '#8A6A12' }, showPoweredBy: true, allowSignup: true },
     };
   }
   if (path === '/auth/forgot' || path === '/auth/resend-verification') return { ok: true };

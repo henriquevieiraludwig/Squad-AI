@@ -473,7 +473,7 @@ export function BrandSettings({ pid, partner, reload, notify }) {
             {!partner.isPlatform && (
               <label className="check-line">
                 <input type="checkbox" checked={v.showPoweredBy} onChange={(e) => set('showPoweredBy', e.target.checked)} />
-                Mostrar "tecnologia Squad AI" no rodapé
+                Mostrar "tecnologia PENN App" no rodapé
               </label>
             )}
             <fieldset className="limits-grid">

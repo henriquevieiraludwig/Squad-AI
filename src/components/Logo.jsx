@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useBrand } from '../brand.jsx';
+import { PennSymbol, PennLogo } from './Penn.jsx';
 
 // Marca do Squad AI: três agentes conectados (o "squad"), em traço escuro sobre o quadrado verde-lima da Matriz AI.
 export function SquadMark({ size = 30 }) {
@@ -24,25 +25,24 @@ export function MatrizMark({ size = 18 }) {
   );
 }
 
-// Assinatura no rodapé. Na plataforma: "por zadok". Nos parceiros, só se eles quiserem mostrar.
+// Assinatura no rodapé. Na plataforma: "Uma solução EC11". Nos parceiros, só se eles quiserem mostrar.
 export function Endorsement({ onDark = false }) {
   const brand = useBrand();
+  const soft = onDark ? 'var(--on-dark-soft)' : 'var(--ink-faint)';
+  const strong = onDark ? 'var(--on-dark)' : 'var(--ink)';
   if (!brand.isPlatform) {
     if (!brand.showPoweredBy) return null;
     return (
-      <span className="endorse" style={{ color: onDark ? 'var(--on-dark-soft)' : 'var(--ink-faint)' }}>
+      <span className="endorse" style={{ color: soft }}>
         tecnologia
-        <SquadMark size={18} />
-        <strong style={{ color: onDark ? 'var(--on-dark)' : 'var(--ink)' }}>Squad AI</strong>
+        <PennSymbol size={16} ink={strong} />
+        <strong style={{ color: strong }}>PENN App</strong>
       </span>
     );
   }
   return (
-    <span className="endorse" style={{ color: onDark ? 'var(--on-dark-soft)' : 'var(--ink-faint)' }}>
-      por
-      <strong style={{ color: onDark ? 'var(--on-dark)' : 'var(--ink)', fontWeight: 600 }}>
-        zad<span style={{ color: onDark ? 'var(--lime)' : 'var(--leaf)' }}>o</span>k
-      </strong>
+    <span className="endorse" style={{ color: soft }}>
+      Uma solução <strong style={{ color: strong, fontWeight: 700 }}>EC11</strong>
     </span>
   );
 }
@@ -59,12 +59,13 @@ function Monogram({ name, size = 30 }) {
 export function BrandMark({ size = 30 }) {
   const brand = useBrand();
   if (brand.logo) return <img src={brand.logo} alt="" className="logo-img" style={{ height: size, maxWidth: size * 4 }} />;
-  if (brand.isPlatform) return <SquadMark size={size} />;
+  if (brand.isPlatform) return <PennSymbol size={size} ink="var(--ink)" />;
   return <Monogram name={brand.name} size={size} />;
 }
 
 export default function Logo({ to = '/', onDark = false }) {
   const brand = useBrand();
+  if (brand.isPlatform && !brand.logo) return <PennLogo to={to} onDark={onDark} size={26} />;
   // Logotipo enviado pelo parceiro costuma já trazer o nome; nesse caso não repetimos.
   const showName = !brand.logo;
   return (

@@ -77,7 +77,7 @@ export const OPENING = {
   name: 'abertura_conversa',
   language: 'pt_BR',
   body: 'Olá! Aqui é {{1}}. Tenho uma mensagem para você:\n\n{{2}}\n\nResponda esta mensagem para continuarmos a conversa.',
-  example: ['a equipe da Zadok', 'Seu pedido foi separado e sai para entrega amanhã de manhã.'],
+  example: ['a equipe da Cantina Aurora', 'Seu pedido foi separado e sai para entrega amanhã de manhã.'],
 };
 const templateName = (category) => (category === 'MARKETING' ? `${OPENING.name}_mkt` : OPENING.name);
 // Variáveis de modelo não aceitam quebras de linha, tabulação nem muitos espaços seguidos.

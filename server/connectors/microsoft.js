@@ -230,7 +230,7 @@ export const actions = {
     }));
   },
 
-  // Cria (ou substitui) um arquivo de texto na pasta "Squad AI" do OneDrive. Envio simples, até 4 MB.
+  // Cria (ou substitui) um arquivo de texto na pasta "PENN App" do OneDrive. Envio simples, até 4 MB.
   async onedrive_upload_file({ token }, { fileName, content }) {
     const name = String(fileName).replace(/[\\/:*?"<>|#%]/g, '-').trim();
     if (!name) throw new ConnectorError('Informe o nome do arquivo.');

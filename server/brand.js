@@ -4,7 +4,7 @@ import { db, json } from './db.js';
 import { encrypt, decrypt } from './crypto.js';
 
 export const DEFAULT_BRAND = {
-  colors: { action: '#B8F479', dark: '#10271E', accent: '#346A42' },
+  colors: { action: '#0B0F14', dark: '#0B0F14', accent: '#8A6A12' },
   logo: null, // data URL (PNG, SVG ou WebP) enviado pelo parceiro
   supportEmail: '',
   termsUrl: '',
@@ -18,8 +18,8 @@ export const DEFAULT_LIMITS = { agents: 5, members: 10, messagesPerMonth: 2000, 
 // Cadastro aberto desligado: as empresas são criadas pela plataforma/parceiro e recebem o acesso por e-mail.
 export const DEFAULT_SETTINGS = { allowSignup: false, defaultLimits: DEFAULT_LIMITS };
 
-const PLATFORM_NAME = process.env.PLATFORM_NAME || 'Squad AI';
-const PLATFORM_SLUG = process.env.PLATFORM_SLUG || 'squad-ai';
+const PLATFORM_NAME = process.env.PLATFORM_NAME || 'PENN App';
+const PLATFORM_SLUG = process.env.PLATFORM_SLUG || 'penn-app';
 
 export const mergeBrand = (brand) => ({ ...DEFAULT_BRAND, ...brand, colors: { ...DEFAULT_BRAND.colors, ...(brand?.colors || {}) } });
 export const mergeSettings = (s) => ({

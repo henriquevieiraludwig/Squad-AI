@@ -1,4 +1,3 @@
-import AvatarPicker from './AvatarPicker.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import ToolPicker from './ToolPicker.jsx';
@@ -113,8 +112,6 @@ export default function CreateAgentDialog({ open, onClose, onCreated, onSaved, a
               </span>
             )}
           </div>
-
-          <AvatarPicker value={values.avatar} onChange={(v) => setValues((x) => ({ ...x, avatar: v }))} />
 
           <fieldset className="field area-picker" aria-describedby={fields.area ? 'agent-area-error' : undefined}>
             <legend>Área</legend>

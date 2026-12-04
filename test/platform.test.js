@@ -43,7 +43,7 @@ describe('plataforma', () => {
     assert.equal(health.status, 200);
     assert.equal(health.body.ok, true);
     const brand = await c.get('/api/brand');
-    assert.equal(brand.body.brand.name, 'Squad AI');
+    assert.equal(brand.body.brand.name, 'PENN App');
     assert.equal(brand.body.brand.allowSignup, true);
   });
 

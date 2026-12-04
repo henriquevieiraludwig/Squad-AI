@@ -357,4 +357,8 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS idx_delivery_failures_org ON delivery_failures (org_id, created_at DESC);
   ALTER TABLE delivery_failures ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- PENN App: a plataforma padrão passa a se chamar PENN App (empresa mãe: EC11).
+  UPDATE partners SET name = 'PENN App' WHERE is_default AND name IN ('Squad AI', 'Zadok');
+  `,
 ];

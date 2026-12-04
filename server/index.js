@@ -106,7 +106,7 @@ export async function start() {
   startScheduler();
   const app = createApp();
   return app.listen(PORT, () => {
-    console.log(`Squad AI ouvindo em http://localhost:${PORT} (banco: ${db.kind})`);
+    console.log(`PENN App ouvindo em http://localhost:${PORT} (banco: ${db.kind})`);
     if (!process.env.RESEND_API_KEY) console.warn('[aviso] RESEND_API_KEY não definida: e-mails (redefinir senha, convites, confirmação) só aparecem neste log e não são entregues.');
   });
 }

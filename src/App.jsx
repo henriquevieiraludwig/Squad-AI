@@ -1,8 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { GuestOnly, RequireAuth, RequirePartner } from './auth.jsx';
-import Landing from './pages/Landing.jsx';
-import ZadokHome from './pages/ZadokHome.jsx';
-import ZadokErp from './pages/ZadokErp.jsx';
+import PennSite from './pages/PennSite.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
 import { useBrand } from './brand.jsx';
 import Login from './pages/Login.jsx';
@@ -22,7 +20,7 @@ export default function App() {
     <>
       {DEMO && (
         <p className="demo-banner">
-          Versão de demonstração. Os dados ficam salvos só neste navegador. <Link to="/criar-conta">Experimentar a plataforma</Link>
+          Versão de demonstração do PENN App. Os dados ficam salvos só neste navegador. <Link to="/criar-conta">Experimentar</Link>
         </p>
       )}
       {newVersion && (
@@ -34,10 +32,8 @@ export default function App() {
         </div>
       )}
       <Routes>
-        {/* Na plataforma, "/" é o site da Zadok e o Squad AI é a página de produto. Nos parceiros, "/" é o Squad AI com a marca deles. */}
-        <Route path="/" element={brand.isPlatform ? <ZadokHome /> : <Landing />} />
-        <Route path="/produtos/squad-ai" element={brand.isPlatform ? <Landing embedded /> : <Navigate to="/" replace />} />
-        <Route path="/produtos/zadok-erp" element={brand.isPlatform ? <ZadokErp /> : <Navigate to="/" replace />} />
+        {/* Site do PENN App (empresa mãe EC11). Parceiros com marca própria vão direto ao login. */}
+        <Route path="/" element={brand.isPlatform ? <PennSite /> : <Navigate to="/entrar" replace />} />
         <Route path="/entrar" element={guest(<Login />)} />
         <Route path="/acesso/:slug" element={guest(<Login />)} />
         <Route path="/d/:token" element={<PublicDashboard />} />
