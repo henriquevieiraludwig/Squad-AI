@@ -1227,3 +1227,103 @@
     display: none;
   }
 }
+
+/* Painel financeiro (Onda 3) */
+.fin-period {
+  min-width: 200px;
+  margin: 0;
+}
+.fin-origin {
+  margin: 0 0 12px;
+}
+.fin-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fin-kpis strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.fin-formula {
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+.fin-note {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+.fin-warn {
+  border-color: var(--warn-solid);
+}
+.ptable .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fin-dre tr.is-total td {
+  font-weight: 700;
+  border-top: 1px solid var(--line-strong);
+}
+
+/* Fundação: dados da empresa */
+.psection-title {
+  margin: 28px 0 12px;
+  font-size: 1.2rem;
+}
+.pdados {
+  display: grid;
+  gap: 16px;
+}
+.pdados-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.prow > div.pdados-actions {
+  display: flex;
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+.pdados-dict {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.pdados-dict ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.pdepara {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pdepara-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.pcarga {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+}
+.pcarga .field {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .fin-kpis,
+  .pcarga {
+    grid-template-columns: 1fr;
+  }
+  .pdepara-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

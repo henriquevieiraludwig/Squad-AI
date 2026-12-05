@@ -13,6 +13,8 @@ import { SAMPLE_DASHBOARD_INPUT } from '../shared/sampleDashboard.js';
 import { cleanDiagram, stepsFromDiagram } from '../shared/fluxograma.js';
 import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as validateTask, escalation, situation, LEVELS, STATES } from '../domain/tasks.js';
 import { completeness } from '../domain/penn.js';
+import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../domain/cargas.js';
+import { leituraDoMes } from '../domain/financeiro.js';
 
 let state = null;
 
@@ -507,6 +509,19 @@ async function integrationRoutes(s, method, path, body) {
     }
   }
 
+  // ---------- Dados e financeiro (mesmas regras de domain/cargas.js e domain/financeiro.js) ----------
+  let dadosOut;
+  try {
+    dadosOut = dadosDemo(s, path, method, body);
+  } catch (e) {
+    if (e instanceof CargaError) throw new ApiError(e.message, 400);
+    throw e;
+  }
+  if (dadosOut !== undefined) {
+    save();
+    return dadosOut;
+  }
+
   // ---------- PENN App (simulado com o mesmo núcleo de regras) ----------
   const pennOut = pennDemo(s, path, method, body);
   if (pennOut !== undefined) {
@@ -790,6 +805,131 @@ async function companyRoutes(s, method, path, body) {
 
 
 // ---------- PENN App na demonstração: equipe, plano de ação, diretrizes e PENN informal (dados fictícios) ----------
+// Ondas 2 e 3 na demonstração: fonte de dados, cargas auditadas, pendências, de-para e leitura do mês.
+function dadosDemo(s, path, method, body) {
+  if (!/^\/(data-|account-map|fundacao|finance)/.test(path.split('?')[0])) return undefined;
+  const u = requireUser();
+  const [p, q = ''] = path.split('?');
+  const qs = new URLSearchParams(q);
+  s.dataSources ??= [];
+  s.dataLoads ??= [];
+  s.dataPending ??= [];
+  s.accountMap ??= [];
+  s.entries ??= [];
+  s.audit ??= [];
+  const org = u.orgId;
+  const log = (action, after) => s.audit.unshift({ id: nextId(), orgId: org, actorType: 'pessoa', actorLabel: u.name, action, entity: 'dados', after, at: new Date().toISOString() });
+  const fail = (msg, status = 400) => {
+    throw new ApiError(msg, status);
+  };
+  const dePara = () => Object.fromEntries(s.accountMap.filter((x) => x.orgId === org).map((x) => [x.account, x.category]));
+  const src = (id) => s.dataSources.find((x) => x.id === Number(id) && x.orgId === org);
+  const loadV = (l) => ({ ...l, sourceName: src(l.sourceId)?.name, port: src(l.sourceId)?.port, rows: undefined, rowCount: l.rows.length, pendingOpen: s.dataPending.filter((x) => x.loadId === l.id && x.status === 'aberta').length });
+  const liberada = () => s.dataLoads.some((l) => l.orgId === org && l.status === 'aprovada' && src(l.sourceId)?.status === 'aprovada');
+  const leitura = (period) => {
+    if (!liberada()) return { status: 'sem_fonte', periodo: period, kpis: {}, dre: [], avisos: ['Sem fonte de dados aprovada: nenhum número financeiro é gerado (RN-14).'] };
+    const rows = s.entries.filter((e) => e.orgId === org && e.period === period && e.active);
+    if (!rows.length) return { status: 'sem_carga', periodo: period, kpis: {}, dre: [], avisos: [`Nenhuma carga aprovada para ${period}.`] };
+    const loads = s.dataLoads.filter((l) => l.orgId === org && l.period === period && l.status === 'aprovada' && rows.some((e) => e.loadId === l.id)).sort((a, b) => (b.approvedAt > a.approvedAt ? 1 : -1));
+    const fonte = { porta: 'planilha', rotulo: PORTAS.planilha.label, cargas: loads.map((l) => ({ id: l.id, arquivo: l.fileName, fonte: src(l.sourceId)?.name, porta: 'planilha', rotulo: PORTAS.planilha.label, aprovadaEm: l.approvedAt })) };
+    return { status: 'ok', ...leituraDoMes({ lancamentos: rows, dePara: dePara(), periodo: period, fonte }) };
+  };
+
+  if (p === '/data-model') return { portas: PORTAS, categorias: CATEGORIAS, modelo: MODELO_LANCAMENTOS };
+  if (p === '/account-map' && method === 'GET') return { map: s.accountMap.filter((x) => x.orgId === org), categorias: CATEGORIAS };
+  if (p === '/account-map' && method === 'PUT') {
+    const items = (body.map || []).map((x) => ({ orgId: org, account: clean(x.account, 60), category: clean(x.category, 30), label: clean(x.label, 120) })).filter((x) => x.account);
+    if (items.some((x) => !(x.category in CATEGORIAS))) fail('Categoria inválida.');
+    s.accountMap = [...s.accountMap.filter((x) => x.orgId !== org), ...items];
+    log('atualizou o de-para', items.length);
+    return { map: items };
+  }
+  if (p === '/data-sources' && method === 'GET') return { sources: s.dataSources.filter((x) => x.orgId === org).map((x) => ({ ...x, portLabel: PORTAS[x.port].label })) };
+  if (p === '/data-sources' && method === 'POST') {
+    if (body.port !== 'planilha') fail('No MVP, a entrada é a planilha padronizada.');
+    const x = { id: nextId(), orgId: org, name: clean(body.name, 80) || 'Planilha padronizada', port: 'planilha', system: 'Planilha', status: 'pendente', createdAt: new Date().toISOString() };
+    s.dataSources.push(x);
+    log('cadastrou fonte de dados', x.name);
+    return { source: x };
+  }
+  let m;
+  if ((m = p.match(/^\/data-sources\/(\d+)\/approve$/))) {
+    const x = src(m[1]) || fail('Fonte não encontrada.', 404);
+    Object.assign(x, { status: 'aprovada', approvedAt: new Date().toISOString() });
+    log('aprovou fonte de dados', x.name);
+    return { source: x };
+  }
+  if ((m = p.match(/^\/data-sources\/(\d+)\/loads$/)) && method === 'GET') return { loads: s.dataLoads.filter((l) => l.orgId === org && l.sourceId === Number(m[1])).sort((a, b) => b.id - a.id).map(loadV) };
+  if ((m = p.match(/^\/data-sources\/(\d+)\/loads$/)) && method === 'POST') {
+    const x = src(m[1]) || fail('Fonte não encontrada.', 404);
+    const period = checarPeriodo(clean(body.period, 7));
+    if (!String(body.content || '').trim()) fail('Envie o arquivo da planilha.');
+    const { lancamentos, erros } = lerPlanilhaLancamentos(body.content);
+    const a = auditarCarga({ lancamentos, periodo: period, totalInformado: body.declaredTotal, dePara: dePara() });
+    const validos = lancamentos.filter((l) => l.data.startsWith(period));
+    const prev = s.dataLoads.filter((l) => l.orgId === org && l.sourceId === x.id && l.period === period && l.status === 'aprovada').sort((a2, b2) => (b2.approvedAt > a2.approvedAt ? 1 : -1))[0];
+    const pend = prev ? [...a.pendencias, ...compararCargas(s.entries.filter((e) => e.loadId === prev.id && e.active), validos)] : a.pendencias;
+    const l = { id: nextId(), orgId: org, sourceId: x.id, period, fileName: clean(body.fileName, 160) || 'planilha.csv', declaredTotal: a.totalInformado, computedTotal: a.total, byCenter: a.porCentro, rowErrors: erros.slice(0, 200), rows: validos, status: 'pendente', previousLoadId: prev?.id || null, createdAt: new Date().toISOString() };
+    s.dataLoads.push(l);
+    for (const d of pend) s.dataPending.push({ id: nextId(), orgId: org, loadId: l.id, kind: d.tipo, key: d.chave, previousValue: d.valorAnterior, newValue: d.valorNovo, difference: d.diferenca, text: d.texto, status: 'aberta' });
+    log('enviou carga', { period, total: a.total, pendencias: pend.length });
+    return { load: loadV(l), pending: pend.length, rowErrors: erros };
+  }
+  if ((m = p.match(/^\/data-loads\/(\d+)\/(approve|reject)$/))) {
+    const l = s.dataLoads.find((x) => x.id === Number(m[1]) && x.orgId === org) || fail('Carga não encontrada.', 404);
+    if (l.status !== 'pendente') fail('Esta carga já foi decidida.');
+    if (m[2] === 'reject') {
+      if (!clean(body.reason)) fail('Escreva o motivo da recusa.');
+      Object.assign(l, { status: 'recusada', rejectReason: clean(body.reason, 300) });
+      log('recusou carga', l.fileName);
+      return { ok: true };
+    }
+    if (src(l.sourceId)?.status !== 'aprovada') fail('Aprove a fonte de dados antes da carga.');
+    const pend = s.dataPending.filter((x) => x.loadId === l.id).map((x) => ({ tipo: x.kind, chave: x.key, status: x.status === 'aberta' ? 'aberta' : 'decidida', decisao: x.decision }));
+    const gate = podeAprovar(pend);
+    if (!gate.ok) fail(gate.motivo);
+    const anteriores = l.previousLoadId ? s.entries.filter((e) => e.loadId === l.previousLoadId && e.active) : [];
+    const efetivos = lancamentosEfetivos({ novos: l.rows, anteriores, pendencias: pend });
+    s.entries.forEach((e) => {
+      if (e.orgId === org && e.sourceId === l.sourceId && e.period === l.period) e.active = false;
+    });
+    for (const e of efetivos) s.entries.push({ ...e, orgId: org, loadId: l.id, sourceId: l.sourceId, period: l.period, active: true });
+    Object.assign(l, { status: 'aprovada', approvedAt: new Date().toISOString() });
+    log('aprovou carga', { period: l.period, lancamentos: efetivos.length });
+    return { ok: true, entries: efetivos.length };
+  }
+  if (p === '/data-pending') {
+    return { pending: s.dataPending.filter((x) => x.orgId === org && x.status === 'aberta' && s.dataLoads.find((l) => l.id === x.loadId)?.status === 'pendente').map((x) => ({ ...x, period: s.dataLoads.find((l) => l.id === x.loadId)?.period, fileName: s.dataLoads.find((l) => l.id === x.loadId)?.fileName })) };
+  }
+  if ((m = p.match(/^\/data-pending\/(\d+)\/decide$/))) {
+    const x = s.dataPending.find((y) => y.id === Number(m[1]) && y.orgId === org) || fail('Pendência não encontrada.', 404);
+    if (!['aceitar', 'manter'].includes(body.decision)) fail('Decida entre aceitar o valor novo ou manter o anterior.');
+    if (x.kind === 'de_para' && !dePara()[x.key]) fail(`Inclua a conta ${x.key} no de-para antes de decidir.`);
+    if (body.decision === 'manter' && x.kind !== 'diferenca') fail('Só a diferença entre cargas permite manter o valor anterior.');
+    Object.assign(x, { status: 'decidida', decision: body.decision, decidedAt: new Date().toISOString() });
+    log('decidiu pendência de dado', { key: x.key, decision: body.decision });
+    return { ok: true };
+  }
+  if (p === '/fundacao/status') {
+    const people = s.users.filter((x) => x.orgId === org);
+    const semCargo = people.filter((x) => !x.jobTitle).length;
+    const semSuperior = people.filter((x) => x.role !== 'owner' && x.role !== 'admin' && !x.superiorId).length;
+    const mapa = { ok: people.length > 1 && !semCargo && !semSuperior, pessoas: people.length, semCargo, semSuperior };
+    const fonte = liberada();
+    return {
+      travas: { fonte, mapa: mapa.ok },
+      liberado: fonte && mapa.ok,
+      mapa,
+      fontes: { total: s.dataSources.filter((x) => x.orgId === org).length, aprovadas: s.dataSources.filter((x) => x.orgId === org && x.status === 'aprovada').length },
+      dePara: s.accountMap.filter((x) => x.orgId === org).length,
+      pendenciasAbertas: s.dataPending.filter((x) => x.orgId === org && x.status === 'aberta' && s.dataLoads.find((l) => l.id === x.loadId)?.status === 'pendente').length,
+    };
+  }
+  if (p === '/finance/periods') return { periods: [...new Set(s.dataLoads.filter((l) => l.orgId === org && l.status === 'aprovada').map((l) => l.period))].sort().reverse() };
+  if (p === '/finance/kpis' || p === '/finance/dre') return leitura(qs.get('period') ? checarPeriodo(qs.get('period')) : new Date().toISOString().slice(0, 7));
+  return undefined;
+}
+
 function pennSeed(s, u) {
   s.pennSeeded ??= {};
   if (s.pennSeeded[u.orgId]) return;

@@ -1,18 +1,20 @@
 // Fundação: implantação em 30 dias e as duas travas (fonte de dados aprovada e mapa de responsáveis).
 // Os passos mostram o estado real da empresa na plataforma; o que é da onda 2 aparece como pendente.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { LoadingRows } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import Dados from './Dados.jsx';
 
-export default function Fundacao() {
+export default function Fundacao({ user, notify }) {
   const [d, setD] = useState(null);
-  useEffect(() => {
-    Promise.all([api('/people'), api('/directives'), api('/penn'), api('/integrations').catch(() => ({ providers: [] }))]).then(([p, dir, penn, integ]) =>
-      setD({ people: p.people, directives: dir.directives, penn, integrations: integ.providers.filter((x) => x.connected) }),
+  const load = useCallback(() => {
+    Promise.all([api('/people'), api('/directives'), api('/penn'), api('/integrations').catch(() => ({ providers: [] })), api('/fundacao/status')]).then(([p, dir, penn, integ, st]) =>
+      setD({ people: p.people, directives: dir.directives, penn, integrations: integ.providers.filter((x) => x.connected), st }),
     );
   }, []);
+  useEffect(load, [load]);
   if (!d) return <LoadingRows rows={5} />;
 
   const noSuperior = d.people.filter((p) => !p.superiorId && p.role !== 'owner');
@@ -28,10 +30,10 @@ export default function Fundacao() {
     { title: 'Diretrizes do dono', text: `${d.directives.length} diretriz(es) permanente(s)`, status: <Pill tone={d.directives.length ? 'ok' : 'neutral'}>{d.directives.length ? 'Iniciado' : 'Não iniciado'}</Pill> },
     { title: 'PENN informal', text: `${d.penn.total}% completo; faltam ${d.penn.missing} capítulo(s)`, status: <Pill tone={d.penn.total >= 60 ? 'ok' : d.penn.total ? 'warn' : 'neutral'}>{d.penn.total}%</Pill> },
     { title: 'Ferramentas conectadas', text: d.integrations.length ? d.integrations.map((i) => i.name).join(', ') : 'Nenhuma ainda', status: <Pill tone={d.integrations.length ? 'ok' : 'neutral'}>{d.integrations.length}</Pill> },
-    { title: 'Triagem de 17 perguntas', text: 'Onda 2: perguntas de implantação; o conteúdo vem da EC11', status: <Pill tone="gold">Onda 2</Pill> },
-    { title: 'ERP conectado (VHSYS ou STI3)', text: 'Onda 2: depende do teste das APIs do ERP (pré-requisito P2)', status: <Pill tone="gold">Onda 2</Pill> },
-    { title: 'De-para do plano de contas e centros de custo', text: 'Onda 2: mapeamento por família de ERP, verificado antes de prometer', status: <Pill tone="gold">Onda 2</Pill> },
-    { title: 'Auditoria da primeira carga', text: 'Onda 2: soma dos centros confere com o total antes de liberar relatórios', status: <Pill tone="gold">Onda 2</Pill> },
+    { title: 'Triagem de 17 perguntas', text: 'Perguntas de implantação; o conteúdo vem da trilha da EC11', status: <Pill tone="gold">Aguarda EC11</Pill> },
+    { title: 'De-para do plano de contas', text: `${d.st.dePara} conta(s) apontando para as categorias das fórmulas`, status: <Pill tone={d.st.dePara ? 'ok' : 'neutral'}>{d.st.dePara ? 'Iniciado' : 'Não iniciado'}</Pill> },
+    { title: 'Primeira carga auditada e aprovada', text: d.st.pendenciasAbertas ? `${d.st.pendenciasAbertas} pendência(s) aguardando decisão` : 'Período e total conferidos antes de liberar relatórios', status: <Pill tone={d.st.travas.fonte ? 'ok' : 'warn'}>{d.st.travas.fonte ? 'Feito' : 'Falta'}</Pill> },
+    { title: 'ERP conectado (VHSYS ou STI3)', text: 'Depende do teste das APIs do ERP (T-002). Até lá, planilha padronizada.', status: <Pill tone="gold">Aguarda T-002</Pill> },
   ];
 
   return (
@@ -69,9 +71,9 @@ export default function Fundacao() {
         <section className="panel">
           <div className="panel-head">
             <h2>Trava 1 · Fonte de dados</h2>
-            <Pill tone="gold">Falta aprovar</Pill>
+            <Pill tone={d.st.travas.fonte ? 'ok' : 'gold'}>{d.st.travas.fonte ? 'Liberada' : 'Falta aprovar'}</Pill>
           </div>
-          <p className="muted">Sem fonte de dados aprovada, nenhum relatório financeiro é gerado (RN-14). Chega na onda 2: ERP, planilha padronizada ou PDF.</p>
+          <p className="muted">Sem fonte de dados aprovada e uma carga auditada, nenhum relatório financeiro é gerado (RN-14).</p>
         </section>
         <section className="panel">
           <div className="panel-head">
@@ -100,6 +102,8 @@ export default function Fundacao() {
           ))}
         </ul>
       </section>
+      <h2 className="psection-title">Dados da empresa</h2>
+      <Dados user={user} notify={notify} onChange={load} />
     </>
   );
 }

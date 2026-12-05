@@ -464,4 +464,89 @@ export const MIGRATIONS = [
   -- Fluxograma de cada processo (quadro no estilo Miro): formas e conectores guardados como dado.
   ALTER TABLE processes ADD COLUMN IF NOT EXISTS diagram JSONB;
   `,
+  `
+  -- MVP Onda 2: entrada de dados pelas três portas, cargas auditadas, pendências (RN-08) e de-para.
+  CREATE TABLE IF NOT EXISTS data_sources (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    port TEXT NOT NULL CHECK (port IN ('api', 'planilha', 'pdf')),
+    system TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aprovada', 'recusada')),
+    approved_by INT REFERENCES users(id) ON DELETE SET NULL,
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_data_sources_org ON data_sources (org_id);
+  ALTER TABLE data_sources ENABLE ROW LEVEL SECURITY;
+
+  CREATE TABLE IF NOT EXISTS account_map (
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    account TEXT NOT NULL,
+    category TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, account)
+  );
+  ALTER TABLE account_map ENABLE ROW LEVEL SECURITY;
+
+  CREATE TABLE IF NOT EXISTS data_loads (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    source_id INT NOT NULL REFERENCES data_sources(id) ON DELETE CASCADE,
+    period TEXT NOT NULL,
+    file_name TEXT NOT NULL DEFAULT '',
+    original TEXT NOT NULL DEFAULT '',
+    declared_total NUMERIC(14,2),
+    computed_total NUMERIC(14,2) NOT NULL DEFAULT 0,
+    by_center JSONB NOT NULL DEFAULT '{}'::jsonb,
+    row_errors JSONB NOT NULL DEFAULT '[]'::jsonb,
+    rows JSONB NOT NULL DEFAULT '[]'::jsonb,
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aprovada', 'recusada')),
+    previous_load_id INT REFERENCES data_loads(id) ON DELETE SET NULL,
+    reject_reason TEXT NOT NULL DEFAULT '',
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    approved_by INT REFERENCES users(id) ON DELETE SET NULL,
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_data_loads_org ON data_loads (org_id, period, status);
+  ALTER TABLE data_loads ENABLE ROW LEVEL SECURITY;
+
+  CREATE TABLE IF NOT EXISTS entries (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    load_id INT NOT NULL REFERENCES data_loads(id) ON DELETE CASCADE,
+    source_id INT NOT NULL REFERENCES data_sources(id) ON DELETE CASCADE,
+    period TEXT NOT NULL,
+    entry_date DATE NOT NULL,
+    account TEXT NOT NULL,
+    cost_center TEXT NOT NULL,
+    amount NUMERIC(14,2) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    port TEXT NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT true
+  );
+  CREATE INDEX IF NOT EXISTS idx_entries_org ON entries (org_id, period, active);
+  ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
+
+  CREATE TABLE IF NOT EXISTS data_pending (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    load_id INT NOT NULL REFERENCES data_loads(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    previous_value NUMERIC(14,2),
+    new_value NUMERIC(14,2),
+    difference NUMERIC(14,2),
+    text TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta', 'decidida')),
+    decision TEXT,
+    decided_by INT REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_data_pending_org ON data_pending (org_id, status);
+  ALTER TABLE data_pending ENABLE ROW LEVEL SECURITY;
+  `,
 ];

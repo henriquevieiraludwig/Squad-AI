@@ -1,0 +1,290 @@
+// Fundação, trava 1: fonte de dados, cargas auditadas, pendências (RN-08) e de-para do plano de contas.
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../../api.js';
+import { can } from '../../../auth.jsx';
+import { formatDate } from '../common.jsx';
+import { Pill } from './ui.jsx';
+
+const brl = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+const LOAD_TONE = { pendente: 'warn', aprovada: 'ok', recusada: 'danger' };
+const KIND_LABEL = { total: 'Total', centros: 'Centros de custo', periodo: 'Fora do período', de_para: 'Conta sem de-para', diferenca: 'Mudou desde a carga anterior' };
+const mesAnterior = () => {
+  const d = new Date();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  return d.toISOString().slice(0, 7);
+};
+
+function baixarModelo(modelo) {
+  const head = modelo.colunas.map((c) => c.label).join(';');
+  const ex = modelo.colunas.map((c) => c.exemplo).join(';');
+  const blob = new Blob([`﻿${head}\n${ex}\n`], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'modelo-lancamentos-penn.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export default function Dados({ user, notify, onChange }) {
+  const [model, setModel] = useState(null);
+  const [sources, setSources] = useState([]);
+  const [loads, setLoads] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [map, setMap] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [form, setForm] = useState({ period: mesAnterior(), total: '', file: null, content: '' });
+  const admin = can(user, 'configurar');
+  const approver = can(user, 'aprovar');
+
+  const load = useCallback(async () => {
+    const [m, s, p, am] = await Promise.all([api('/data-model'), api('/data-sources'), api('/data-pending'), api('/account-map')]);
+    setModel(m);
+    setSources(s.sources);
+    setPending(p.pending);
+    setMap(am.map.length ? am.map : [{ account: '', category: 'faturamento', label: '' }]);
+    const all = await Promise.all(s.sources.map((x) => api(`/data-sources/${x.id}/loads`)));
+    setLoads(all.flatMap((r) => r.loads).sort((a, b) => b.id - a.id));
+    onChange?.();
+  }, [onChange]);
+
+  useEffect(() => {
+    load().catch((e) => setErr(e.message));
+  }, [load]);
+
+  const run = async (fn, ok) => {
+    setBusy(true);
+    setErr('');
+    try {
+      await fn();
+      if (ok) notify?.(ok);
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const source = sources.find((s) => s.port === 'planilha');
+  const onFile = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => setForm((x) => ({ ...x, file: f.name, content: String(r.result || '') }));
+    r.readAsText(f, 'utf-8');
+  };
+
+  if (!model) return <p className="muted">{err || 'Carregando os dados…'}</p>;
+
+  return (
+    <div className="pdados">
+      {err && (
+        <p className="form-error" role="alert">
+          {err}
+        </p>
+      )}
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Fonte de dados</h2>
+          {source ? <Pill tone={source.status === 'aprovada' ? 'ok' : 'warn'}>{source.status === 'aprovada' ? 'Aprovada' : 'Falta aprovar'}</Pill> : <Pill tone="gold">Não cadastrada</Pill>}
+        </div>
+        <p className="muted">
+          No MVP, a entrada é a planilha padronizada (dado importado). A API do VHSYS e do STI3 chega depois do teste das APIs (T-002) e o PDF chega com o serviço de leitura escolhido (T-003).
+        </p>
+        <div className="pdados-actions">
+          {!source && admin && (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(() => api('/data-sources', { method: 'POST', body: { name: 'Planilha padronizada', port: 'planilha', system: 'Planilha' } }), 'Fonte cadastrada.')}>
+              Usar planilha padronizada
+            </button>
+          )}
+          {source && source.status !== 'aprovada' && admin && (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(() => api(`/data-sources/${source.id}/approve`, { method: 'POST' }), 'Fonte aprovada.')}>
+              Aprovar a fonte
+            </button>
+          )}
+          <button type="button" className="btn btn-secondary" onClick={() => baixarModelo(model.modelo)}>
+            Baixar o modelo de planilha
+          </button>
+        </div>
+        <details className="pdados-dict">
+          <summary>Colunas do modelo</summary>
+          <ul>
+            {model.modelo.colunas.map((c) => (
+              <li key={c.id}>
+                <code>{c.label}</code> {c.obrigatoria ? '' : '(opcional) '}· {c.texto} Ex.: {c.exemplo}
+              </li>
+            ))}
+          </ul>
+        </details>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>De-para do plano de contas</h2>
+          <Pill tone={map.some((x) => x.account) ? 'ok' : 'gold'}>{map.filter((x) => x.account).length} conta(s)</Pill>
+        </div>
+        <p className="muted">Cada conta da planilha aponta para uma categoria das fórmulas. Conta fora do de-para vira pendência na carga.</p>
+        <div className="pdepara">
+          {map.map((row, i) => (
+            <div key={i} className="pdepara-row">
+              <input className="input" aria-label={`Conta ${i + 1}`} placeholder="Conta (ex.: 3.1.01)" value={row.account} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, account: e.target.value } : x)))} />
+              <select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}>
+                {Object.entries(model.categorias).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              {admin && (
+                <button type="button" className="btn btn-ghost btn-sm" aria-label={`Tirar a conta ${i + 1}`} onClick={() => setMap((m) => m.filter((_, j) => j !== i))}>
+                  Tirar
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        {admin && (
+          <div className="pdados-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setMap((m) => [...m, { account: '', category: 'faturamento', label: '' }])}>
+              Adicionar conta
+            </button>
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api('/account-map', { method: 'PUT', body: { map: map.filter((x) => x.account.trim()) } }), 'De-para salvo.')}>
+              Salvar de-para
+            </button>
+          </div>
+        )}
+      </section>
+
+      {source && admin && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Enviar carga</h2>
+          </div>
+          <p className="muted">A auditoria confere o período e o total. O que não bate vira pendência e o valor anterior continua valendo até a sua decisão (RN-08).</p>
+          <form
+            className="pcarga"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(async () => {
+                const r = await api(`/data-sources/${source.id}/loads`, { method: 'POST', body: { period: form.period, fileName: form.file, content: form.content, declaredTotal: form.total } });
+                setForm((x) => ({ ...x, file: null, content: '', total: '' }));
+                notify?.(r.pending ? `Carga recebida com ${r.pending} pendência(s) para decidir.` : 'Carga recebida e auditada sem pendências. Falta aprovar.');
+              });
+            }}
+          >
+            <label className="field">
+              <span className="field-label">Mês da carga</span>
+              <input className="input" type="month" required value={form.period} onChange={(e) => setForm((x) => ({ ...x, period: e.target.value }))} />
+            </label>
+            <label className="field">
+              <span className="field-label">Total da planilha (R$)</span>
+              <input className="input" inputMode="decimal" required placeholder="ex.: 48.250,00" value={form.total} onChange={(e) => setForm((x) => ({ ...x, total: e.target.value }))} />
+            </label>
+            <label className="field">
+              <span className="field-label">Arquivo (.csv)</span>
+              <input className="input" type="file" accept=".csv,text/csv" required onChange={onFile} />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={busy || !form.content}>
+              Enviar para auditoria
+            </button>
+          </form>
+        </section>
+      )}
+
+      {pending.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Pendências</h2>
+            <Pill tone="warn">{pending.length} aberta(s)</Pill>
+          </div>
+          <ul className="plist">
+            {pending.map((p) => (
+              <li key={p.id} className="prow">
+                <div>
+                  <strong>{KIND_LABEL[p.kind] || p.kind}</strong>
+                  <span className="muted">
+                    {p.text} · {p.fileName}, {p.period}
+                  </span>
+                </div>
+                {approver && (
+                  <div className="pdados-actions">
+                    {p.kind === 'diferenca' && (
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => run(() => api(`/data-pending/${p.id}/decide`, { method: 'POST', body: { decision: 'manter' } }), 'Valor anterior mantido.')}>
+                        Manter {brl(p.previousValue)}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => run(() => api(`/data-pending/${p.id}/decide`, { method: 'POST', body: { decision: 'aceitar' } }), 'Pendência decidida.')}>
+                      {p.kind === 'diferenca' ? `Aceitar ${brl(p.newValue)}` : p.kind === 'de_para' ? 'Já está no de-para' : 'Ciente, seguir'}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {loads.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Cargas</h2>
+          </div>
+          <div className="ptable-wrap">
+            <table className="ptable">
+              <thead>
+                <tr>
+                  <th>Mês</th>
+                  <th>Arquivo</th>
+                  <th className="num">Total informado</th>
+                  <th className="num">Soma auditada</th>
+                  <th>Situação</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {loads.map((l) => (
+                  <tr key={l.id}>
+                    <td>{l.period}</td>
+                    <td>
+                      {l.fileName}
+                      <span className="muted"> · {formatDate(l.createdAt)}</span>
+                      {l.rowErrors?.length > 0 && <span className="muted"> · {l.rowErrors.length} linha(s) ignorada(s)</span>}
+                    </td>
+                    <td className="num">{brl(l.declaredTotal)}</td>
+                    <td className="num">{brl(l.computedTotal)}</td>
+                    <td>
+                      <Pill tone={LOAD_TONE[l.status]}>{l.status === 'pendente' && l.pendingOpen ? `${l.pendingOpen} pendência(s)` : l.status}</Pill>
+                    </td>
+                    <td>
+                      {l.status === 'pendente' && approver && (
+                        <div className="pdados-actions">
+                          <button type="button" className="btn btn-primary btn-sm" disabled={busy || l.pendingOpen > 0 || source?.status !== 'aprovada'} title={source?.status !== 'aprovada' ? 'Aprove a fonte antes' : l.pendingOpen ? 'Decida as pendências antes' : ''} onClick={() => run(() => api(`/data-loads/${l.id}/approve`, { method: 'POST' }), 'Carga aprovada. O painel financeiro já usa estes números.')}>
+                            Aprovar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={busy}
+                            onClick={() => {
+                              const reason = window.prompt('Motivo da recusa');
+                              if (reason) run(() => api(`/data-loads/${l.id}/reject`, { method: 'POST', body: { reason } }), 'Carga recusada.');
+                            }}
+                          >
+                            Recusar
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -12,6 +12,7 @@ import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerScheduleRoutes } from './routes/schedules.js';
 import { registerDashboardRoutes } from './routes/dashboards.js';
 import { registerPennRoutes } from './routes/penn.js';
+import { registerDadosRoutes } from './routes/dados.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
@@ -73,6 +74,7 @@ export function createApp() {
   registerAuthRoutes(app);
   // Antes das rotas da organização: /api/approvals/batch não pode cair em /api/approvals/:id.
   registerPennRoutes(app);
+  registerDadosRoutes(app);
   registerOrgRoutes(app);
   registerIntegrationRoutes(app);
   registerScheduleRoutes(app);
