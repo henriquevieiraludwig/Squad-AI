@@ -31,7 +31,7 @@ import MeuTodo from './platform/penn/MeuTodo.jsx';
 import PennPage from './platform/penn/PennPage.jsx';
 import Fundacao from './platform/penn/Fundacao.jsx';
 import Auditoria from './platform/penn/Auditoria.jsx';
-import { Conselho } from './platform/penn/Ondas.jsx';
+import Conselho from './platform/penn/Conselho.jsx';
 import Financeiro from './platform/penn/Financeiro.jsx';
 import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
@@ -326,7 +326,7 @@ export default function Platform() {
           <Route path="fundacao" element={<Fundacao {...shared} />} />
           <Route path="auditoria" element={<Auditoria {...shared} />} />
           <Route path="financeiro" element={<Financeiro />} />
-          <Route path="conselho" element={<Conselho />} />
+          <Route path="conselho" element={<Conselho {...shared} />} />
           <Route path="agentes" element={<Agents {...shared} />} />
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
           <Route path="integracoes" element={<Integrations {...shared} />} />

@@ -549,4 +549,24 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS idx_data_pending_org ON data_pending (org_id, status);
   ALTER TABLE data_pending ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- MVP Onda 4: Conselho Fiscal mensal e ata. Decisões viram tarefas (origin = 'conselho').
+  CREATE TABLE IF NOT EXISTS councils (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    month TEXT NOT NULL,
+    participants JSONB NOT NULL DEFAULT '[]'::jsonb,
+    agenda TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    decisions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    numbers JSONB,
+    status TEXT NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta', 'fechada')),
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    closed_by INT REFERENCES users(id) ON DELETE SET NULL,
+    closed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, month)
+  );
+  ALTER TABLE councils ENABLE ROW LEVEL SECURITY;
+  `,
 ];

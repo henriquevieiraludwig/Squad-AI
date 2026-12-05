@@ -15,6 +15,7 @@ import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as v
 import { completeness } from '../domain/penn.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../domain/cargas.js';
 import { leituraDoMes } from '../domain/financeiro.js';
+import { ConselhoError, checarMes, limparRascunho, fecharAta } from '../domain/conselho.js';
 
 let state = null;
 
@@ -807,7 +808,7 @@ async function companyRoutes(s, method, path, body) {
 // ---------- PENN App na demonstração: equipe, plano de ação, diretrizes e PENN informal (dados fictícios) ----------
 // Ondas 2 e 3 na demonstração: fonte de dados, cargas auditadas, pendências, de-para e leitura do mês.
 function dadosDemo(s, path, method, body) {
-  if (!/^\/(data-|account-map|fundacao|finance)/.test(path.split('?')[0])) return undefined;
+  if (!/^\/(data-|account-map|fundacao|finance|councils)/.test(path.split('?')[0])) return undefined;
   const u = requireUser();
   const [p, q = ''] = path.split('?');
   const qs = new URLSearchParams(q);
@@ -924,6 +925,65 @@ function dadosDemo(s, path, method, body) {
       dePara: s.accountMap.filter((x) => x.orgId === org).length,
       pendenciasAbertas: s.dataPending.filter((x) => x.orgId === org && x.status === 'aberta' && s.dataLoads.find((l) => l.id === x.loadId)?.status === 'pendente').length,
     };
+  }
+  if (p.startsWith('/councils')) {
+    s.councils ??= [];
+    const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const get = (id) => s.councils.find((c) => c.id === Number(id) && c.orgId === org) || fail('Conselho não encontrado.', 404);
+    try {
+      if (p === '/councils' && method === 'GET') return { councils: s.councils.filter((c) => c.orgId === org).sort((a, b) => (a.month < b.month ? 1 : -1)) };
+      if (p === '/councils' && method === 'POST') {
+        const month = checarMes(String(body.month || ''));
+        if (s.councils.some((c) => c.orgId === org && c.month === month)) fail(`Já existe o Conselho de ${month}.`);
+        const c = { id: nextId(), orgId: org, month, participants: [u.name], agenda: '', notes: '', decisions: [], numbers: null, status: 'aberta', createdAt: new Date().toISOString() };
+        s.councils.push(c);
+        log('abriu Conselho Fiscal', { month });
+        return { council: c };
+      }
+      if ((m = p.match(/^\/councils\/(\d+)$/)) && method === 'GET') {
+        const c = get(m[1]);
+        return { council: { ...c, numbers: c.status === 'fechada' ? c.numbers : leitura(c.month) } };
+      }
+      if ((m = p.match(/^\/councils\/(\d+)$/)) && method === 'PUT') {
+        const c = get(m[1]);
+        if (c.status === 'fechada') fail('Esta ata já foi fechada e não muda mais.');
+        const d = limparRascunho({ participantes: body.participants, pauta: body.agenda, notas: body.notes, decisoes: body.decisions });
+        Object.assign(c, { participants: d.participantes, agenda: d.pauta, notes: d.notas, decisions: d.decisoes });
+        return { council: c };
+      }
+      if ((m = p.match(/^\/councils\/(\d+)\/close$/))) {
+        const c = get(m[1]);
+        const equipe = s.users.filter((x) => x.orgId === org).map((x) => x.id);
+        const tarefas = fecharAta({ status: c.status, participantes: c.participants, decisoes: c.decisions }, { equipe });
+        s.tasks ??= [];
+        const ids = tarefas.map((t) => {
+          const id = nextId();
+          s.tasks.push({ ...t, id, orgId: org, origin: 'conselho', createdAt: new Date().toISOString() });
+          return id;
+        });
+        Object.assign(c, { status: 'fechada', numbers: leitura(c.month), decisions: c.decisions.map((d, i) => ({ ...d, taskId: ids[i] })), closedAt: new Date().toISOString() });
+        log('fechou a ata do Conselho Fiscal', { month: c.month, tarefas: ids });
+        return { ok: true, tasks: ids };
+      }
+      if ((m = p.match(/^\/councils\/(\d+)\/minutes$/))) {
+        const c = get(m[1]);
+        const nome = (id) => s.users.find((x) => x.id === id && x.orgId === org)?.name || '—';
+        const l = [`Ata do Conselho Fiscal · ${c.month}`, '', `Participantes: ${c.participants.join(', ')}`];
+        if (c.numbers?.status === 'ok') {
+          l.push('', 'Números do mês (fonte: cargas aprovadas):');
+          for (const [k, v] of Object.entries(c.numbers.kpis)) l.push(`- ${k}: ${brl(v.valor)} (${v.formula})`);
+        } else l.push('', 'Números do mês: sem fonte de dados aprovada para o período.');
+        if (c.agenda) l.push('', `Pauta: ${c.agenda}`);
+        if (c.notes) l.push('', `Discussão: ${c.notes}`);
+        l.push('', 'Decisões:');
+        c.decisions.forEach((d, i) => l.push(`${i + 1}. ${d.what}. Por quê: ${d.why}. Responsável: ${nome(d.responsibleId)}. Prazo: ${d.dueDate}.${d.taskId ? ` Tarefa nº ${d.taskId}.` : ''}`));
+        return { status: c.status, text: l.join('\n') };
+      }
+    } catch (e) {
+      if (e instanceof ConselhoError) fail(e.message);
+      throw e;
+    }
+    return undefined;
   }
   if (p === '/finance/periods') return { periods: [...new Set(s.dataLoads.filter((l) => l.orgId === org && l.status === 'aprovada').map((l) => l.period))].sort().reverse() };
   if (p === '/finance/kpis' || p === '/finance/dre') return leitura(qs.get('period') ? checarPeriodo(qs.get('period')) : new Date().toISOString().slice(0, 7));

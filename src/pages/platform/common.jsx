@@ -12,11 +12,16 @@ export function PageHead({ title, lede, children, back }) {
   return (
     <div className="page-head">
       <div className="page-head-text">
-        {back && (
-          <Link to={back.to} className="back-link">
-            {back.label}
-          </Link>
-        )}
+        {back &&
+          (back.onClick ? (
+            <button type="button" className="back-link back-link-btn" onClick={back.onClick}>
+              {back.label}
+            </button>
+          ) : (
+            <Link to={back.to} className="back-link">
+              {back.label}
+            </Link>
+          ))}
         <h1>{title}</h1>
         {lede && <p>{lede}</p>}
       </div>

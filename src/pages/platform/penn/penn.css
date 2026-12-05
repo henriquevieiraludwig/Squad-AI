@@ -1327,3 +1327,51 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Conselho Fiscal */
+.pconselho-new {
+  display: flex;
+  gap: 8px;
+}
+.pconselho-form {
+  display: grid;
+  gap: 12px;
+}
+.pconselho-form .field {
+  margin: 0;
+}
+.pdecisao {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pdecisao legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.pdecisao .field {
+  margin: 0;
+}
+.pata {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.back-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+@media (max-width: 860px) {
+  .pdecisao {
+    grid-template-columns: 1fr;
+  }
+}
