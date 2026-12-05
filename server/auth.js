@@ -26,7 +26,8 @@ export async function verifyPassword(password, stored) {
 export const sha256 = (v) => createHash('sha256').update(v).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');
 
-export async function createSession(res, userId) {
+// persistent=false: cookie de sessão do navegador (some ao fechar), para "Manter conectado" desmarcado.
+export async function createSession(res, userId, { persistent = true } = {}) {
   const token = newToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [sha256(token), userId, expiresAt]);
@@ -34,7 +35,7 @@ export async function createSession(res, userId) {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
-    expires: expiresAt,
+    ...(persistent ? { expires: expiresAt } : {}),
     path: '/',
   });
 }

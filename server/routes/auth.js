@@ -102,7 +102,7 @@ export function registerAuthRoutes(app) {
     const slug = clean(req.body.slug, 60);
     if (slug && user.org_slug !== slug) return res.status(403).json({ error: 'Esta conta não pertence a esta empresa. Use o endereço de acesso que você recebeu por e-mail.' });
     resetRateLimit(key);
-    await createSession(res, user.id);
+    await createSession(res, user.id, { persistent: req.body.remember !== false });
     res.json({ ok: true });
   });
 

@@ -1665,3 +1665,123 @@
     left: 21px;
   }
 }
+
+/* Computador da abertura (foto com a tela recortada; conteúdo por baixo da moldura) */
+.ss-home-hero .ss-home-hero-text {
+  flex: 1 1 380px;
+  max-width: 540px;
+}
+.ss-home-hero {
+  flex-wrap: wrap;
+  gap: 40px;
+}
+.ss-home-hero h1 {
+  font-size: clamp(38px, 4.4vw, 64px);
+}
+.ss-home-hero > div:last-child {
+  flex: 1.35 1 520px;
+  min-width: 0;
+}
+.ss-laptop {
+  margin: 0;
+  width: 100%;
+  text-align: center;
+}
+.ss-laptop-device {
+  position: relative;
+  width: 100%;
+}
+.ss-laptop-screen {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  background: #fafaf8;
+}
+.ss-laptop-canvas {
+  transform-origin: top left;
+}
+.ss-laptop-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.ss-laptop-notch {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  width: 13%;
+  height: 4.2%;
+  transform: translateX(-50%);
+  border-radius: 0 0 8px 8px;
+  background: #050608;
+}
+.ss-laptop figcaption {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #a9b0ba;
+}
+.ss-lt {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  height: 100%;
+  color: #0b0f14;
+  text-align: left;
+}
+.ss-lt-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 34px 14px 18px;
+  border-right: 1px solid #eaeae6;
+  background: #ffffff;
+  font-size: 13px;
+}
+.ss-lt-side .penn-logo {
+  margin: 0 6px 14px;
+}
+.ss-lt-side span {
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: #2a313b;
+}
+.ss-lt-side span.on {
+  background: #f3f3f0;
+  color: #0b0f14;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #c89b2c;
+}
+.ss-lt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 40px 32px 24px;
+}
+.ss-lt-main .ss-phone-hello {
+  font-size: 24px;
+}
+.ss-lt-main .ss-phone-sub {
+  font-size: 14px;
+}
+.ss-lt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 18px;
+  margin-top: 22px;
+}
+.ss-hero p.ss-lt-msg {
+  margin: 0;
+  max-width: none;
+  padding: 16px 18px;
+  border: 1px solid #eaeae6;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #0b0f14;
+  font-size: 15px;
+  line-height: 23px;
+}

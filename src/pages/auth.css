@@ -1,8 +1,8 @@
 .auth {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  background: var(--bg);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  background: #ffffff;
 }
 
 .auth-main {
@@ -15,21 +15,19 @@
 .auth-top,
 .auth-foot {
   width: 100%;
-  max-width: 400px;
-  margin-inline: auto;
 }
 
 .auth-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 405px;
   margin: auto;
   padding-block: 40px;
 }
 
 .auth-card h1 {
-  font-size: var(--step-4);
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .auth-sub {
@@ -71,56 +69,196 @@
   font-size: var(--step--1);
 }
 
-/* Painel escuro com a arte */
+/* Painel escuro (design "PENN App · Login") */
 
 .auth-aside {
   position: sticky;
   top: 0;
   height: 100vh;
-  margin: 12px 12px 12px 0;
-  height: calc(100vh - 24px);
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  border-radius: var(--r-panel);
-  background: var(--soft);
-  color: var(--ink);
+  display: flex;
+  align-items: center;
+  background: #0b0f14;
+  color: #f5f7fa;
   overflow: hidden;
 }
 
-.auth-art {
-  min-height: 0;
+.auth-panel {
+  width: 100%;
+  max-width: 600px;
+  padding: 48px clamp(32px, 5vw, 64px);
+}
+
+.auth-eyebrow {
+  font-size: 14px;
+  font-weight: 600;
+  color: #c89b2c;
+}
+
+.auth-title {
+  margin: 18px 0 0;
+  font-size: clamp(36px, 4vw, 58px);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: #f5f7fa;
+}
+
+.auth-lede {
+  margin: 20px 0 0;
+  max-width: 460px;
+  font-size: 17px;
+  line-height: 27px;
+  color: #c7cdd6;
+}
+
+.auth-lede .auth-quote {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 27px;
+}
+
+.auth-lede .auth-steps li {
+  color: #c7cdd6;
+}
+
+.auth-cards {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 48px 0 0 46px;
+  max-width: 432px;
+}
+
+.auth-cardlet {
+  width: 362px;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #0b0f14;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+}
+
+.auth-cardlet-1 {
+  margin-left: 70px;
+}
+
+.auth-cardlet span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-cardlet b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.auth-cardlet small {
+  font-size: 13px;
+  color: #5c6572;
+}
+
+.auth-cardlet-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
   display: grid;
   place-items: center;
-  padding: 24px;
+  border-radius: 10px;
+  color: #0b0f14;
 }
 
-.auth-morning {
-  display: grid;
+.auth-cardlet-icon.tone-gold {
+  background: #faf3e0;
+}
+
+.auth-cardlet-icon.tone-green {
+  background: #ddf5e5;
+}
+
+.auth-cardlet-icon.tone-gray {
+  background: #f3f3f0;
+}
+
+.auth-cards-note {
+  font-size: 12px;
+  color: #a9b0ba;
+}
+
+/* Formulário */
+
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 12px;
-  width: min(100%, 330px);
-  padding: 22px 24px;
-  background: #fff;
-  border-radius: 14px;
-  box-shadow: 0 18px 40px -24px rgba(11, 15, 20, 0.35);
-  font-size: 0.9rem;
 }
 
-.auth-morning span {
-  display: grid;
-  color: var(--ink-soft);
+.auth-forgot-link,
+.auth-new-link {
+  color: var(--leaf);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
 }
 
-.auth-morning b {
+.auth-forgot-link:hover,
+.auth-new-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.auth-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #0b0f14;
+}
+
+.auth-form .auth-submit {
+  min-height: 54px;
+  border-radius: 999px;
+  font-size: 16px;
+}
+
+.auth-new {
+  margin-top: 30px;
+  padding-top: 30px;
+  border-top: 1px solid #eaeae6;
+}
+
+.auth-new p {
+  margin: 0 0 16px;
   color: var(--ink);
 }
 
-.auth-morning small {
-  color: var(--ink-faint);
+.auth-new-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
 }
 
-.auth-aside-body {
-  padding: 0 clamp(24px, 4vw, 48px) clamp(28px, 4vw, 44px);
-  max-width: 46ch;
+.password-toggle-icon {
+  display: grid;
+  place-items: center;
+  color: #5c6572;
 }
 
 .auth-quote {

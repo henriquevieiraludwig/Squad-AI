@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import GestorIcon from '../../components/GestorIcon.jsx';
+import { PennLogo } from '../../components/Penn.jsx';
+import laptop from '../../assets/devices/macbook-silver.webp';
 import { SitePage, Marquee, Arrow, Ico, PRE_DIAGNOSTICO, VER_APP } from './SiteChrome.jsx';
 
 const FRENTES = ['Gerente Financeiro', 'Notas e Despesas', 'Secretária Executiva', 'Gestor de Projetos', 'Marketing', 'Ensino', 'Conselho Fiscal'];
@@ -103,14 +105,48 @@ export function Interlocutor() {
   );
 }
 
-function HeroPhone() {
+// Computador com a tela do PENN: a foto tem a tela recortada, então o conteúdo fica por baixo da moldura
+// e nunca passa da borda preta. A tela é desenhada em tamanho de projeto e escalada para caber.
+const LAPTOP = { w: 1400, h: 835, screen: { x: 187, y: 44, w: 1050, h: 698 }, design: 900 };
+
+function HeroLaptop() {
+  const scale = LAPTOP.screen.w / LAPTOP.design;
+  const pct = (v, t) => `${(v / t) * 100}%`;
   return (
-    <figure className="ss-phone flt" aria-label="Tela ilustrativa do PENN App no celular, com dados fictícios">
-      <div className="ss-phone-frame">
-        <div className="ss-phone-screen">
-          <strong className="ss-phone-hello">Bom dia, Marina</strong>
-          <span className="ss-phone-sub">Há 1 decisão esperando você</span>
-          <p className="ss-phone-msg">
+    <figure className="ss-laptop" aria-label="Tela ilustrativa do PENN App no computador, com dados fictícios">
+      <div className="ss-laptop-device" style={{ aspectRatio: `${LAPTOP.w} / ${LAPTOP.h}` }}>
+        <div
+          className="ss-laptop-screen"
+          style={{ left: pct(LAPTOP.screen.x, LAPTOP.w), top: pct(LAPTOP.screen.y, LAPTOP.h), width: pct(LAPTOP.screen.w, LAPTOP.w), height: pct(LAPTOP.screen.h, LAPTOP.h), containerType: 'inline-size' }}
+        >
+          <div className="ss-laptop-canvas" style={{ width: LAPTOP.design, height: LAPTOP.design * (LAPTOP.screen.h / LAPTOP.screen.w), transform: `scale(calc(100cqw / ${LAPTOP.design}px))` }}>
+            <LaptopScreen />
+          </div>
+          <span className="ss-laptop-notch" aria-hidden="true" />
+        </div>
+        <img src={laptop} alt="" className="ss-laptop-photo" draggable="false" />
+      </div>
+      <figcaption>Tela ilustrativa · dados fictícios</figcaption>
+    </figure>
+  );
+}
+
+function LaptopScreen() {
+  return (
+    <div className="ss-lt">
+      <aside className="ss-lt-side">
+        <PennLogo size={16} />
+        {['Início', 'Chat', 'Aprovações', 'Meu ToDo', 'Financeiro', 'Plano de ação', 'Conselho Fiscal'].map((n, i) => (
+          <span key={n} className={i === 2 ? 'on' : ''}>
+            {n}
+          </span>
+        ))}
+      </aside>
+      <div className="ss-lt-main">
+        <strong className="ss-phone-hello">Bom dia, Marina</strong>
+        <span className="ss-phone-sub">Há 1 decisão esperando você</span>
+        <div className="ss-lt-grid">
+          <p className="ss-lt-msg">
             Ontem entraram <b>R$ 14.320</b> em 212 pedidos. Preparei um lançamento para você conferir.
           </p>
           <div className="ss-phone-card">
@@ -128,13 +164,12 @@ function HeroPhone() {
             <div className="ss-phone-actions">
               <span className="ss-mini ss-mini-ink">Aprovar</span>
               <span className="ss-mini">Ajustar</span>
+              <span className="ss-mini ss-mini-ghost">Recusar</span>
             </div>
-            <span className="ss-phone-refuse">Recusar</span>
           </div>
         </div>
       </div>
-      <figcaption>Tela ilustrativa · dados fictícios</figcaption>
-    </figure>
+    </div>
   );
 }
 
@@ -245,7 +280,7 @@ export default function Home() {
             <small className="ss-hero-note a-up d3">7 perguntas · 5 a 10 minutos · sem compromisso</small>
           </div>
           <div className="a-up d4">
-            <HeroPhone />
+            <HeroLaptop />
           </div>
         </div>
       </section>

@@ -13,6 +13,7 @@ export default function Login() {
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // Endereço de acesso da empresa (/acesso/<slug>): a tela mostra o nome dela.
@@ -32,7 +33,7 @@ export default function Login() {
     setError('');
     setSubmitting(true);
     try {
-      const user = await login(email, password, slug);
+      const user = await login(email, password, slug, remember);
       const from = location.state?.from;
       const home = homeFor(user);
       navigate(from && from.startsWith(home) ? from : home, { replace: true });
@@ -43,18 +44,9 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout
-      aside={
-        <>
-          <p className="auth-quote">Gestão executada.</p>
-          <p className="auth-quote-sub">O que precisa ser feito, quem faz, com que prova e se o resultado melhorou. Tudo esperando por você.</p>
-        </>
-      }
-    >
-      <h1>{org ? `Entrar na ${org.name}` : `Entrar no ${brand.name}`}</h1>
-      <p className="auth-sub">
-        {org ? `Área de gestão da ${org.name}, no ${brand.name}.` : 'Use o endereço de acesso da sua empresa, que você recebeu por e-mail.'}
-      </p>
+    <AuthLayout>
+      <h1>{org ? `Entrar na ${org.name}` : 'Entrar'}</h1>
+      <p className="auth-sub">{org ? `Área de gestão da ${org.name}, no ${brand.name}.` : 'Use o e-mail cadastrado pela sua empresa.'}</p>
       {orgError && (
         <div className="form-alert" role="alert">
           {orgError}
@@ -68,7 +60,7 @@ export default function Login() {
           </div>
         )}
         <div className="field">
-          <label htmlFor="email">E-mail de trabalho</label>
+          <label htmlFor="email">E-mail</label>
           <input
             id="email"
             className="input"
@@ -77,7 +69,7 @@ export default function Login() {
             inputMode="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="voce@empresa.com"
+            placeholder="voce@empresa.com.br"
             required
             autoFocus
           />
@@ -88,19 +80,35 @@ export default function Login() {
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
+          placeholder="Sua senha"
+          icon
+          labelAside={
+            <Link to="/esqueci-senha" className="auth-forgot-link">
+              Esqueci minha senha
+            </Link>
+          }
         />
-        <p className="auth-forgot">
-          <Link to="/esqueci-senha">Esqueci minha senha</Link>
-        </p>
-        <button className="btn btn-primary btn-block" type="submit" disabled={submitting}>
+        <label className="auth-check">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Manter conectado neste aparelho
+        </label>
+        <button className="btn btn-primary btn-block auth-submit" type="submit" disabled={submitting}>
           {submitting ? <span className="spinner" aria-hidden="true" /> : null}
           {submitting ? 'Entrando…' : 'Entrar'}
         </button>
       </form>
 
-      <p className="auth-back">
-        <Link to="/">Voltar para o site</Link>
-      </p>
+      {brand.isPlatform && (
+        <div className="auth-new">
+          <p>Ainda não usa o PENN?</p>
+          <Link to="/pre-diagnostico" className="auth-new-link">
+            Fazer o Pré-Diagnóstico grátis
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </Link>
+        </div>
+      )}
     </AuthLayout>
   );
 }
