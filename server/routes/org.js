@@ -9,6 +9,7 @@ import { usageReport, usageSummary, assertCanAddAgent, assertCanAddMember, asser
 import { createToken, sendTemplate } from './auth.js';
 
 import { AREAS } from '../../shared/areas.js';
+import { cleanDiagram, DiagramError } from '../../shared/fluxograma.js';
 import { accessUrlFor } from '../orgs.js';
 import { saveMemory, deleteMemory, MEMORY_MAX_CHARS } from '../agent/memory.js';
 import { buildUserContent, AttachmentError } from '../agent/attachments.js';
@@ -375,6 +376,7 @@ export function registerOrgRoutes(app) {
     stepAgents: (p.steps || []).map((_, i) => (p.step_agents || [])[i] ?? null),
     rules: p.rules,
     active: p.active,
+    diagram: p.diagram || null,
     updatedAt: p.updated_at,
   });
 
@@ -429,6 +431,26 @@ export function registerOrgRoutes(app) {
     );
     if (!p) return res.status(404).json({ error: 'Processo não encontrado.' });
     res.json({ process: processView(p) });
+  }));
+
+  // Fluxograma do processo: salvo à parte (o quadro salva sozinho enquanto a pessoa desenha).
+  app.put('/api/processes/:id/diagram', requireOrg('configurar'), h(async (req, res) => {
+    const proc = await db.get('SELECT id FROM processes WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    if (!proc) return res.status(404).json({ error: 'Processo não encontrado.' });
+    let diagram;
+    try {
+      diagram = cleanDiagram(req.body?.diagram);
+    } catch (err) {
+      if (err instanceof DiagramError) return res.status(400).json({ error: err.message });
+      throw err;
+    }
+    if (diagram) {
+      // O gestor de uma etapa precisa ser da mesma empresa.
+      const orgAgents = new Set((await db.all('SELECT id FROM agents WHERE org_id = $1', [req.user.orgId])).map((r) => r.id));
+      for (const n of diagram.nodes) if (n.agentId && !orgAgents.has(n.agentId)) delete n.agentId;
+    }
+    await db.run('UPDATE processes SET diagram = $3, updated_at = now() WHERE id = $1 AND org_id = $2', [proc.id, req.user.orgId, diagram ? json(diagram) : null]);
+    res.json({ diagram });
   }));
 
   app.delete('/api/processes/:id', requireOrg('configurar'), h(async (req, res) => {

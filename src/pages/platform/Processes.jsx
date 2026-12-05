@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AgentAvatar from '../../components/AgentAvatar.jsx';
+import ProcessBoard from './ProcessBoard.jsx';
 import { api } from '../../api.js';
 import { can } from '../../auth.jsx';
 import { IconProcess, IconPlus, IconTrash } from '../../components/Icons.jsx';
@@ -13,7 +14,22 @@ export default function Processes({ user, agents, notify }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('todos');
   const [editing, setEditing] = useState(null);
+  const [board, setBoard] = useState(null);
   const editable = can(user, 'configurar');
+
+  // "Usar como etapas": o desenho vira as etapas (e o gestor de cada uma) que os gestores seguem.
+  const applySteps = async (p, steps) => {
+    try {
+      await api(`/processes/${p.id}`, {
+        method: 'PUT',
+        body: { title: p.title, agentId: p.agentId || null, trigger: p.trigger, rules: p.rules, active: p.active, steps: steps.map((x) => x.text), stepAgents: steps.map((x) => x.agentId || null) },
+      });
+      notify(`Pronto: ${steps.length} ${steps.length === 1 ? 'etapa' : 'etapas'} no processo, na ordem do fluxograma.`);
+      load();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
 
   const load = useCallback(async () => {
     setError('');
@@ -110,17 +126,35 @@ export default function Processes({ user, agents, notify }) {
                 })}
               </ol>
               {p.rules && <p className="process-rules">Regras: {p.rules}</p>}
-              {editable && (
-                <div className="process-actions">
+              {p.diagram && <DiagramThumb diagram={p.diagram} onOpen={() => setBoard(p)} />}
+              <div className="process-actions">
+                <button className="btn btn-primary btn-sm" onClick={() => setBoard(p)}>
+                  {p.diagram ? 'Abrir fluxograma' : editable ? 'Desenhar fluxograma' : 'Ver fluxograma'}
+                </button>
+                {editable && (
                   <button className="btn btn-secondary btn-sm" onClick={() => setEditing({ ...p, agentId: p.agentId || '', stepAgents: (p.stepAgents || []).map((a) => (a ? String(a) : '')) })}>
                     Editar
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </li>
           ))}
           {shown.length === 0 && <li className="panel empty">Nenhum processo encontrado com esses filtros.</li>}
         </ul>
+      )}
+
+      {board && (
+        <ProcessBoard
+          process={board}
+          agents={agents || []}
+          editable={editable}
+          notify={notify}
+          onSteps={(steps) => applySteps(board, steps)}
+          onClose={() => {
+            setBoard(null);
+            load();
+          }}
+        />
       )}
 
       {editing && (
@@ -137,6 +171,39 @@ export default function Processes({ user, agents, notify }) {
         />
       )}
     </>
+  );
+}
+
+// Miniatura do fluxograma no cartão do processo.
+function DiagramThumb({ diagram, onOpen }) {
+  const nodes = diagram.nodes || [];
+  if (!nodes.length) return null;
+  const minX = Math.min(...nodes.map((n) => n.x)) - 20;
+  const minY = Math.min(...nodes.map((n) => n.y)) - 20;
+  const maxX = Math.max(...nodes.map((n) => n.x + n.w)) + 20;
+  const maxY = Math.max(...nodes.map((n) => n.y + n.h)) + 20;
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  const c = (n) => [n.x + n.w / 2, n.y + n.h / 2];
+  return (
+    <button type="button" className="process-thumb" onClick={onOpen} aria-label="Abrir fluxograma">
+      <svg viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        {(diagram.edges || []).map((e) => {
+          const a = by.get(e.from);
+          const b = by.get(e.to);
+          if (!a || !b) return null;
+          const [x1, y1] = c(a);
+          const [x2, y2] = c(b);
+          return <line key={e.id} x1={x1} y1={y1} x2={x2} y2={y2} className="pt-edge" />;
+        })}
+        {nodes.map((n) =>
+          n.type === 'decision' ? (
+            <path key={n.id} d={`M${n.x + n.w / 2} ${n.y} L${n.x + n.w} ${n.y + n.h / 2} L${n.x + n.w / 2} ${n.y + n.h} L${n.x} ${n.y + n.h / 2} Z`} className="pt-node pt-decision" />
+          ) : (
+            <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} rx={n.type === 'start' || n.type === 'end' ? n.h / 2 : 8} className={`pt-node pt-${n.type}`} />
+          ),
+        )}
+      </svg>
+    </button>
   );
 }
 

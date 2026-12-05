@@ -9,6 +9,7 @@ import { AREAS } from '../shared/areas.js';
 import { validateSchedule, nextRunAt, describeSchedule } from '../shared/schedule.js';
 import { normalizeSpec } from '../shared/dashboardSpec.js';
 import { SAMPLE_DASHBOARD_INPUT } from '../shared/sampleDashboard.js';
+import { cleanDiagram } from '../shared/fluxograma.js';
 import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as validateTask, escalation, situation, LEVELS, STATES } from '../domain/tasks.js';
 import { completeness } from '../domain/penn.js';
 
@@ -695,6 +696,18 @@ async function companyRoutes(s, method, path, body) {
     return { schedule: view(x) };
   }
 
+  if ((m = path.match(/^\/processes\/(\d+)\/diagram$/)) && method === 'PUT') {
+    const me = u();
+    const p = s.processes.find((x) => x.id === Number(m[1]) && x.orgId === me.orgId);
+    if (!p) throw new ApiError('Processo não encontrado.', 404);
+    try {
+      p.diagram = cleanDiagram(body.diagram);
+    } catch (err) {
+      throw new ApiError(err.message, 400);
+    }
+    save();
+    return { diagram: p.diagram };
+  }
   if (path === '/processes' || (m = path.match(/^\/processes\/(\d+)$/))) {
     const me = u();
     const view = (p) => ({ ...p, agentName: s.agents.find((a) => a.id === p.agentId)?.name || null });

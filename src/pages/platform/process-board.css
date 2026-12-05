@@ -1,0 +1,478 @@
+/* Quadro do processo (fluxograma no estilo Miro), no tema Papel. */
+.pb {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app, #f6f4ee);
+  color: var(--ink);
+}
+.pb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 60px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.pb-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pb-title b {
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-status {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.pb-status.is-erro {
+  color: var(--danger);
+}
+.pb-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pb-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.pb-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  background-color: #faf9f5;
+  background-image: radial-gradient(circle, #d4d2cb 1px, transparent 1.2px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pb-canvas.is-panning {
+  cursor: grabbing;
+}
+.pb-canvas.is-placing {
+  cursor: crosshair;
+}
+.pb-svg {
+  display: block;
+}
+
+/* Formas */
+.pb-node {
+  cursor: move;
+}
+.pb-shape {
+  stroke: #0b0f14;
+  stroke-width: 1.6;
+  fill: #ffffff;
+  vector-effect: non-scaling-stroke;
+}
+.pb-start,
+.pb-end {
+  fill: #0b0f14;
+}
+.pb-decision {
+  fill: #faf3e0;
+  stroke: #8a6a12;
+}
+.pb-note {
+  stroke: none;
+  filter: drop-shadow(0 2px 4px rgba(11, 15, 20, 0.12));
+}
+.pb-text {
+  fill: transparent;
+  stroke: transparent;
+}
+rect.pb-text {
+  fill: transparent;
+  stroke: transparent;
+}
+.pb-node.on rect.pb-text {
+  stroke: #d4d2cb;
+  stroke-dasharray: 4 4;
+}
+div.pb-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  overflow: hidden;
+  font-family: var(--font, Montserrat, sans-serif);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #0b0f14;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+div.pb-text-start,
+div.pb-text-end {
+  color: #ffffff;
+  font-weight: 600;
+}
+div.pb-text-note {
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 14px;
+}
+div.pb-text-text {
+  font-size: 16px;
+  font-weight: 600;
+}
+div.pb-text.is-empty {
+  color: #868d97;
+  font-weight: 400;
+}
+div.pb-text-start.is-empty,
+div.pb-text-end.is-empty {
+  color: #c9cdd3;
+}
+.pb-agent {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3f3f0;
+  font-size: 11px;
+  font-weight: 600;
+  color: #2a313b;
+}
+.pb-sel {
+  fill: none;
+  stroke: #c89b2c;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.pb-handle {
+  cursor: crosshair;
+}
+.pb-handle-hit {
+  fill: transparent;
+}
+.pb-handle-dot {
+  fill: #ffffff;
+  stroke: #c89b2c;
+  stroke-width: 1.8;
+}
+.pb-handle:hover .pb-handle-dot {
+  fill: #c89b2c;
+}
+.pb-handle-plus {
+  stroke: #8a6a12;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.pb-handle:hover .pb-handle-plus {
+  stroke: #ffffff;
+}
+.pb-resize {
+  fill: #ffffff;
+  stroke: #c89b2c;
+  stroke-width: 1.6;
+  cursor: nwse-resize;
+}
+
+/* Conectores */
+.pb-edge {
+  cursor: pointer;
+}
+.pb-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+.pb-edge-line {
+  fill: none;
+  stroke: #0b0f14;
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+.pb-edge.on .pb-edge-line,
+.pb-edge-temp {
+  stroke: #c89b2c;
+}
+.pb-edge-temp {
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+.pb-edge-label-bg {
+  fill: #ffffff;
+  stroke: #d4d2cb;
+}
+.pb-edge-label {
+  font-family: var(--font, Montserrat, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  fill: #0b0f14;
+}
+.pb-marquee {
+  fill: rgba(200, 155, 44, 0.08);
+  stroke: #c89b2c;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Edição de texto por cima da forma */
+.pb-edit {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 2px solid #c89b2c;
+  border-radius: 8px;
+  background: #ffffff;
+  font-family: var(--font, Montserrat, sans-serif);
+  font-weight: 500;
+  line-height: 1.3;
+  color: #0b0f14;
+  text-align: center;
+  resize: none;
+  outline: none;
+}
+.pb-edit-line {
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+/* Barra de formas (esquerda) */
+.pb-tools {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(11, 15, 20, 0.08);
+}
+.pb-tool {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #2a313b;
+  cursor: pointer;
+}
+.pb-tool:hover {
+  background: #f3f3f0;
+}
+.pb-tool.on {
+  background: #0b0f14;
+  color: #ffffff;
+}
+.pb-tool:focus-visible,
+.pb-zoom button:focus-visible,
+.pb-color:focus-visible {
+  outline: 2px solid #c89b2c;
+  outline-offset: 1px;
+}
+.pb-tool-sm {
+  width: 34px;
+  height: 34px;
+}
+
+/* Propriedades (direita) */
+.pb-props {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 240px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(11, 15, 20, 0.08);
+  font-size: 13px;
+}
+.pb-props .field {
+  margin: 0;
+}
+.pb-type-switch > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pb-colors {
+  display: flex;
+  gap: 8px;
+}
+.pb-color {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #d4d2cb;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pb-color.on {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #0b0f14;
+}
+.pb-props-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Zoom e dica */
+.pb-zoom {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 4;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(11, 15, 20, 0.08);
+}
+.pb-zoom button {
+  min-width: 40px;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 18px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.pb-zoom button:hover {
+  background: #f3f3f0;
+}
+.pb-zoom .pb-zoom-val {
+  min-width: 64px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pb-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 3;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+  color: var(--ink-soft);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pb-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 340px;
+  text-align: center;
+  color: var(--ink-soft);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Miniatura no cartão do processo */
+.process-thumb {
+  display: block;
+  width: 100%;
+  height: 140px;
+  margin: 10px 0 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: #faf9f5;
+  background-image: radial-gradient(circle, #e2e0d9 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+.process-thumb:hover {
+  border-color: var(--line-strong);
+}
+.process-thumb svg {
+  width: 100%;
+  height: 100%;
+}
+.pt-edge {
+  stroke: #868d97;
+  stroke-width: 3;
+}
+.pt-node {
+  fill: #ffffff;
+  stroke: #0b0f14;
+  stroke-width: 3;
+}
+.pt-start,
+.pt-end {
+  fill: #0b0f14;
+}
+.pt-decision {
+  fill: #faf3e0;
+  stroke: #8a6a12;
+}
+.pt-note {
+  fill: #fff1b8;
+  stroke: none;
+}
+.pt-text {
+  fill: none;
+  stroke: none;
+}
+
+@media (max-width: 720px) {
+  .pb-props {
+    top: auto;
+    right: 12px;
+    bottom: 64px;
+    left: 68px;
+    width: auto;
+  }
+  .pb-hint {
+    display: none;
+  }
+  .pb-tools {
+    left: 10px;
+    top: 10px;
+  }
+  .pb-tool {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.process-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

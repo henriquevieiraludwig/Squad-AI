@@ -460,4 +460,8 @@ export const MIGRATIONS = [
   -- (manter linhas com org_id antigo apontaria para empresas novas).
   DO $$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> 'schema_migrations' LOOP EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;
   `,
+  `
+  -- Fluxograma de cada processo (quadro no estilo Miro): formas e conectores guardados como dado.
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS diagram JSONB;
+  `,
 ];
