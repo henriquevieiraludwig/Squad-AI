@@ -1,7 +1,11 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { GuestOnly, RequireAuth, RequirePartner } from './auth.jsx';
-import PennSite from './pages/PennSite.jsx';
+import Home from './pages/site/Home.jsx';
+import Gestores from './pages/site/Gestores.jsx';
+import ComoFunciona from './pages/site/ComoFunciona.jsx';
 import Seguranca from './pages/site/Seguranca.jsx';
+import Duvidas from './pages/site/Duvidas.jsx';
+import PreDiagnostico from './pages/site/PreDiagnostico.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
 import { useBrand } from './brand.jsx';
 import Login from './pages/Login.jsx';
@@ -34,8 +38,16 @@ export default function App() {
       )}
       <Routes>
         {/* Site do PENN App (empresa mãe EC11). Parceiros com marca própria vão direto ao login. */}
-        <Route path="/" element={brand.isPlatform ? <PennSite /> : <Navigate to="/entrar" replace />} />
-        <Route path="/seguranca" element={brand.isPlatform ? <Seguranca /> : <Navigate to="/entrar" replace />} />
+        {[
+          ['/', <Home />],
+          ['/gestores', <Gestores />],
+          ['/como-funciona', <ComoFunciona />],
+          ['/seguranca', <Seguranca />],
+          ['/duvidas', <Duvidas />],
+          ['/pre-diagnostico', <PreDiagnostico />],
+        ].map(([path, page]) => (
+          <Route key={path} path={path} element={brand.isPlatform ? page : <Navigate to="/entrar" replace />} />
+        ))}
         <Route path="/entrar" element={guest(<Login />)} />
         <Route path="/acesso/:slug" element={guest(<Login />)} />
         <Route path="/d/:token" element={<PublicDashboard />} />
