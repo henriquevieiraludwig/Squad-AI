@@ -3,6 +3,8 @@
 import { db, json } from './db.js';
 import { enqueue } from './jobs.js';
 
+import { horarioDaEmpresa } from './cadencia.js';
+import { proximaAbertura } from '../domain/cadencia.js';
 import { FREQUENCIES, WEEKDAY_NAMES, nextRunAt, describeSchedule, validateSchedule } from '../shared/schedule.js';
 
 export { FREQUENCIES, WEEKDAY_NAMES, nextRunAt, describeSchedule, validateSchedule };
@@ -47,7 +49,15 @@ export async function enqueueDueSchedules(now = new Date()) {
     [now],
   );
   let count = 0;
+  const horarios = new Map();
   for (const s of due) {
+    // Fora do horário comercial (ou em dia fechado por diretriz), adia para a próxima abertura (T-407).
+    if (!horarios.has(s.org_id)) horarios.set(s.org_id, await horarioDaEmpresa(s.org_id));
+    const abre = proximaAbertura(now, horarios.get(s.org_id));
+    if (abre && abre.getTime() > now.getTime()) {
+      await db.run('UPDATE agent_schedules SET next_run_at = $2 WHERE id = $1 AND next_run_at = $3', [s.id, abre, s.next_run_at]);
+      continue;
+    }
     const next = nextRunAt(s, now);
     const claimed = await db.get(
       `UPDATE agent_schedules SET next_run_at = $2, active = $3 WHERE id = $1 AND next_run_at = $4 RETURNING id`,

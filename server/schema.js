@@ -569,4 +569,8 @@ export const MIGRATIONS = [
   );
   ALTER TABLE councils ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- MVP T-407: horário comercial por empresa (fuso de Brasília). NULL = horário padrão.
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_hours JSONB;
+  `,
 ];

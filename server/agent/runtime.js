@@ -37,6 +37,8 @@ const RESPOSTA_BARRADA = 'Não consigo confirmar com uma fonte alguns números d
 import { TASK_TOOL, runTaskTool } from './taskTool.js';
 import { audit } from '../audit.js';
 import { directivesForPrompt } from '../../domain/penn.js';
+import { descreverHorario } from '../../domain/cadencia.js';
+import { horarioDaEmpresa } from '../cadencia.js';
 
 const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
@@ -370,7 +372,9 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   // Diretrizes permanentes do dono: entram no contexto dinâmico e valem já na mensagem seguinte (RN-09/RN-18).
   const directives = await db.all('SELECT text, scope, revoked_at AS "revokedAt" FROM directives WHERE org_id = $1 AND revoked_at IS NULL ORDER BY id', [orgId]);
   const directivesBlock = directivesForPrompt(directives);
-  const context = directivesBlock ? `${baseContext}\n\n${directivesBlock}` : baseContext;
+  const horario = await horarioDaEmpresa(orgId);
+  const horarioBlock = `Horário comercial da empresa (Brasília): ${descreverHorario(horario)}. Fora dele, nada sai para clientes ou equipe: o que precisar ir fica para a próxima abertura.`;
+  const context = [baseContext, directivesBlock, horarioBlock].filter(Boolean).join('\n\n');
 
   const messages = await loadHistory(conversationId);
   // "content" traz texto + anexos (imagens, PDFs, documentos); sem anexos, é só o texto.

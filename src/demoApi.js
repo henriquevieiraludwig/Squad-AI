@@ -16,6 +16,7 @@ import { completeness } from '../domain/penn.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../domain/cargas.js';
 import { leituraDoMes } from '../domain/financeiro.js';
 import { ConselhoError, checarMes, limparRascunho, fecharAta } from '../domain/conselho.js';
+import { CadenciaError, validarHorario, horarioEfetivo, descreverHorario, HORARIO_PADRAO, DIAS } from '../domain/cadencia.js';
 
 let state = null;
 
@@ -808,7 +809,7 @@ async function companyRoutes(s, method, path, body) {
 // ---------- PENN App na demonstração: equipe, plano de ação, diretrizes e PENN informal (dados fictícios) ----------
 // Ondas 2 e 3 na demonstração: fonte de dados, cargas auditadas, pendências, de-para e leitura do mês.
 function dadosDemo(s, path, method, body) {
-  if (!/^\/(data-|account-map|fundacao|finance|councils)/.test(path.split('?')[0])) return undefined;
+  if (!/^\/(data-|account-map|fundacao|finance|councils|business-hours)/.test(path.split('?')[0])) return undefined;
   const u = requireUser();
   const [p, q = ''] = path.split('?');
   const qs = new URLSearchParams(q);
@@ -925,6 +926,21 @@ function dadosDemo(s, path, method, body) {
       dePara: s.accountMap.filter((x) => x.orgId === org).length,
       pendenciasAbertas: s.dataPending.filter((x) => x.orgId === org && x.status === 'aberta' && s.dataLoads.find((l) => l.id === x.loadId)?.status === 'pendente').length,
     };
+  }
+  if (p === '/business-hours') {
+    s.businessHours ??= {};
+    if (method === 'PUT') {
+      try {
+        s.businessHours[org] = validarHorario(body.hours);
+      } catch (e) {
+        if (e instanceof CadenciaError) fail(e.message);
+        throw e;
+      }
+      log('mudou o horário comercial', s.businessHours[org]);
+    }
+    const cad = s.businessHours[org] || null;
+    const ef = horarioEfetivo(cad, (s.directives || []).filter((d) => d.orgId === org && !d.revokedAt).map((d) => d.text));
+    return { hours: cad || HORARIO_PADRAO, padrao: !cad, efetivo: ef.dias, fechadosPorDiretriz: ef.fechadosPorDiretriz.map((d) => DIAS[d]), descricao: descreverHorario(ef) };
   }
   if (p.startsWith('/councils')) {
     s.councils ??= [];

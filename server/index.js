@@ -14,6 +14,7 @@ import { registerDashboardRoutes } from './routes/dashboards.js';
 import { registerPennRoutes } from './routes/penn.js';
 import { registerDadosRoutes } from './routes/dados.js';
 import { registerConselhoRoutes } from './routes/conselho.js';
+import { registerCadenciaRoutes } from './routes/cadencia.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
@@ -77,6 +78,7 @@ export function createApp() {
   registerPennRoutes(app);
   registerDadosRoutes(app);
   registerConselhoRoutes(app);
+  registerCadenciaRoutes(app);
   registerOrgRoutes(app);
   registerIntegrationRoutes(app);
   registerScheduleRoutes(app);

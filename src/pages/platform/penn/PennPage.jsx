@@ -87,6 +87,7 @@ export default function PennPage({ user, notify }) {
               {editable && <NewFragment onSaved={load} notify={notify} />}
             </section>
             <Directives dirs={dirs} editable={editable} onChange={load} notify={notify} />
+            <Horario editable={editable} notify={notify} version={dirs} />
           </div>
         </>
       )}
@@ -218,6 +219,92 @@ function Directives({ dirs, editable, onChange, notify }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+// Horário comercial (T-407): fora dele nada sai; as diretrizes "nada no domingo/sábado" fecham o dia.
+const ORDEM = [1, 2, 3, 4, 5, 6, 0];
+const NOMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+function Horario({ editable, notify, version }) {
+  const [d, setD] = useState(null);
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api('/business-hours').then(setD).catch((e) => notify(e.message, 'error')), [notify]);
+  useEffect(() => {
+    load();
+  }, [load, version]);
+  if (!d) return null;
+
+  const salvar = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      setD(await api('/business-hours', { method: 'PUT', body: { hours: form } }));
+      setForm(null);
+      notify('Horário comercial salvo.');
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setDia = (k, v) => setForm((f) => ({ dias: { ...f.dias, [k]: v } }));
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Horário comercial</h2>
+        {editable && !form && (
+          <button className="btn btn-secondary btn-sm" onClick={() => setForm(JSON.parse(JSON.stringify(d.hours)))}>
+            Mudar horário
+          </button>
+        )}
+      </div>
+      <p className="muted">
+        Fora deste horário os gestores não mandam nada: lembretes e tarefas agendadas ficam para a próxima abertura. Horário de Brasília.
+      </p>
+      {!form ? (
+        <>
+          <p>
+            <strong>{d.descricao}</strong>
+            {d.padrao && <span className="muted"> · horário padrão</span>}
+          </p>
+          {d.fechadosPorDiretriz.length > 0 && <p className="muted">Fechado por diretriz: {d.fechadosPorDiretriz.join(', ')}.</p>}
+        </>
+      ) : (
+        <form onSubmit={salvar} className="phorario">
+          {ORDEM.map((k) => {
+            const v = form.dias[k];
+            return (
+              <div key={k} className="phorario-dia">
+                <label className="phorario-check">
+                  <input type="checkbox" checked={!!v} onChange={(e) => setDia(k, e.target.checked ? { abre: '08:00', fecha: '18:00' } : null)} />
+                  {NOMES[k]}
+                </label>
+                {v ? (
+                  <>
+                    <input className="input" type="time" aria-label={`${NOMES[k]}: abre`} value={v.abre} onChange={(e) => setDia(k, { ...v, abre: e.target.value })} />
+                    <span className="muted">até</span>
+                    <input className="input" type="time" aria-label={`${NOMES[k]}: fecha`} value={v.fecha} onChange={(e) => setDia(k, { ...v, fecha: e.target.value })} />
+                  </>
+                ) : (
+                  <span className="muted">Fechado</span>
+                )}
+              </div>
+            );
+          })}
+          <div className="pactions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm(null)}>
+              Cancelar
+            </button>
+            <button className="btn btn-primary btn-sm" disabled={busy}>
+              Salvar horário
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

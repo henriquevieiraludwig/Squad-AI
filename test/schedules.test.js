@@ -64,8 +64,9 @@ describe('tarefas agendadas', () => {
     const { enqueueDueSchedules } = await import('../server/schedules.js');
     await db.run(`UPDATE agent_schedules SET next_run_at = now() - interval '1 minute' WHERE id = $1`, [scheduleId]);
     P.fakes.claude.queue.push(text('Hoje você tem 2 reuniões 📅'));
-    assert.equal(await enqueueDueSchedules(), 1);
-    assert.equal(await enqueueDueSchedules(), 0, 'não executa duas vezes');
+    const quarta10h = new Date('2027-01-06T13:00:00Z'); // dentro do horário comercial (T-407)
+    assert.equal(await enqueueDueSchedules(quarta10h), 1);
+    assert.equal(await enqueueDueSchedules(quarta10h), 0, 'não executa duas vezes');
     await P.drainJobs();
 
     const req = P.fakes.claude.requests.at(-1);
