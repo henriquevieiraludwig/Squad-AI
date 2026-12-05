@@ -101,6 +101,13 @@ describe('fluxograma (API)', () => {
 
     const list = (await a.get('/api/processes')).body.processes;
     assert.equal(list[0].diagram.nodes.length, 3);
+    assert.deepEqual(list[0].steps, ['Pedir recibo'], 'as etapas acompanham o desenho');
+
+    // Processo criado só com o nome (nasce pelo quadro) e etapas vindas do desenho.
+    const vazio = (await a.post('/api/processes', { title: 'Admissão', steps: [] })).body.process;
+    assert.deepEqual(vazio.steps, []);
+    const desenhado = await a.put(`/api/processes/${vazio.id}/diagram`, { diagram: diagramFromSteps(['Pedir documentos', 'Cadastrar no sistema']) });
+    assert.deepEqual(desenhado.body.process.steps, ['Pedir documentos', 'Cadastrar no sistema']);
 
     assert.equal((await b.put(`/api/processes/${proc.id}/diagram`, { diagram })).status, 404, 'outra empresa não altera');
     assert.equal((await a.put(`/api/processes/${proc.id}/diagram`, { diagram: { nodes: 1 } })).status, 400);

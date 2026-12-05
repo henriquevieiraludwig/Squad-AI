@@ -52,7 +52,7 @@ export async function knowledgeFor(orgId, agentId) {
     // Processos do agente, de todos, ou em que ele é responsável por alguma etapa.
     db.all(
       `SELECT title, trigger, steps, step_agents, rules, agent_id FROM processes
-        WHERE org_id = $1 AND active = true AND (agent_id IS NULL OR agent_id = $2 OR step_agents @> $3::jsonb) ORDER BY id`,
+        WHERE org_id = $1 AND active = true AND jsonb_array_length(steps) > 0 AND (agent_id IS NULL OR agent_id = $2 OR step_agents @> $3::jsonb) ORDER BY id`,
       [orgId, agentId, JSON.stringify([agentId])],
     ),
     db.all('SELECT id, name, area FROM agents WHERE org_id = $1', [orgId]),

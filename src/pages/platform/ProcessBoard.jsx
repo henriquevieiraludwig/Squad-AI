@@ -82,8 +82,9 @@ function Shape({ n }) {
   return <rect {...common} x={n.x} y={n.y} width={n.w} height={n.h} rx="4" />;
 }
 
-export default function ProcessBoard({ process, agents = [], editable, onClose, onSteps, notify }) {
-  const initial = useMemo(() => process.diagram || diagramFromSteps(process.steps || [], process.stepAgents || []), [process]);
+export default function ProcessBoard({ process, agents = [], editable, onClose, onSaved, onDetails, notify }) {
+  // Sem desenho: começa pelas etapas escritas; processo novo começa com Início, uma etapa em branco e Fim.
+  const initial = useMemo(() => process.diagram || diagramFromSteps(process.steps?.length ? process.steps : [''], process.stepAgents || []), [process.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [doc, setDoc] = useState(initial);
   const [sel, setSel] = useState({ nodes: [], edge: null });
   const [tool, setTool] = useState('select');
@@ -98,6 +99,8 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
   const viewRef = useRef(view);
   viewRef.current = view;
   const firstSave = useRef(!process.diagram);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   const byId = useMemo(() => new Map(doc.nodes.map((n) => [n.id, n])), [doc]);
 
   // ---------- histórico (desfazer/refazer) ----------
@@ -128,9 +131,10 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
     setStatus('salvando');
     const t = setTimeout(async () => {
       try {
-        await api(`/processes/${process.id}/diagram`, { method: 'PUT', body: { diagram: docRef.current } });
+        const r = await api(`/processes/${process.id}/diagram`, { method: 'PUT', body: { diagram: docRef.current } });
         firstSave.current = false;
         setStatus('salvo');
+        if (r?.process) onSavedRef.current?.(r.process);
       } catch (err) {
         setStatus('erro');
         notify?.(err.message, 'error');
@@ -267,6 +271,24 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
       const gap = 70;
       const at = { x: n.x + n.w / 2 + dx * (n.w / 2 + gap + base.w / 2), y: n.y + n.h / 2 + dy * (n.h / 2 + gap + base.h / 2) };
       const d = docRef.current;
+      // Além da forma, na direção da bolinha (abaixo, à direita...).
+      const beyond = (m) => (dy > 0 ? m.y >= n.y + n.h : dy < 0 ? m.y + m.h <= n.y : dx > 0 ? m.x >= n.x + n.w : m.x + m.w <= n.x);
+      const outs = d.edges.filter((e) => e.from === n.id);
+      const next = n.type !== 'decision' && outs.length === 1 ? d.nodes.find((m) => m.id === outs[0].to && beyond(m)) : null;
+      if (next) {
+        // Insere no meio do fluxo: a etapa entra entre as duas e o que vem depois abre espaço.
+        const shift = dy ? base.h + gap : base.w + gap;
+        const x = snap(at.x - base.w / 2);
+        const y = snap(at.y - base.h / 2);
+        const created = { id: uid('n'), type: 'step', x, y, w: base.w, h: base.h, text: '' };
+        const nodes = d.nodes.map((m) => (m.id !== n.id && beyond(m) ? { ...m, x: m.x + dx * shift, y: m.y + dy * shift } : m));
+        const edges = d.edges.map((e) => (e.id === outs[0].id ? { ...e, from: created.id } : e));
+        commit({ nodes: [...nodes, created], edges: [...edges, { id: uid('e'), from: n.id, to: created.id, label: '' }] });
+        setSel({ nodes: [created.id], edge: null });
+        reveal(created);
+        setEditing({ kind: 'node', id: created.id, value: '' });
+        return;
+      }
       const spot = freeSpot(d.nodes, at.x - base.w / 2, at.y - base.h / 2, base.w, base.h, [dx, dy]);
       const created = { id: uid('n'), type: 'step', x: spot.x, y: spot.y, w: base.w, h: base.h, text: '' };
       const label = n.type === 'decision' ? (d.edges.some((e) => e.from === n.id) ? 'Não' : 'Sim') : '';
@@ -440,7 +462,11 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
 
   const onBackgroundDouble = (e) => {
     if (!editable || e.target.closest?.('.pb-node, .pb-edge')) return;
-    const n = addNode('step', toWorld(e.clientX, e.clientY));
+    const w = toWorld(e.clientX, e.clientY);
+    // Com o ponteiro capturado, o duplo clique numa forma chega aqui: edita a forma em vez de criar outra.
+    const hit = [...docRef.current.nodes].reverse().find((n) => w.x >= n.x && w.x <= n.x + n.w && w.y >= n.y && w.y <= n.y + n.h);
+    if (hit) return setEditing({ kind: 'node', id: hit.id, value: hit.text || '' });
+    const n = addNode('step', w);
     setEditing({ kind: 'node', id: n.id, value: '' });
   };
 
@@ -475,11 +501,8 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
     return { left: v.x + mid.x * v.k - 60, top: v.y + mid.y * v.k - 15, width: 120, height: 30, font: 13, multi: false };
   })();
 
-  const useAsSteps = async () => {
-    const steps = stepsFromDiagram(docRef.current);
-    if (!steps.length) return notify?.('Desenhe pelo menos uma etapa ou decisão com texto.', 'error');
-    await onSteps(steps);
-  };
+  // As etapas acompanham o desenho: o servidor converte a cada salvamento.
+  const stepCount = useMemo(() => stepsFromDiagram(doc).length, [doc]);
 
   const selectedNode = sel.nodes.length === 1 ? byId.get(sel.nodes[0]) : null;
   const connectSrc = drag?.kind === 'connect' && drag.moved ? byId.get(drag.from) : null;
@@ -491,7 +514,13 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
         <div className="pb-title">
           <b>{process.title}</b>
           <span className={`pb-status is-${status}`} aria-live="polite">
-            {!editable ? 'Somente leitura' : status === 'salvando' ? 'Salvando…' : status === 'erro' ? 'Não salvou: tente de novo' : status === 'novo' ? 'Desenho criado a partir das etapas' : 'Salvo'}
+            {!editable
+              ? 'Somente leitura'
+              : status === 'salvando'
+                ? 'Salvando…'
+                : status === 'erro'
+                  ? 'Não salvou: tente de novo'
+                  : `Salvo · ${stepCount} ${stepCount === 1 ? 'etapa' : 'etapas'} para os gestores seguirem`}
           </span>
         </div>
         <div className="pb-top-actions">
@@ -503,9 +532,11 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
               <button type="button" className="btn btn-ghost btn-sm" onClick={redo} disabled={!hist.current.future.length} title="Refazer (Ctrl+Shift+Z)">
                 Refazer
               </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={useAsSteps} title="Os gestores passam a seguir as etapas na ordem do fluxograma">
-                Usar como etapas
-              </button>
+              {onDetails && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onDetails} title="Nome, quando usar, quem segue e regras obrigatórias">
+                  Detalhes
+                </button>
+              )}
             </>
           )}
           <button type="button" className="btn btn-primary btn-sm" onClick={onClose}>

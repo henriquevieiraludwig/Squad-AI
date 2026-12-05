@@ -9,7 +9,7 @@ import { AREAS } from '../shared/areas.js';
 import { validateSchedule, nextRunAt, describeSchedule } from '../shared/schedule.js';
 import { normalizeSpec } from '../shared/dashboardSpec.js';
 import { SAMPLE_DASHBOARD_INPUT } from '../shared/sampleDashboard.js';
-import { cleanDiagram } from '../shared/fluxograma.js';
+import { cleanDiagram, stepsFromDiagram } from '../shared/fluxograma.js';
 import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as validateTask, escalation, situation, LEVELS, STATES } from '../domain/tasks.js';
 import { completeness } from '../domain/penn.js';
 
@@ -705,8 +705,14 @@ async function companyRoutes(s, method, path, body) {
     } catch (err) {
       throw new ApiError(err.message, 400);
     }
+    if (p.diagram) {
+      const st = stepsFromDiagram(p.diagram);
+      p.steps = st.map((x) => x.text);
+      p.stepAgents = st.map((x) => x.agentId || null);
+      p.updatedAt = now();
+    }
     save();
-    return { diagram: p.diagram };
+    return { diagram: p.diagram, process: { ...p, agentName: s.agents.find((a) => a.id === p.agentId)?.name || null } };
   }
   if (path === '/processes' || (m = path.match(/^\/processes\/(\d+)$/))) {
     const me = u();
@@ -719,7 +725,6 @@ async function companyRoutes(s, method, path, body) {
     const steps = (body.steps || []).map((x) => clean(x, 1000)).filter(Boolean);
     const fields = {};
     if (!clean(body.title)) fields.title = 'Dê um nome ao processo.';
-    if (!steps.length) fields.steps = 'Descreva pelo menos uma etapa.';
     if (Object.keys(fields).length) throw new ApiError('Revise os campos destacados.', 400, fields);
     const stepAgents = (body.steps || [])
       .map((x, i) => [clean(x, 1000), (body.stepAgents || [])[i]])

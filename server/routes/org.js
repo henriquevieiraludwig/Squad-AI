@@ -9,7 +9,7 @@ import { usageReport, usageSummary, assertCanAddAgent, assertCanAddMember, asser
 import { createToken, sendTemplate } from './auth.js';
 
 import { AREAS } from '../../shared/areas.js';
-import { cleanDiagram, DiagramError } from '../../shared/fluxograma.js';
+import { cleanDiagram, DiagramError, stepsFromDiagram } from '../../shared/fluxograma.js';
 import { accessUrlFor } from '../orgs.js';
 import { saveMemory, deleteMemory, MEMORY_MAX_CHARS } from '../agent/memory.js';
 import { buildUserContent, AttachmentError } from '../agent/attachments.js';
@@ -386,7 +386,7 @@ export function registerOrgRoutes(app) {
     const title = clean(b.title, 160);
     if (!title) fields.title = 'Dê um nome ao processo.';
     const steps = (Array.isArray(b.steps) ? b.steps : []).map((s) => clean(s, 1000)).filter(Boolean).slice(0, 40);
-    if (!steps.length) fields.steps = 'Descreva pelo menos uma etapa.';
+    // Etapas podem ficar vazias: o processo pode nascer pelo fluxograma, que preenche as etapas.
     let agentId = b.agentId ? Number(b.agentId) : null;
     if (agentId && !(await db.get('SELECT 1 FROM agents WHERE id = $1 AND org_id = $2', [agentId, req.user.orgId]))) fields.agentId = 'Agente não encontrado.';
     // Agente responsável por cada etapa (opcional). Precisa ser da mesma empresa.
@@ -449,8 +449,21 @@ export function registerOrgRoutes(app) {
       const orgAgents = new Set((await db.all('SELECT id FROM agents WHERE org_id = $1', [req.user.orgId])).map((r) => r.id));
       for (const n of diagram.nodes) if (n.agentId && !orgAgents.has(n.agentId)) delete n.agentId;
     }
-    await db.run('UPDATE processes SET diagram = $3, updated_at = now() WHERE id = $1 AND org_id = $2', [proc.id, req.user.orgId, diagram ? json(diagram) : null]);
-    res.json({ diagram });
+    // O desenho é a fonte das etapas: elas seguem a ordem do fluxo (com o gestor de cada etapa).
+    if (diagram) {
+      const steps = stepsFromDiagram(diagram);
+      await db.run('UPDATE processes SET diagram = $3, steps = $4, step_agents = $5, updated_at = now() WHERE id = $1 AND org_id = $2', [
+        proc.id,
+        req.user.orgId,
+        json(diagram),
+        json(steps.map((x) => x.text)),
+        json(steps.map((x) => x.agentId || null)),
+      ]);
+    } else {
+      await db.run('UPDATE processes SET diagram = NULL, updated_at = now() WHERE id = $1 AND org_id = $2', [proc.id, req.user.orgId]);
+    }
+    const row = await db.get('SELECT p.*, a.name AS agent_name FROM processes p LEFT JOIN agents a ON a.id = p.agent_id WHERE p.id = $1', [proc.id]);
+    res.json({ diagram, process: processView(row) });
   }));
 
   app.delete('/api/processes/:id', requireOrg('configurar'), h(async (req, res) => {
