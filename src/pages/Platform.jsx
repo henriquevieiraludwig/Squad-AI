@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import Logo from '../components/Logo.jsx';
+import Logo, { BrandMark } from '../components/Logo.jsx';
 import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
 import {
   IconHome,
@@ -260,14 +260,12 @@ export default function Platform() {
       <aside id="sidebar" className="sidebar">
         <div className="sidebar-top">
           <div className="sidebar-brand">
-            <Logo to="/app" />
-            <button type="button" className="side-collapse" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="3" />
-                <path d="M9 4v16" />
-                <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
-              </svg>
-            </button>
+            <span className="sidebar-logo-full">
+              <Logo to="/app" />
+            </span>
+            <NavLink to="/app" className="sidebar-logo-mark" aria-label="Início" title="Início">
+              <BrandMark size={28} />
+            </NavLink>
           </div>
           <div className="org">
             <span className="org-label">Empresa</span>
@@ -310,6 +308,14 @@ export default function Platform() {
             <span>Console da plataforma</span>
           </NavLink>
         )}
+        <button type="button" className="side-link side-collapse" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M9 4v16" />
+            <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
+          </svg>
+          <span>Recolher menu</span>
+        </button>
         <div className="sidebar-user">
           <span className="avatar" aria-hidden="true">
             {initials}

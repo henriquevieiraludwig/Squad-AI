@@ -1149,21 +1149,19 @@
   justify-content: space-between;
   gap: 8px;
 }
+.sidebar-logo-mark {
+  display: none;
+}
 .side-collapse {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
+  width: 100%;
+  margin-top: auto;
   border: 0;
-  border-radius: 8px;
   background: transparent;
-  color: var(--ink-soft);
+  font-family: inherit;
   cursor: pointer;
 }
-.side-collapse:hover {
-  background: var(--bg);
-  color: var(--ink);
+.side-collapse + .sidebar-user {
+  margin-top: 0;
 }
 .side-collapse:focus-visible {
   outline: 2px solid var(--focus, #0b0f14);
@@ -1180,11 +1178,16 @@
     padding-inline: 0;
   }
   .side-collapsed .sidebar-brand {
-    flex-direction: column;
+    justify-content: center;
   }
-  .side-collapsed .sidebar-brand a,
-  .side-collapsed .sidebar-brand .logo {
+  .side-collapsed .sidebar-logo-full {
     display: none;
+  }
+  .side-collapsed .sidebar-logo-mark {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
   }
   .side-collapsed .org,
   .side-collapsed .side-section-btn,
