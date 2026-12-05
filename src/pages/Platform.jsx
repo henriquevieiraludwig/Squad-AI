@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Logo, { BrandMark } from '../components/Logo.jsx';
 import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
 import {
@@ -32,6 +32,7 @@ import PennPage from './platform/penn/PennPage.jsx';
 import Fundacao from './platform/penn/Fundacao.jsx';
 import Auditoria from './platform/penn/Auditoria.jsx';
 import Conselho from './platform/penn/Conselho.jsx';
+import Conta from './platform/penn/Conta.jsx';
 import Financeiro from './platform/penn/Financeiro.jsx';
 import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
@@ -303,10 +304,10 @@ export default function Platform() {
           <span className="avatar" aria-hidden="true">
             {initials}
           </span>
-          <div className="user-meta">
+          <Link to="/app/conta" className="user-meta" title="Minha conta" onClick={() => setMenuOpen(false)}>
             <strong>{user.name}</strong>
             <span>{user.roleLabel}</span>
-          </div>
+          </Link>
           <button className="btn btn-ghost btn-sm logout" onClick={handleLogout}>
             Sair
           </button>
@@ -316,6 +317,14 @@ export default function Platform() {
 
       <main className="content">
         {!user.emailVerified && <VerifyBanner email={user.email} notify={notify} />}
+        {user.twoFactor?.required && !user.twoFactor.enabled && (
+          <div className="alert alert-info verify-banner" role="status">
+            <span>Proteja a conta da empresa: ative a verificação em duas etapas.</span>
+            <Link to="/app/conta" className="btn btn-secondary btn-sm">
+              Ativar
+            </Link>
+          </div>
+        )}
         <Routes>
           <Route index element={<Inicio {...shared} />} />
           <Route path="chat" element={<TestChat {...shared} title="Chat" />} />
@@ -327,6 +336,7 @@ export default function Platform() {
           <Route path="auditoria" element={<Auditoria {...shared} />} />
           <Route path="financeiro" element={<Financeiro />} />
           <Route path="conselho" element={<Conselho {...shared} />} />
+          <Route path="conta" element={<Conta {...shared} />} />
           <Route path="agentes" element={<Agents {...shared} />} />
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
           <Route path="integracoes" element={<Integrations {...shared} />} />

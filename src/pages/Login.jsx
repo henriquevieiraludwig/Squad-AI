@@ -15,6 +15,8 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // Endereço de acesso da empresa (/acesso/<slug>): a tela mostra o nome dela.
   const { slug } = useParams();
@@ -33,12 +35,15 @@ export default function Login() {
     setError('');
     setSubmitting(true);
     try {
-      const user = await login(email, password, slug, remember);
+      const user = await login(email, password, slug, remember, needsCode ? code : undefined);
       const from = location.state?.from;
       const home = homeFor(user);
       navigate(from && from.startsWith(home) ? from : home, { replace: true });
     } catch (err) {
-      setError(err.message);
+      if (err.data?.needsCode && !needsCode) {
+        setNeedsCode(true);
+        setError('');
+      } else setError(err.message);
       setSubmitting(false);
     }
   }
@@ -88,6 +93,22 @@ export default function Login() {
             </Link>
           }
         />
+        {needsCode && (
+          <div className="field">
+            <label htmlFor="code">Código de verificação</label>
+            <input
+              id="code"
+              className="input"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              placeholder="6 dígitos do aplicativo autenticador"
+              autoFocus
+            />
+          </div>
+        )}
         <label className="auth-check">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           Manter conectado neste aparelho

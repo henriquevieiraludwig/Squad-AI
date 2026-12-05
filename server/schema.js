@@ -573,4 +573,24 @@ export const MIGRATIONS = [
   -- MVP T-407: horário comercial por empresa (fuso de Brasília). NULL = horário padrão.
   ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_hours JSONB;
   `,
+  `
+  -- MVP Onda 1 (RNF-04, LGPD): verificação em duas etapas e pedidos do titular.
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_enc TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS anonymized_at TIMESTAMPTZ;
+  CREATE TABLE IF NOT EXISTS lgpd_requests (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('exportacao', 'exclusao_empresa', 'anonimizacao')),
+    subject_user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'concluida', 'cancelada')),
+    due_at TIMESTAMPTZ,
+    requested_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    done_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS idx_lgpd_org ON lgpd_requests (org_id, status);
+  ALTER TABLE lgpd_requests ENABLE ROW LEVEL SECURITY;
+  `,
 ];

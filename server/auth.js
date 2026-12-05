@@ -85,6 +85,7 @@ function shapeUser(row) {
     isPartnerAdmin: row.is_partner_admin,
     isPlatformAdmin: Boolean(row.is_partner_admin && row.partner_is_default),
     emailVerified: Boolean(row.email_verified_at),
+    twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'admin'].includes(row.role)) },
     permissions: row.org_id ? permissionsFor(row.role) : [],
   };
 }
@@ -125,6 +126,10 @@ export function requireOrg(perm) {
     if (!req.user) return res.status(401).json({ error: 'Sua sessão expirou. Entre novamente.' });
     if (!req.user.orgId) return res.status(403).json({ error: 'Esta área é das empresas clientes. Use o painel do parceiro.' });
     if (req.user.orgStatus === 'suspensa') return res.status(403).json({ error: 'O acesso desta empresa está suspenso. Fale com o suporte.' });
+    // RNF-04: com EXIGIR_2FA=1, dono e administrador só configuram ou aprovam depois de ativar as duas etapas.
+    if (perm && process.env.EXIGIR_2FA === '1' && req.user.twoFactor?.required && !req.user.twoFactor.enabled && ['configurar', 'aprovar', 'equipe'].includes(perm)) {
+      return res.status(403).json({ error: 'Ative a verificação em duas etapas em Minha conta para continuar.', code: '2fa_obrigatorio' });
+    }
     if (perm && !can(req.user, perm)) {
       const msg = {
         configurar: 'Só administradores podem alterar esta configuração.',

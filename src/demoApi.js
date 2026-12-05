@@ -75,6 +75,7 @@ function currentUser() {
     orgId: u.orgId,
     orgName: org?.name ?? '',
     emailVerified: true,
+    twoFactor: { enabled: Boolean(u.totpOn), required: role === 'owner' || role === 'admin' },
     isPartnerAdmin: false,
     isPlatformAdmin: false,
     permissions: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar'],
@@ -522,6 +523,52 @@ async function integrationRoutes(s, method, path, body) {
   if (dadosOut !== undefined) {
     save();
     return dadosOut;
+  }
+
+  // ---------- Duas etapas e LGPD (simulado: na demonstração, qualquer código de 6 dígitos vale) ----------
+  if (path.startsWith('/auth/2fa') || path.startsWith('/lgpd')) {
+    const me = requireUser();
+    const raw = s.users.find((x) => x.id === me.id);
+    s.lgpd ??= [];
+    const fail = (msg, st = 400) => {
+      throw new ApiError(msg, st);
+    };
+    const seis = (c) => /^\d{6}$/.test(String(c || ''));
+    let out;
+    let mm;
+    if (path === '/auth/2fa/setup') out = { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', otpauth: `otpauth://totp/PENN%20App:${encodeURIComponent(me.email)}?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=PENN%20App` };
+    else if (path === '/auth/2fa/enable') {
+      if (!seis(body.code)) fail('Código incorreto. Confira o aplicativo e digite os 6 dígitos de agora.');
+      raw.totpOn = true;
+      out = { ok: true };
+    } else if (path === '/auth/2fa/disable') {
+      if (!seis(body.code) || !body.password) fail('Senha ou código incorreto.');
+      raw.totpOn = false;
+      out = { ok: true };
+    } else if (path === '/lgpd/me') out = { geradoEm: new Date().toISOString(), titular: { id: me.id, name: me.name, email: me.email, role: me.role }, tarefas: (s.tasks || []).filter((t) => t.orgId === me.orgId && t.responsibleId === me.id) };
+    else if (path === '/lgpd/export') out = { geradoEm: new Date().toISOString(), empresa: { name: me.orgName }, pessoas: s.users.filter((x) => x.orgId === me.orgId).map((x) => ({ id: x.id, name: x.name, email: x.email, role: x.role })), tasks: (s.tasks || []).filter((t) => t.orgId === me.orgId), directives: (s.directives || []).filter((d) => d.orgId === me.orgId) };
+    else if (path === '/lgpd/requests') out = { requests: s.lgpd.filter((r) => r.orgId === me.orgId).slice().reverse() };
+    else if ((mm = path.match(/^\/lgpd\/anonymize\/(\d+)$/))) {
+      const p = s.users.find((x) => x.id === Number(mm[1]) && x.orgId === me.orgId) || fail('Pessoa não encontrada.', 404);
+      if (body.confirm !== 'ANONIMIZAR') fail('Para confirmar, digite ANONIMIZAR.');
+      Object.assign(p, { name: 'Pessoa removida', email: `removida-${p.id}@anonimo.invalid` });
+      s.lgpd.push({ id: nextId(), orgId: me.orgId, kind: 'anonimizacao', status: 'concluida', createdAt: new Date().toISOString() });
+      out = { ok: true };
+    } else if (path === '/lgpd/deletion') {
+      if (body.confirm !== 'EXCLUIR') fail('Para confirmar, digite EXCLUIR.');
+      if (s.lgpd.some((r) => r.orgId === me.orgId && r.kind === 'exclusao_empresa' && r.status === 'pendente')) fail('Já existe um pedido de exclusão em andamento.');
+      const r = { id: nextId(), orgId: me.orgId, kind: 'exclusao_empresa', status: 'pendente', createdAt: new Date().toISOString(), dueAt: new Date(Date.now() + 15 * 86400000).toISOString() };
+      s.lgpd.push(r);
+      out = { request: r };
+    } else if ((mm = path.match(/^\/lgpd\/deletion\/(\d+)\/cancel$/))) {
+      const r = s.lgpd.find((x) => x.id === Number(mm[1]) && x.orgId === me.orgId) || fail('Pedido não encontrado.', 404);
+      r.status = 'cancelada';
+      out = { ok: true };
+    }
+    if (out !== undefined) {
+      save();
+      return out;
+    }
   }
 
   // ---------- PENN App (simulado com o mesmo núcleo de regras) ----------

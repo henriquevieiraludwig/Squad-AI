@@ -16,6 +16,8 @@ import {
 } from '../auth.js';
 import { mergeSettings } from '../brand.js';
 import { enqueue } from '../jobs.js';
+import { decrypt } from '../crypto.js';
+import { confere } from '../totp.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -93,7 +95,7 @@ export function registerAuthRoutes(app) {
     if (!email || !password) return res.status(400).json({ error: 'Informe e-mail e senha para entrar.' });
 
     const user = await db.get(
-      'SELECT u.id, u.password_hash, o.slug AS org_slug FROM users u LEFT JOIN organizations o ON o.id = u.org_id WHERE u.partner_id = $1 AND u.email = $2',
+      'SELECT u.id, u.password_hash, u.totp_secret_enc, u.totp_enabled_at, o.slug AS org_slug FROM users u LEFT JOIN organizations o ON o.id = u.org_id WHERE u.partner_id = $1 AND u.email = $2',
       [req.partner.id, email],
     );
     const ok = user ? await verifyPassword(password, user.password_hash) : false;
@@ -101,6 +103,11 @@ export function registerAuthRoutes(app) {
     // Entrando pelo endereço de uma empresa, a conta precisa ser dessa empresa.
     const slug = clean(req.body.slug, 60);
     if (slug && user.org_slug !== slug) return res.status(403).json({ error: 'Esta conta não pertence a esta empresa. Use o endereço de acesso que você recebeu por e-mail.' });
+    // Segunda etapa (RNF-04): com o código ativado, a senha sozinha não basta.
+    if (user.totp_enabled_at) {
+      if (!req.body.code) return res.status(401).json({ error: 'Digite o código de 6 dígitos do seu aplicativo autenticador.', needsCode: true });
+      if (!confere(decrypt(user.totp_secret_enc), req.body.code)) return res.status(401).json({ error: 'Código incorreto ou vencido. Confira o aplicativo e tente de novo.', needsCode: true });
+    }
     resetRateLimit(key);
     await createSession(res, user.id, { persistent: req.body.remember !== false });
     res.json({ ok: true });

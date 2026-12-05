@@ -25,8 +25,8 @@ export function AuthProvider({ children }) {
     refresh();
   }, [refresh]);
 
-  const login = async (email, password, slug, remember = true) => {
-    await api('/auth/login', { method: 'POST', body: { email, password, slug, remember } });
+  const login = async (email, password, slug, remember = true, code) => {
+    await api('/auth/login', { method: 'POST', body: { email, password, slug, remember, code } });
     return refresh();
   };
 

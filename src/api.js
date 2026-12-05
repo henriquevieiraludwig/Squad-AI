@@ -1,8 +1,9 @@
 export class ApiError extends Error {
-  constructor(message, status, fields = {}) {
+  constructor(message, status, fields = {}, data = {}) {
     super(message);
     this.status = status;
     this.fields = fields;
+    this.data = data;
   }
 }
 
@@ -36,7 +37,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw new ApiError('Sem conexão com o servidor. Verifique sua internet e tente de novo.', 0);
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(data.error || 'Algo deu errado. Tente de novo.', res.status, data.fields);
+  if (!res.ok) throw new ApiError(data.error || 'Algo deu errado. Tente de novo.', res.status, data.fields, data);
   return data;
 }
 

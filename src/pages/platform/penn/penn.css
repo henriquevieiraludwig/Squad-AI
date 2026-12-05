@@ -1394,3 +1394,56 @@
   gap: 8px;
   font-weight: 500;
 }
+
+/* Minha conta */
+.pconta-2fa {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.pconta-qr {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+  background: #fff;
+}
+.pconta-2fa-passos {
+  display: grid;
+  gap: 12px;
+  flex: 1 1 280px;
+}
+.pconta-2fa-passos p {
+  margin: 0;
+}
+.pconta-chave {
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  word-break: break-all;
+}
+.pconta-off {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+}
+.pconta-acao {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.pconta-acao p {
+  margin: 4px 0 10px;
+}
+.pconta-linha {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pconta-linha .input {
+  flex: 1 1 180px;
+}
+.sidebar-user a.user-meta {
+  color: inherit;
+  text-decoration: none;
+}
