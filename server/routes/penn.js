@@ -304,7 +304,35 @@ export function registerPennRoutes(app) {
       ...tasks.filter((t) => t.canValidate).map((t) => ({ kind: 'validar', id: t.id, title: `Validar: ${t.what}`, by: t.responsibleName, at: t.confirmedAt })),
       ...tasks.filter((t) => t.canSchedule).map((t) => ({ kind: 'agendar', id: t.id, title: `Aprovar tarefa: ${t.what}`, by: t.agentName || 'Gestor', at: t.createdAt })),
     ];
+    // Relatórios da operação: só dado do próprio sistema (tarefas e ações dos gestores), com período declarado.
+    const [byState, weeks] = await Promise.all([
+      db.all('SELECT state, COUNT(*)::int AS n FROM tasks WHERE org_id = $1 GROUP BY state', [o]),
+      db.all(
+        `SELECT to_char(date_trunc('week', requested_at), 'YYYY-MM-DD') AS week,
+                COUNT(*) FILTER (WHERE status = 'executada')::int AS executed,
+                COUNT(*) FILTER (WHERE status = 'recusada')::int AS refused,
+                COUNT(*) FILTER (WHERE status = 'pendente')::int AS pending
+           FROM action_runs WHERE org_id = $1 AND requested_at >= date_trunc('week', now()) - interval '7 weeks'
+          GROUP BY 1`,
+        [o],
+      ),
+    ]);
+    const weekList = [];
+    const monday = new Date();
+    monday.setUTCHours(0, 0, 0, 0);
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    for (let i = 7; i >= 0; i--) {
+      const w = new Date(monday.getTime() - i * 7 * 86_400_000).toISOString().slice(0, 10);
+      const row = weeks.find((x) => x.week === w);
+      weekList.push({ week: w, executed: row?.executed || 0, refused: row?.refused || 0, pending: row?.pending || 0 });
+    }
+    const reports = {
+      tasksByState: STATES.map((st) => ({ state: st.n, label: st.label, n: byState.find((r) => r.state === st.n)?.n || 0 })),
+      actionsByWeek: weekList,
+      onTime: { open: tasks.filter((t) => t.state < 5).length, late: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5).length },
+    };
     res.json({
+      reports,
       waiting,
       overdue: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5),
       today: tasks.filter((t) => t.dueDate === todayStr && t.state < 5),

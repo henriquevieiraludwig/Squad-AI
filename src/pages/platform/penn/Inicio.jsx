@@ -1,4 +1,4 @@
-// Início: a lista do dia em 4 blocos (esperando decisão, vencidos, hoje, minhas tarefas).
+// Início: relatórios (indicadores do negócio com fonte e operação do PENN) e a lista do dia em 4 blocos.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
@@ -7,6 +7,7 @@ import GestorIcon from '../../../components/GestorIcon.jsx';
 import { gestorIdOf } from '../../../../shared/gestores.js';
 import { ErrorState, LoadingRows } from '../common.jsx';
 import UsageReport from '../UsageReport.jsx';
+import Relatorios from './Relatorios.jsx';
 import { Pill, LEVEL_TONE } from './ui.jsx';
 
 const greeting = () => {
@@ -61,15 +62,9 @@ export default function Inicio({ user }) {
         </div>
       </div>
 
-      <div className="palert palert-info pkpi-wait">
-        <strong>Indicadores do negócio</strong>
-        <span>
-          Faturamento, pedidos, ticket médio e caixa aparecem aqui quando a fonte de dados da empresa for aprovada (Fundação, trava 1). O PENN não mostra número sem fonte.
-        </span>
-      </div>
-
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
+      {d && <Relatorios reports={d.reports} canConfig={can(user, 'configurar')} />}
       {d && (
         <div className="pgrid2">
           <section className="panel">

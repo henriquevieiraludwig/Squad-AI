@@ -910,7 +910,25 @@ function pennDemo(s, path, method, body) {
     const tasks = mine.map(view);
     const todayStr = new Date().toISOString().slice(0, 10);
     const runs = s.runs.filter((r) => r.orgId === u.orgId && r.status === 'pendente');
+    const all = s.tasks ? s.tasks.filter((t) => t.orgId === u.orgId) : mine;
+    const weeks = [];
+    const monday = new Date();
+    monday.setHours(0, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const orgRuns = s.runs.filter((r) => r.orgId === u.orgId);
+    for (let i = 7; i >= 0; i--) {
+      const start = new Date(monday.getTime() - i * 7 * 86400000);
+      const end = new Date(start.getTime() + 7 * 86400000);
+      const inWeek = orgRuns.filter((r) => { const t = new Date(r.requestedAt || r.createdAt || Date.now()); return t >= start && t < end; });
+      weeks.push({ week: start.toISOString().slice(0, 10), executed: inWeek.filter((r) => r.status === 'executada').length, refused: inWeek.filter((r) => r.status === 'recusada').length, pending: inWeek.filter((r) => r.status === 'pendente').length });
+    }
+    const open = tasks.filter((t) => t.state < 5);
     return {
+      reports: {
+        tasksByState: STATES.map((st) => ({ state: st.n, label: st.label, n: all.filter((t) => t.state === st.n).length })),
+        actionsByWeek: weeks,
+        onTime: { open: open.length, late: open.filter((t) => t.escalation.daysLate > 0).length },
+      },
       waiting: [
         ...runs.map((r) => ({ kind: 'acao', id: r.id, title: ACTION_BY_ID[r.actionId]?.label || r.actionId, by: s.agents.find((a) => a.id === r.agentId)?.name })),
         ...tasks.filter((t) => t.canValidate).map((t) => ({ kind: 'validar', id: t.id, title: `Validar: ${t.what}`, by: t.responsibleName })),
