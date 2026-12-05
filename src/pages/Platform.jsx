@@ -52,34 +52,79 @@ import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
 import './platform.css';
 
-// Menu do PENN App (telas do design system). A administração da plataforma fica em uma seção própria.
-const nav = [
-  { to: '/app', label: 'Início', Icon: IconHome, end: true },
-  { to: '/app/chat', label: 'Chat', Icon: IconChat },
-  { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle, badge: 'pending', perm: 'aprovar' },
-  { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
-  { to: '/app/financeiro', label: 'Financeiro', Icon: IconBank, perm: 'aprovar' },
-  { to: '/app/metas', label: 'Metas e OKRs', Icon: IconTarget, perm: 'aprovar' },
-  { to: '/app/plano', label: 'Plano de ação', Icon: IconListCheck },
-  { to: '/app/processos', label: 'Processos', Icon: IconProcess },
-  { to: '/app/conselho', label: 'Conselho Fiscal', Icon: IconScale, perm: 'configurar' },
-  { to: '/app/marketing', label: 'Marketing', Icon: IconMegaphone, perm: 'aprovar' },
-  { to: '/app/interessados', label: 'Interessados', Icon: IconUsers, perm: 'aprovar' },
-  { to: '/app/equipe', label: 'Equipe', Icon: IconTeam },
-  { to: '/app/penn', label: 'PENN', Icon: IconBook },
-  { to: '/app/fundacao', label: 'Fundação', Icon: IconFlag, perm: 'configurar' },
+// Menu do PENN App agrupado por seção. Cada seção abre e fecha; a barra inteira pode ser recolhida
+// (fica só com os ícones). As escolhas ficam guardadas neste navegador.
+const SECTIONS = [
+  {
+    id: 'dia',
+    label: 'Dia a dia',
+    items: [
+      { to: '/app', label: 'Início', Icon: IconHome, end: true },
+      { to: '/app/chat', label: 'Chat', Icon: IconChat },
+      { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle, badge: 'pending', perm: 'aprovar' },
+      { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
+    ],
+  },
+  {
+    id: 'gestao',
+    label: 'Gestão',
+    items: [
+      { to: '/app/financeiro', label: 'Financeiro', Icon: IconBank, perm: 'aprovar' },
+      { to: '/app/metas', label: 'Metas e OKRs', Icon: IconTarget, perm: 'aprovar' },
+      { to: '/app/plano', label: 'Plano de ação', Icon: IconListCheck },
+      { to: '/app/processos', label: 'Processos', Icon: IconProcess },
+      { to: '/app/conselho', label: 'Conselho Fiscal', Icon: IconScale, perm: 'configurar' },
+    ],
+  },
+  {
+    id: 'comercial',
+    label: 'Comercial',
+    items: [
+      { to: '/app/marketing', label: 'Marketing', Icon: IconMegaphone, perm: 'aprovar' },
+      { to: '/app/interessados', label: 'Interessados', Icon: IconUsers, perm: 'aprovar' },
+    ],
+  },
+  {
+    id: 'empresa',
+    label: 'Empresa',
+    items: [
+      { to: '/app/equipe', label: 'Equipe', Icon: IconTeam },
+      { to: '/app/penn', label: 'PENN', Icon: IconBook },
+      { to: '/app/fundacao', label: 'Fundação', Icon: IconFlag, perm: 'configurar' },
+    ],
+  },
+  {
+    id: 'admin',
+    label: 'Administração',
+    perm: 'configurar',
+    items: [
+      { to: '/app/agentes', label: 'Gestores', Icon: IconAgent },
+      { to: '/app/conversas', label: 'Conversas', Icon: IconInbox, badge: 'human' },
+      { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
+      { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
+      { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
+      { to: '/app/dashboards', label: 'Dashboards', Icon: IconChart },
+      { to: '/app/testar', label: 'Testar gestores', Icon: IconShield },
+      { to: '/app/auditoria', label: 'Auditoria', Icon: IconLog },
+    ],
+  },
 ];
 
-const adminNav = [
-  { to: '/app/agentes', label: 'Gestores', Icon: IconAgent },
-  { to: '/app/conversas', label: 'Conversas', Icon: IconInbox, badge: 'human' },
-  { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
-  { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
-  { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
-  { to: '/app/dashboards', label: 'Dashboards', Icon: IconChart },
-  { to: '/app/testar', label: 'Testar gestores', Icon: IconShield },
-  { to: '/app/auditoria', label: 'Auditoria', Icon: IconLog },
-];
+const readPref = (key, fallback) => {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : JSON.parse(v);
+  } catch {
+    return fallback;
+  }
+};
+const savePref = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* sem armazenamento: a escolha vale só nesta visita */
+  }
+};
 
 // Celular: o chat é a tela principal; barra inferior com Chat, Início e Meu ToDo.
 const tabs = [
@@ -94,6 +139,24 @@ export default function Platform() {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readPref('penn-menu-recolhido', false));
+  const [closed, setClosed] = useState(() => readPref('penn-menu-secoes-fechadas', []));
+  // Ao abrir uma tela de uma seção fechada, a seção abre para mostrar onde você está.
+  useEffect(() => {
+    const sec = SECTIONS.find((x) => x.items.some((i) => (i.end ? location.pathname === i.to : location.pathname.startsWith(i.to))));
+    if (sec) setClosed((list) => (list.includes(sec.id) ? list.filter((x) => x !== sec.id) : list));
+  }, [location.pathname]);
+  const toggleCollapsed = () =>
+    setCollapsed((c) => {
+      savePref('penn-menu-recolhido', !c);
+      return !c;
+    });
+  const toggleSection = (id) =>
+    setClosed((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      savePref('penn-menu-secoes-fechadas', next);
+      return next;
+    });
   const [agents, setAgents] = useState(null);
   const [areas, setAreas] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -175,7 +238,7 @@ export default function Platform() {
     .toUpperCase();
 
   return (
-    <div className={`platform ${menuOpen ? 'menu-open' : ''}`}>
+    <div className={`platform ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'side-collapsed' : ''}`}>
       <header className="topbar">
         <button
           className="menu-btn"
@@ -196,28 +259,50 @@ export default function Platform() {
 
       <aside id="sidebar" className="sidebar">
         <div className="sidebar-top">
-          <Logo to="/app" />
+          <div className="sidebar-brand">
+            <Logo to="/app" />
+            <button type="button" className="side-collapse" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="3" />
+                <path d="M9 4v16" />
+                <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
+              </svg>
+            </button>
+          </div>
           <div className="org">
             <span className="org-label">Empresa</span>
             <strong>{user.orgName}</strong>
           </div>
         </div>
-        <nav aria-label="Plataforma">
-          <ul className="side-nav">
-            {nav.filter((i) => !i.perm || can(user, i.perm)).map((item) => (
-              <SideLink key={item.to} item={item} summary={summary} />
-            ))}
-          </ul>
-          {can(user, 'configurar') && (
-            <>
-              <span className="side-section">Administração</span>
-              <ul className="side-nav">
-                {adminNav.map((item) => (
-                  <SideLink key={item.to} item={item} summary={summary} />
-                ))}
-              </ul>
-            </>
-          )}
+        <nav aria-label="Plataforma" className="side-sections">
+          {SECTIONS.filter((sec) => !sec.perm || can(user, sec.perm)).map((sec) => {
+            const items = sec.items.filter((i) => !i.perm || can(user, i.perm));
+            if (!items.length) return null;
+            const open = collapsed || !closed.includes(sec.id);
+            return (
+              <div key={sec.id} className={`side-group ${open ? 'is-open' : ''}`}>
+                <button
+                  type="button"
+                  className="side-section side-section-btn"
+                  aria-expanded={open}
+                  aria-controls={`sec-${sec.id}`}
+                  onClick={() => toggleSection(sec.id)}
+                >
+                  <span>{sec.label}</span>
+                  <svg className="side-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                {open && (
+                  <ul className="side-nav" id={`sec-${sec.id}`}>
+                    {items.map((item) => (
+                      <SideLink key={item.to} item={item} summary={summary} />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
         </nav>
         {user.isPlatformAdmin && (
           <NavLink to="/parceiro" className="side-link side-foot">
@@ -293,7 +378,7 @@ export default function Platform() {
 function SideLink({ item: { to, label, Icon, end, badge }, summary }) {
   return (
     <li>
-      <NavLink to={to} end={end} className="side-link">
+      <NavLink to={to} end={end} className="side-link" title={label}>
         <Icon />
         <span>{label}</span>
         {badge === 'pending' && summary?.pending > 0 && (

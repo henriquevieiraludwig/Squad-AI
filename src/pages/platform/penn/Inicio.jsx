@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { can } from '../../../auth.jsx';
-import GestorIcon from '../../../components/GestorIcon.jsx';
-import { gestorIdOf } from '../../../../shared/gestores.js';
 import { ErrorState, LoadingRows } from '../common.jsx';
 import UsageReport from '../UsageReport.jsx';
 import Relatorios from './Relatorios.jsx';
@@ -52,7 +50,8 @@ export default function Inicio({ user }) {
             {greeting()}, {first}
           </h1>
           <p>
-            <span className="capitalize">{dateLine()}</span> · sua lista de hoje
+            {d && d.waiting.length > 0 ? `${d.waiting.length} ${d.waiting.length === 1 ? 'decisão esperando' : 'decisões esperando'} você · ` : ''}
+            <span className={d && d.waiting.length > 0 ? '' : 'capitalize'}>{dateLine()}</span>
           </p>
         </div>
         <div className="page-head-actions">
@@ -64,64 +63,24 @@ export default function Inicio({ user }) {
 
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
-      {d && <Relatorios reports={d.reports} canConfig={can(user, 'configurar')} />}
+      {d && <Relatorios d={d} canConfig={can(user, 'configurar')} canApprove={can(user, 'aprovar')} />}
       {d && (
         <div className="pgrid2">
           <section className="panel">
             <div className="panel-head">
-              <h2>Esperando sua decisão ({d.waiting.length})</h2>
-              {can(user, 'aprovar') && (
-                <Link to="/app/aprovacoes" className="btn btn-primary btn-sm">
-                  Abrir fila
-                </Link>
-              )}
+              <h2>Vencidos da equipe ({d.overdue.length})</h2>
+              <Link to="/app/plano" className="btn btn-secondary btn-sm">
+                Ver plano
+              </Link>
             </div>
-            {d.waiting.length === 0 ? (
-              <p className="muted">Nada esperando você agora.</p>
-            ) : (
-              <ul className="plist">
-                {d.waiting.map((w) => (
-                  <li key={`${w.kind}-${w.id}`} className="prow">
-                    <GestorIcon gestor={w.kind === 'acao' ? gestorIdOf({ area: w.area }) || 'generico' : 'projetos'} size={32} />
-                    <div>
-                      <strong>{w.title}</strong>
-                      <span className="muted">{w.by}</span>
-                    </div>
-                    <Link to={w.kind === 'acao' ? '/app/aprovacoes' : '/app/plano'} className="link">
-                      {w.kind === 'acao' ? 'Decidir' : w.kind === 'validar' ? 'Validar' : 'Aprovar'}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {d.overdue.length === 0 ? <p className="muted">Nenhuma tarefa atrasada.</p> : <ul className="plist">{d.overdue.map((t) => <TaskRow key={t.id} t={t} />)}</ul>}
           </section>
-
-          <div className="pstack">
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Vencidos ({d.overdue.length})</h2>
-                <Link to="/app/plano" className="btn btn-secondary btn-sm">
-                  Ver plano
-                </Link>
-              </div>
-              {d.overdue.length === 0 ? <p className="muted">Nenhuma tarefa atrasada.</p> : <ul className="plist">{d.overdue.map((t) => <TaskRow key={t.id} t={t} />)}</ul>}
-            </section>
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Tarefas de hoje ({d.today.length})</h2>
-              </div>
-              {d.today.length === 0 ? <p className="muted">Nada vence hoje.</p> : <ul className="plist">{d.today.map((t) => <TaskRow key={t.id} t={t} />)}</ul>}
-            </section>
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Minhas tarefas ({d.mine.length})</h2>
-                <Link to="/app/todo" className="btn btn-secondary btn-sm">
-                  Meu ToDo
-                </Link>
-              </div>
-              {d.mine.length === 0 ? <p className="muted">Você não tem tarefas em aberto.</p> : <ul className="plist">{d.mine.map((t) => <TaskRow key={t.id} t={t} showWho={false} />)}</ul>}
-            </section>
-          </div>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Vence hoje na equipe ({d.today.length})</h2>
+            </div>
+            {d.today.length === 0 ? <p className="muted">Nada vence hoje.</p> : <ul className="plist">{d.today.map((t) => <TaskRow key={t.id} t={t} />)}</ul>}
+          </section>
         </div>
       )}
       {can(user, 'configurar') && (
