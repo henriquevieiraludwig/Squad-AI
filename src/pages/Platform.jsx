@@ -8,7 +8,6 @@ import {
   IconProcess,
   IconDoc,
   IconPlug,
-  IconShield,
   IconChat,
   IconTeam,
   IconMenu,
@@ -27,7 +26,6 @@ import { useAuth } from '../auth.jsx';
 import VerifyBanner from './platform/VerifyBanner.jsx';
 import { api } from '../api.js';
 import Inicio from './platform/penn/Inicio.jsx';
-import Chat from './platform/penn/Chat.jsx';
 import Plano from './platform/penn/Plano.jsx';
 import MeuTodo from './platform/penn/MeuTodo.jsx';
 import PennPage from './platform/penn/PennPage.jsx';
@@ -90,7 +88,6 @@ const SECTIONS = [
       { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
       { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
       { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
-      { to: '/app/testar', label: 'Testar gestores', Icon: IconShield },
       { to: '/app/auditoria', label: 'Auditoria', Icon: IconLog },
     ],
   },
@@ -321,7 +318,7 @@ export default function Platform() {
         {!user.emailVerified && <VerifyBanner email={user.email} notify={notify} />}
         <Routes>
           <Route index element={<Inicio {...shared} />} />
-          <Route path="chat" element={<Chat {...shared} />} />
+          <Route path="chat" element={<TestChat {...shared} title="Chat" />} />
           <Route path="todo" element={<MeuTodo {...shared} />} />
           <Route path="plano" element={<Plano {...shared} />} />
           <Route path="penn" element={<PennPage {...shared} />} />
@@ -334,7 +331,7 @@ export default function Platform() {
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
           <Route path="integracoes" element={<Integrations {...shared} />} />
           <Route path="aprovacoes" element={<Approvals {...shared} />} />
-          <Route path="testar" element={<TestChat {...shared} />} />
+          <Route path="testar" element={<TestChat {...shared} title="Chat" />} />
           <Route path="processos" element={<Processes {...shared} />} />
           <Route path="agendadas" element={<Schedules {...shared} />} />
           <Route path="conhecimento" element={<Knowledge {...shared} />} />

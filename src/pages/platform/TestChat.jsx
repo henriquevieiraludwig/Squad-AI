@@ -7,11 +7,13 @@ import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 
-export default function TestChat({ agents, openCreate, refreshSummary, notify, fixedAgent, title = 'Testar conversas', lede, side }) {
+export default function TestChat({ agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side }) {
   const [params, setParams] = useSearchParams();
   // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
   if (fixedAgent) agents = [fixedAgent];
-  const agentId = fixedAgent?.id || Number(params.get('agente')) || agents?.[0]?.id || null;
+  // Sem gestor escolhido, a conversa abre com o PENN, o interlocutor único.
+  const interlocutor = agents?.find((a) => a.area === 'Interlocutor');
+  const agentId = fixedAgent?.id || Number(params.get('agente')) || interlocutor?.id || agents?.[0]?.id || null;
   const agent = agents?.find((a) => a.id === agentId);
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -21,6 +23,16 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify, f
   const [loadingHistory, setLoadingHistory] = useState(false);
   const freshRef = useRef(false); // true depois de "Nova conversa": a próxima mensagem abre outra conversa
   const endRef = useRef(null);
+  const ensured = useRef(false);
+
+  // O PENN (interlocutor) existe em toda empresa: se ainda não foi criado, cria na primeira visita ao Chat.
+  useEffect(() => {
+    if (fixedAgent || !agents || interlocutor || ensured.current) return;
+    ensured.current = true;
+    api('/penn/agent', { method: 'POST' })
+      .then(() => reloadAgents?.())
+      .catch(() => {});
+  }, [agents, interlocutor, fixedAgent, reloadAgents]);
 
   // Reabre a última conversa com o agente (a conversa fica salva ao sair da tela).
   useEffect(() => {
@@ -87,11 +99,11 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify, f
   if (!agents.length)
     return (
       <>
-        <PageHead title="Testar conversas" lede="Converse com um agente como se fosse um colaborador ou cliente." />
+        <PageHead title={title} lede="Converse com um gestor como se fosse alguém da equipe." />
         <section className="panel">
-          <EmptyState icon={<IconChat />} title="Crie um agente para testar" text="O teste mostra as respostas e as ações que o agente propõe.">
+          <EmptyState icon={<IconChat />} title="Crie um gestor para conversar" text="O chat mostra as respostas e as ações que o gestor propõe.">
             <button className="btn btn-primary" onClick={openCreate}>
-              Criar agente
+              Criar gestor
             </button>
           </EmptyState>
         </section>
@@ -101,9 +113,9 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify, f
   const suggestions = fixedAgent
     ? ['Como está a minha semana? O que espera a minha decisão?', 'Combine com o Rafael a renegociação do fornecedor de hortifruti até sexta.', 'Nunca dê desconto acima de 10% sem falar comigo.']
     : [
-    'Quais compromissos eu tenho amanhã?',
-    'Envie um e-mail para financeiro@empresa.com com o resumo do reembolso de R$ 186.',
-    'Avise o canal de operações que a visita das 14h foi remarcada.',
+    'Como fechou o financeiro do mês passado?',
+    'Quais tarefas da equipe estão vencidas?',
+    'Crie uma tarefa para conferir o caixa até sexta.',
   ];
 
   return (
@@ -114,7 +126,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify, f
       <div className={`chat-layout ${fixedAgent ? 'chat-layout-penn' : ''}`}>
       {!fixedAgent && (
       <nav className="chat-agents" aria-label="Agentes">
-        <span className="chat-agents-title">Agentes</span>
+        <span className="chat-agents-title">Gestores</span>
         <ul>
           {agents.map((a) => (
             <li key={a.id}>
@@ -134,7 +146,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify, f
           ))}
         </ul>
         <button type="button" className="btn btn-ghost btn-sm chat-agents-new" onClick={openCreate}>
-          + Novo agente
+          + Novo gestor
         </button>
       </nav>
       )}
@@ -151,7 +163,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, notify, f
           <div className="chat-panel-links">
             {!fixedAgent && (
               <Link to={`/app/agentes/${agentId}`} className="link">
-                Ferramentas do agente
+                Ferramentas do gestor
               </Link>
             )}
             {messages.length > 0 && (

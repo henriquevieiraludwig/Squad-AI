@@ -12,6 +12,28 @@ import { MEMORY_TOOLS, runMemoryTool, memoriesFor, memoryPromptBlock, contactKey
 import { SCHEDULE_TOOLS, SCHEDULE_TOOL_NAMES, runScheduleTool } from './scheduleTools.js';
 import { DASHBOARD_TOOL, runDashboardTool } from './dashboards.js';
 import { FASE1 } from '../../shared/mvp.js';
+import { leituraFinanceira } from '../dados.js';
+import { numerosSemOrigem } from '../../domain/numeros.js';
+
+// Leitura financeira do mês (só leitura): os números saem das cargas aprovadas, com fonte, período e filtro.
+const FINANCE_TOOL = {
+  name: 'ler_financeiro',
+  description:
+    'Lê o financeiro do mês da empresa a partir das cargas de dados aprovadas: faturamento, CMV, custo fixo, margem de contribuição, ponto de equilíbrio, resultado e DRE, cada valor com fórmula e origem (porta, arquivo, período). Use sempre que precisar de um número financeiro; nunca estime. Se não houver fonte aprovada ou carga do mês, diga isso à pessoa.',
+  input_schema: {
+    type: 'object',
+    properties: { periodo: { type: 'string', description: 'Mês no formato AAAA-MM. Sem informar, usa o mês atual.' } },
+    additionalProperties: false,
+  },
+};
+
+async function runFinanceTool(ctx, block) {
+  const periodo = /^\d{4}-(0[1-9]|1[0-2])$/.test(block.input?.periodo || '') ? block.input.periodo : new Date().toISOString().slice(0, 7);
+  const r = await leituraFinanceira(ctx.orgId, periodo);
+  return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(r) };
+}
+
+const RESPOSTA_BARRADA = 'Não consigo confirmar com uma fonte alguns números desta resposta, então prefiro não passar valores sem origem. Posso consultar a fonte de dados aprovada, se você quiser.';
 import { TASK_TOOL, runTaskTool } from './taskTool.js';
 import { audit } from '../audit.js';
 import { directivesForPrompt } from '../../domain/penn.js';
@@ -327,6 +349,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     // Dashboard livre fica para a Fase 1: no MVP todo número vem de skill de cálculo (RN-01).
     ...(FASE1.telas.includes('dashboards') ? [] : [DASHBOARD_TOOL]),
     TASK_TOOL,
+    FINANCE_TOOL,
     ...(others.length ? [handoffTool(others)] : []),
     // Agendar tarefas: só para alguém da equipe conversando pela plataforma.
     ...(teamUserId ? SCHEDULE_TOOLS : []),
@@ -374,6 +397,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   const runs = [];
   const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let reply = '';
+  let barradas = 0;
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const response = await callModel({
@@ -409,6 +433,21 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     const toolUses = response.content.filter((b) => b.type === 'tool_use');
     if (!toolUses.length) {
       reply = textOf(response.content);
+      // Barreira de números (RN-01): número sem origem nesta conversa barra a resposta, que é refeita uma vez.
+      // Fontes: instruções, mensagens da pessoa, documentos e resultados de ferramenta. A fala do próprio gestor
+      // e o aviso da barreira não contam como fonte.
+      const fontes = messages.slice(0, -1).filter((m) => m.role !== 'assistant').map((m) => JSON.stringify(m.content).replace(/Barreira de números \(RN-01\):.*?Nunca estime\./g, ''));
+      const semOrigem = numerosSemOrigem(reply, [JSON.stringify(system), ...fontes]);
+      if (semOrigem.length) {
+        await audit({ orgId, actorType: 'agente', actorId: agentId, actorLabel: agent.name, action: 'resposta barrada pela RN-01', entity: 'conversa', entityId: conversationId, after: { numeros: semOrigem.map((n) => n.texto), tentativa: barradas + 1 } });
+        if (barradas++ === 0 && round < MAX_TOOL_ROUNDS - 1) {
+          const aviso = `Barreira de números (RN-01): ${semOrigem.map((n) => n.texto).join(', ')} não veio de nenhuma ferramenta, documento ou mensagem desta conversa. Refaça a resposta sem esses números, ou consulte a ferramenta que os fornece (ler_financeiro). Nunca estime.`;
+          messages.push({ role: 'system', content: aviso });
+          await appendMessage(conversationId, 'system', aviso, 'sistema');
+          continue;
+        }
+        reply = RESPOSTA_BARRADA;
+      }
       break;
     }
     if (response.stop_reason === 'max_tokens') {
@@ -426,6 +465,10 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
         const t = await runTaskTool(ctx, block);
         results.push(t.result);
         if (t.run) runs.push(t.run);
+        continue;
+      }
+      if (block.name === 'ler_financeiro') {
+        results.push(await runFinanceTool(ctx, block));
         continue;
       }
       if (block.name === 'criar_dashboard') {

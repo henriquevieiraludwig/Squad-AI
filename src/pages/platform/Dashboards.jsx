@@ -32,7 +32,7 @@ function DashboardList({ notify }) {
             title="Nenhum dashboard ainda"
             text="Envie uma planilha ou o link de uma planilha do Google para um agente e peça: “monte um dashboard das vendas do ano, com faturamento por mês, ticket médio e conclusões”."
           >
-            <Link className="btn btn-primary" to="/app/testar">
+            <Link className="btn btn-primary" to="/app/chat">
               Pedir a um agente
             </Link>
           </EmptyState>
