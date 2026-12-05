@@ -1,6 +1,6 @@
-/* Identidade visual: Matriz AI aplicada ao Squad AI.
-   Editorial e tecnológica: títulos grandes, áreas claras, paleta de verdes.
-   O verde-lima é reservado à ação principal de cada tela. */
+/* Identidade visual do PENN App (tema Papel): tinta, papel e ouro.
+   Os nomes antigos de variáveis (--lime, --forest, --leaf) foram mantidos por compatibilidade,
+   mas apontam para as cores do PENN: nenhum verde de marca. Verde só como cor de desempenho. */
 :root {
   /* PENN App, tema Papel (claro): muito claro, cor com significado.
      A ação principal é em tinta; o ouro fica para destaque pontual (fio do item ativo). */

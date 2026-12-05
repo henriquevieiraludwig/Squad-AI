@@ -1,5 +1,5 @@
 import { uniqueSlug, accessUrlFor } from '../orgs.js';
-// Console do parceiro (white label) e console da plataforma (Matriz AI).
+// Console do parceiro (white label) e console da plataforma (PENN App).
 import { db, json } from '../db.js';
 import { ROLES } from '../auth.js';
 import { mergeBrand, mergeSettings, publicBrand, invalidatePartnerCache, partnerOAuth, encryptOAuth, DEFAULT_LIMITS } from '../brand.js';

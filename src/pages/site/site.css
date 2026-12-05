@@ -1,0 +1,629 @@
+/* Site do PENN App: cabeçalho, rodapé e páginas no layout "PENN App · Site".
+   Paleta do PENN: tinta #0B0F14, papel #F6F4EE, ouro #C89B2C (faixa e botão), ouro escuro #7A5D0F para texto. */
+
+.ss-site,
+.psite {
+  font-family: Montserrat, system-ui, sans-serif;
+  background: #ffffff;
+  color: #0b0f14;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+.ss-wrap {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.ss-site a:focus-visible,
+.ss-site button:focus-visible,
+.ss-header a:focus-visible,
+.ss-footer a:focus-visible {
+  outline: 3px solid #1f5fa8;
+  outline-offset: 2px;
+}
+
+/* Animações (desligadas para quem prefere menos movimento) */
+@keyframes ss-up {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ss-fin {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ss-zm {
+  from {
+    transform: scale(0.9);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.a-up {
+  animation: ss-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.a-in {
+  animation: ss-fin 0.6s ease both;
+}
+.d1 {
+  animation-delay: 0.12s;
+}
+.d2 {
+  animation-delay: 0.24s;
+}
+.lift {
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 0.3s;
+}
+.lift:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 22px 48px rgba(11, 15, 20, 0.14);
+}
+.btn {
+  transition:
+    transform 0.2s,
+    filter 0.2s;
+}
+.ss-btn.btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+@supports (animation-timeline: view()) {
+  .rv {
+    animation: ss-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+  .zoom {
+    animation: ss-zm linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 35%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-site *,
+  .psite * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Botões */
+.ss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ss-btn-sm {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+.ss-btn-ink {
+  background: #0b0f14;
+  border-color: #0b0f14;
+  color: #ffffff;
+}
+.ss-btn-ink:hover {
+  color: #ffffff;
+}
+.ss-btn-gold {
+  background: #c89b2c;
+  border-color: #c89b2c;
+  color: #0b0f14;
+}
+.ss-btn-gold:hover {
+  color: #0b0f14;
+}
+
+/* Cabeçalho */
+.ss-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #ffffff;
+  border-bottom: 1px solid #eaeae6;
+}
+.ss-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.ss-header .penn-logo {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.ss-nav {
+  display: flex;
+  flex-wrap: wrap;
+}
+.ss-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 12px;
+  text-decoration: none;
+  color: #0b0f14;
+  font-size: 14px;
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+}
+.ss-nav a:hover {
+  color: #2a313b;
+  border-bottom-color: #eaeae6;
+}
+.ss-nav a.on {
+  font-weight: 600;
+  border-bottom-color: #c89b2c;
+}
+.ss-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.ss-link-quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #0b0f14;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.ss-link-quiet:hover {
+  text-decoration: underline;
+}
+
+/* Abertura escura */
+.ss-hero {
+  background: #0b0f14;
+  color: #f5f7fa;
+  overflow: hidden;
+}
+.ss-hero-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 96px;
+  padding-bottom: 96px;
+}
+.ss-eyebrow-gold {
+  font-size: 14px;
+  font-weight: 600;
+  color: #c89b2c; /* ouro sobre fundo escuro: contraste suficiente */
+}
+.ss-hero h1 {
+  margin: 0;
+  max-width: 900px;
+  font-size: clamp(40px, 5.6vw, 76px);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: #f5f7fa;
+  text-wrap: balance;
+}
+.ss-hero p {
+  margin: 0;
+  max-width: 640px;
+  font-size: 19px;
+  line-height: 30px;
+  color: #c7cdd6;
+}
+
+/* Faixa de ouro */
+.ss-gold {
+  background: #c89b2c;
+  color: #0b0f14;
+  overflow: hidden;
+}
+.ss-gold-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 104px;
+  padding-bottom: 104px;
+}
+.ss-gold-inner p {
+  margin: 0;
+  font-size: clamp(40px, 7vw, 104px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.ss-gold-inner p.ss-gold-lede {
+  margin-top: 12px;
+  max-width: 620px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Seções */
+.ss-section {
+  background: #ffffff;
+}
+.ss-paper {
+  background: #f6f4ee;
+}
+.ss-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding-top: 104px;
+  padding-bottom: 104px;
+}
+.ss-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+}
+.ss-eyebrow {
+  font-size: 14px;
+  font-weight: 600;
+  color: #7a5d0f;
+}
+.ss-site h2,
+.ss-cta h2 {
+  margin: 0;
+  font-size: clamp(30px, 3.6vw, 48px);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: #0b0f14;
+  text-wrap: balance;
+}
+
+.ss-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 20px;
+}
+.ss-rule {
+  box-sizing: border-box;
+  height: 100%;
+  border: 1px solid #eaeae6;
+  border-radius: 24px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+}
+.ss-rule-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #f6f4ee;
+  display: grid;
+  place-items: center;
+}
+.ss-rule h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 25px;
+  font-weight: 600;
+}
+.ss-rule p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: #5c6572;
+}
+
+.ss-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 48px;
+  padding-top: 104px;
+  padding-bottom: 104px;
+}
+.ss-split-text {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.ss-split-text p,
+.ss-lgpd-body p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  color: #5c6572;
+}
+.ss-example {
+  flex: 1 1 380px;
+  min-width: 0;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ss-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  border: 1px solid #eaeae6;
+  border-top: 3px solid #15913f; /* cor de desempenho: no ritmo */
+  background: #ffffff;
+}
+.ss-kpi-label {
+  font-size: 13px;
+  color: #5c6572;
+}
+.ss-kpi strong {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.ss-kpi-pill {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ddf5e5;
+  color: #0a6b33;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ss-kpi-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #15913f;
+}
+.ss-kpi-target {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #5c6572;
+}
+.ss-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  font-size: 13px;
+  color: #5c6572;
+}
+.ss-source strong {
+  color: #0b0f14;
+  font-weight: 600;
+}
+.ss-note {
+  font-size: 12px;
+  color: #5c6572;
+}
+
+.ss-lgpd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  padding-top: 104px;
+  padding-bottom: 104px;
+}
+.ss-lgpd-title {
+  flex: 1 1 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ss-lgpd-body {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Chamada final */
+.ss-cta {
+  background: #0b0f14;
+  color: #f5f7fa;
+  border-bottom: 1px solid #2a313b;
+}
+.ss-cta-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 28px;
+  padding-top: 104px;
+  padding-bottom: 104px;
+}
+.ss-cta h2 {
+  color: #f5f7fa;
+  max-width: 760px;
+}
+.ss-cta p {
+  margin: 0;
+  max-width: 560px;
+  font-size: 16px;
+  color: #c7cdd6;
+}
+
+/* Rodapé */
+.ss-footer {
+  background: #0b0f14;
+  color: #c7cdd6;
+}
+.ss-footer-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding-top: 56px;
+  padding-bottom: 40px;
+}
+.ss-footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 32px;
+}
+.ss-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.ss-footer-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px 72px;
+}
+.ss-footer-cols div {
+  display: flex;
+  flex-direction: column;
+}
+.ss-footer-cols span {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f5f7fa;
+  margin-bottom: 8px;
+}
+.ss-footer-cols a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #c7cdd6;
+  text-decoration: none;
+  font-size: 14px;
+}
+.ss-footer-cols a:hover {
+  color: #ffffff;
+}
+.ss-footer-legal {
+  border-top: 1px solid #2a313b;
+  padding-top: 24px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* Dúvidas (página inicial) */
+.ss-faq {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #eaeae6;
+}
+.ss-faq details {
+  border-bottom: 1px solid #eaeae6;
+}
+.ss-faq summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 600;
+  color: #0b0f14;
+}
+.ss-faq summary::-webkit-details-marker {
+  display: none;
+}
+.ss-faq .chev {
+  flex: none;
+  transition: transform 0.25s;
+}
+.ss-faq details[open] .chev {
+  transform: rotate(45deg);
+}
+.ss-faq details p {
+  margin: 0 0 24px;
+  max-width: 760px;
+  font-size: 16px;
+  line-height: 26px;
+  color: #5c6572;
+}
+
+@media (max-width: 720px) {
+  .ss-header-inner {
+    flex-wrap: nowrap;
+  }
+  .ss-nav {
+    display: none;
+  }
+  .ss-actions {
+    gap: 12px;
+  }
+  .ss-header .penn-logo svg {
+    width: 22px;
+    height: 22px;
+  }
+  .ss-header .penn-wordmark {
+    font-size: 16px !important;
+  }
+  .ss-header .ss-btn-sm {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .ss-hero-inner {
+    padding-top: 64px;
+    padding-bottom: 64px;
+  }
+  .ss-gold-inner,
+  .ss-stack,
+  .ss-split,
+  .ss-lgpd,
+  .ss-cta-inner {
+    padding-top: 72px;
+    padding-bottom: 72px;
+  }
+}
+
+@media (max-width: 380px) {
+  .ss-header .ss-wrap {
+    padding: 0 16px;
+  }
+  .ss-link-quiet {
+    font-size: 13px;
+  }
+}

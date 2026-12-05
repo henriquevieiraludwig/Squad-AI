@@ -113,7 +113,7 @@ export function registerAuthRoutes(app) {
 
   app.get('/api/auth/me', (req, res) => res.json({ user: req.user }));
 
-  // Formulário de contato do site da Zadok: grava e avisa os administradores da plataforma por e-mail.
+  // Formulário de contato do site do PENN App: grava e avisa os administradores da plataforma por e-mail.
   app.post('/api/contact', async (req, res) => {
     if (!rateLimit({ key: `contact:${req.ip}`, max: 5, windowMs: 60 * 60_000 })) return res.status(429).json({ error: 'Muitos envios seguidos. Tente de novo mais tarde.' });
     const name = clean(req.body.name, 120);

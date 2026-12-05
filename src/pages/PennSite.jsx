@@ -1,7 +1,8 @@
 // Site do PENN App (empresa mãe: EC11). Claro e minimalista, como o design system.
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { PennLogo, Ec11Signature, ContactForm } from '../components/Penn.jsx';
+import { PennLogo, ContactForm } from '../components/Penn.jsx';
+import { SiteHeader, SiteFooter, useHashScroll } from './site/SiteChrome.jsx';
 import GestorIcon from '../components/GestorIcon.jsx';
 import { GESTORES, INTERLOCUTOR, AUTONOMY_LEVELS } from '../../shared/gestores.js';
 import './penn-site.css';
@@ -17,6 +18,14 @@ const STEPS = [
   ['Fechamento', 'Tarefa validada, indicador atualizado.'],
 ];
 
+const FAQ = [
+  ['Preciso ter um ERP com API?', 'Não. Os dados entram por três portas: a API do ERP ou do CRM, uma planilha padronizada ou um PDF ou imagem de relatório. Cada número mostra por qual porta entrou.'],
+  ['Os gestores fazem coisas sozinhos?', 'Só até o nível de autonomia que você definir para cada um. Lançar, pagar ou publicar em modo automático exige um limite escrito; sem limite, a ação vai para a sua fila de aprovação.'],
+  ['E se faltar informação?', 'O gestor diz que falta e de onde precisa do dado. Ele não estima por conta própria nem inventa número.'],
+  ['Os dados da minha empresa ficam separados?', 'Sim. Cada empresa tem o seu ambiente e os dados de uma nunca aparecem para outra. A sua empresa é a controladora dos dados e a EC11 é a operadora, conforme a LGPD.'],
+  ['Posso falar com os gestores pelo WhatsApp?', 'Sim, depois de conectar o WhatsApp da empresa em Integrações. As mesmas regras de aprovação valem no WhatsApp e no app.'],
+];
+
 const PORTS = [
   ['Dado nativo', 'API do ERP ou do CRM', 'Confirma informação e execução automaticamente.'],
   ['Dado importado', 'Planilha padronizada', 'Confirma informação depois da auditoria de período e totais.'],
@@ -24,6 +33,7 @@ const PORTS = [
 ];
 
 export default function PennSite() {
+  useHashScroll();
   useEffect(() => {
     document.title = 'PENN App | Gestão executada';
   }, []);
@@ -33,25 +43,7 @@ export default function PennSite() {
       <a href="#conteudo" className="skip-link">
         Pular para o conteúdo
       </a>
-      <header className="psite-header">
-        <div className="pwrap psite-header-inner">
-          <PennLogo to="/" size={28} />
-          <nav className="psite-nav" aria-label="Seções">
-            <a href="#gestores">Gestores</a>
-            <a href="#prova">Como funciona</a>
-            <a href="#numeros">Origem dos números</a>
-            <a href="#contato">Contato</a>
-          </nav>
-          <div className="psite-actions">
-            <Link to="/entrar" className="pbtn pbtn-line">
-              Entrar
-            </Link>
-            <a href="#contato" className="pbtn pbtn-ink psite-cta-top">
-              Falar com a EC11
-            </a>
-          </div>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main id="conteudo">
         <section className="pwrap phero">
@@ -184,10 +176,32 @@ export default function PennSite() {
           </div>
         </section>
 
+        <section className="pwrap psection" id="duvidas" aria-labelledby="d-title">
+          <p className="pnum">04</p>
+          <h2 id="d-title">Dúvidas</h2>
+          <span className="pgold-rule pgold-rule-sm" aria-hidden="true" />
+          <div className="ss-faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}>
+                <summary>
+                  {q}
+                  <svg className="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
+          <p className="pnote">
+            Quer saber como os dados são protegidos? <Link to="/seguranca">Veja a página de Segurança</Link>.
+          </p>
+        </section>
+
         <section className="psection-band" id="contato" aria-labelledby="c-title">
           <div className="pwrap pcontact">
             <div>
-              <p className="pnum">04</p>
+              <p className="pnum">05</p>
               <h2 id="c-title">Você sabe se está lucrando?</h2>
               <span className="pgold-rule pgold-rule-sm" aria-hidden="true" />
               <p className="plede plede-sm">Conte a maior dor da gestão hoje. A EC11 responde com o caminho para colocar o PENN para trabalhar na sua empresa.</p>
@@ -197,14 +211,7 @@ export default function PennSite() {
         </section>
       </main>
 
-      <footer className="psite-footer">
-        <div className="pwrap psite-footer-inner">
-          <PennLogo size={24} />
-          <Ec11Signature />
-          <p>Em conformidade com a LGPD (Lei nº 13.709/2018): a empresa cliente é controladora dos dados; a EC11 é operadora.</p>
-          <p>© {new Date().getFullYear()} EC11 Inteligência Estratégica</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -128,7 +128,7 @@ export const actions = {
         start: { dateTime: localDateTime(start), timeZone: TIMEZONE },
         end: { dateTime: localDateTime(end), timeZone: TIMEZONE },
         attendees: splitEmails(attendees).map((email) => ({ email })),
-        ...(meet ? { conferenceData: { createRequest: { requestId: `squadai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, conferenceSolutionKey: { type: 'hangoutsMeet' } } } } : {}),
+        ...(meet ? { conferenceData: { createRequest: { requestId: `penn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, conferenceSolutionKey: { type: 'hangoutsMeet' } } } } : {}),
       },
     });
     const meetLink = ev.hangoutLink || ev.conferenceData?.entryPoints?.find((e) => e.entryPointType === 'video')?.uri || null;
@@ -227,7 +227,7 @@ export const actions = {
 
   // Cria um Google Docs com o texto informado (escopo drive.file: só arquivos criados pelo app).
   async gdrive_create_doc({ token }, { name, content }) {
-    const boundary = `squadai${Date.now()}`;
+    const boundary = `penn${Date.now()}`;
     const meta = { name: String(name).trim() || 'Documento', mimeType: 'application/vnd.google-apps.document' };
     const raw = [
       `--${boundary}`,

@@ -4,7 +4,10 @@ import { db } from './db.js';
 
 const scryptAsync = promisify(scrypt);
 const SESSION_DAYS = 30;
-export const COOKIE_NAME = 'squadai_session';
+export const COOKIE_NAME = 'penn_session';
+// Nome antigo do cookie: ainda aceito na leitura para ninguém perder a sessão na troca.
+const LEGACY_COOKIE = 'squadai_session';
+const sessionToken = (req) => req.cookies?.[COOKIE_NAME] || req.cookies?.[LEGACY_COOKIE];
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);
@@ -37,9 +40,10 @@ export async function createSession(res, userId) {
 }
 
 export async function destroySession(req, res) {
-  const token = req.cookies?.[COOKIE_NAME];
+  const token = sessionToken(req);
   if (token) await db.run('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
   res.clearCookie(COOKIE_NAME, { path: '/' });
+  res.clearCookie(LEGACY_COOKIE, { path: '/' });
 }
 
 export async function destroyUserSessions(userId) {
@@ -86,7 +90,7 @@ function shapeUser(row) {
 
 export async function loadUser(req, _res, next) {
   req.user = null;
-  const token = req.cookies?.[COOKIE_NAME];
+  const token = sessionToken(req);
   if (!token) return next();
   try {
     const row = await db.get(

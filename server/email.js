@@ -32,7 +32,7 @@ export async function sendEmail(partner, { to, subject, ...content }) {
   const { html, text } = layout(partner, content);
   // Sem domínio verificado, o Resend aceita o remetente de teste onboarding@resend.dev
   // (entrega só para o e-mail dono da conta do Resend).
-  const fromAddress = b.senderEmail || process.env.EMAIL_FROM || (process.env.RESEND_API_KEY ? 'onboarding@resend.dev' : 'nao-responda@squadai.local');
+  const fromAddress = b.senderEmail || process.env.EMAIL_FROM || (process.env.RESEND_API_KEY ? 'onboarding@resend.dev' : 'nao-responda@pennapp.local');
   const from = `${b.senderName || partner.name} <${fromAddress}>`;
 
   if (!process.env.RESEND_API_KEY) {

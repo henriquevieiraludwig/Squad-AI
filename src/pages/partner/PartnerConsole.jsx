@@ -119,7 +119,7 @@ export default function PartnerConsole() {
 function PlatformCompanyBanner() {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
-  const [name, setName] = useState('Matriz AI');
+  const [name, setName] = useState('EC11 Inteligência Estratégica');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

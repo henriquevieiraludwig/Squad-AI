@@ -13,7 +13,7 @@ export function slugify(name) {
   );
 }
 
-// Slug ainda não usado por outra empresa do mesmo parceiro ("matriz-ai", "matriz-ai-2"...).
+// Slug ainda não usado por outra empresa do mesmo parceiro ("cantina-aurora", "cantina-aurora-2"...).
 export async function uniqueSlug(q, partnerId, name) {
   const base = slugify(name);
   let slug = base;

@@ -1,6 +1,7 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { GuestOnly, RequireAuth, RequirePartner } from './auth.jsx';
 import PennSite from './pages/PennSite.jsx';
+import Seguranca from './pages/site/Seguranca.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
 import { useBrand } from './brand.jsx';
 import Login from './pages/Login.jsx';
@@ -34,6 +35,7 @@ export default function App() {
       <Routes>
         {/* Site do PENN App (empresa mãe EC11). Parceiros com marca própria vão direto ao login. */}
         <Route path="/" element={brand.isPlatform ? <PennSite /> : <Navigate to="/entrar" replace />} />
+        <Route path="/seguranca" element={brand.isPlatform ? <Seguranca /> : <Navigate to="/entrar" replace />} />
         <Route path="/entrar" element={guest(<Login />)} />
         <Route path="/acesso/:slug" element={guest(<Login />)} />
         <Route path="/d/:token" element={<PublicDashboard />} />
