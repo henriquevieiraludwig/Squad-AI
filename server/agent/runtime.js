@@ -11,6 +11,7 @@ import { enqueue } from '../jobs.js';
 import { MEMORY_TOOLS, runMemoryTool, memoriesFor, memoryPromptBlock, contactKeyFor } from './memory.js';
 import { SCHEDULE_TOOLS, SCHEDULE_TOOL_NAMES, runScheduleTool } from './scheduleTools.js';
 import { DASHBOARD_TOOL, runDashboardTool } from './dashboards.js';
+import { FASE1 } from '../../shared/mvp.js';
 import { TASK_TOOL, runTaskTool } from './taskTool.js';
 import { audit } from '../audit.js';
 import { directivesForPrompt } from '../../domain/penn.js';
@@ -323,7 +324,8 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   // A memória vem primeiro e é sempre igual: mantém o começo da lista estável para o cache.
   const toolDefs = [
     ...MEMORY_TOOLS,
-    DASHBOARD_TOOL,
+    // Dashboard livre fica para a Fase 1: no MVP todo número vem de skill de cálculo (RN-01).
+    ...(FASE1.telas.includes('dashboards') ? [] : [DASHBOARD_TOOL]),
     TASK_TOOL,
     ...(others.length ? [handoffTool(others)] : []),
     // Agendar tarefas: só para alguém da equipe conversando pela plataforma.

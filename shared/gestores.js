@@ -8,7 +8,9 @@ export const INTERLOCUTOR = {
   maxLevel: 3,
 };
 
-export const GESTORES = [
+import { FASE1 } from './mvp.js';
+
+const TODOS_GESTORES = [
   { id: 'financeiro', role: 'Gerente Financeiro', summary: 'Painel, DRE, tesouraria e alertas. Nunca lança nem paga.', maxLevel: 2, never: 'lançar, pagar ou cobrar' },
   { id: 'secretaria', role: 'Secretária Executiva', summary: 'ToDo, cadência, lembretes e escalonamento.', maxLevel: 4, levelNote: 'só na régua', never: 'validar; mudar a agenda do dono sem confirmação' },
   { id: 'projetos', role: 'Gestor de Projetos', summary: 'PDCA, 5W2H, causa raiz. O único que valida.', maxLevel: 3, never: 'validar sem evidência; criar tarefa sem responsável' },
@@ -19,6 +21,9 @@ export const GESTORES = [
   { id: 'site', role: 'Site e Páginas', summary: 'Site e páginas de campanha.', maxLevel: null, never: 'gastar verba sem aprovação' },
   { id: 'atendimento', role: 'Atendimento de Interessados', summary: 'Responde interessados e registra no CRM.', maxLevel: null, never: 'dar preço fora da tabela; tratar reclamação grave sozinho' },
 ];
+
+// MVP: os gestores de Marketing e Atendimento voltam na Fase 1 (shared/mvp.js).
+export const GESTORES = TODOS_GESTORES.filter((g) => !FASE1.gestores.includes(g.id));
 
 export const AUTONOMY_LEVELS = [
   { level: 1, label: 'Recomendar' },

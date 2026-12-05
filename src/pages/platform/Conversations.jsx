@@ -13,7 +13,6 @@ import { PageHead, EmptyState, ErrorState, LoadingRows, formatDate, RUN_STATUS, 
 const AUTHOR = { contato: 'Contato', agente: 'Agente', humano: 'Equipe', sistema: 'Aviso automático' };
 const CHANNELS = [
   { value: 'todos', label: 'Todos' },
-  { value: 'whatsapp', label: 'WhatsApp' },
   { value: 'telegram', label: 'Telegram' },
   { value: 'teste', label: 'Testes' },
   { value: 'agendada', label: 'Agendadas' },

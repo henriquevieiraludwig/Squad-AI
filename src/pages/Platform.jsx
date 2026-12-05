@@ -14,14 +14,10 @@ import {
   IconMenu,
   IconInbox,
   IconClock,
-  IconChart,
   IconCheckCircle,
   IconBank,
-  IconTarget,
   IconListCheck,
   IconScale,
-  IconMegaphone,
-  IconUsers,
   IconBook,
   IconFlag,
   IconLog,
@@ -37,7 +33,7 @@ import MeuTodo from './platform/penn/MeuTodo.jsx';
 import PennPage from './platform/penn/PennPage.jsx';
 import Fundacao from './platform/penn/Fundacao.jsx';
 import Auditoria from './platform/penn/Auditoria.jsx';
-import { Financeiro, Metas, Conselho, Marketing, Interessados } from './platform/penn/Ondas.jsx';
+import { Financeiro, Conselho } from './platform/penn/Ondas.jsx';
 import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
 import AgentDetail from './platform/AgentDetail.jsx';
@@ -47,7 +43,6 @@ import TestChat from './platform/TestChat.jsx';
 import Knowledge from './platform/Knowledge.jsx';
 import Processes from './platform/Processes.jsx';
 import Schedules from './platform/Schedules.jsx';
-import Dashboards from './platform/Dashboards.jsx';
 import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
 import './platform.css';
@@ -70,18 +65,9 @@ const SECTIONS = [
     label: 'Gestão',
     items: [
       { to: '/app/financeiro', label: 'Financeiro', Icon: IconBank, perm: 'aprovar' },
-      { to: '/app/metas', label: 'Metas e OKRs', Icon: IconTarget, perm: 'aprovar' },
       { to: '/app/plano', label: 'Plano de ação', Icon: IconListCheck },
       { to: '/app/processos', label: 'Processos', Icon: IconProcess },
       { to: '/app/conselho', label: 'Conselho Fiscal', Icon: IconScale, perm: 'configurar' },
-    ],
-  },
-  {
-    id: 'comercial',
-    label: 'Comercial',
-    items: [
-      { to: '/app/marketing', label: 'Marketing', Icon: IconMegaphone, perm: 'aprovar' },
-      { to: '/app/interessados', label: 'Interessados', Icon: IconUsers, perm: 'aprovar' },
     ],
   },
   {
@@ -103,7 +89,6 @@ const SECTIONS = [
       { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
       { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
       { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
-      { to: '/app/dashboards', label: 'Dashboards', Icon: IconChart },
       { to: '/app/testar', label: 'Testar gestores', Icon: IconShield },
       { to: '/app/auditoria', label: 'Auditoria', Icon: IconLog },
     ],
@@ -343,10 +328,7 @@ export default function Platform() {
           <Route path="fundacao" element={<Fundacao {...shared} />} />
           <Route path="auditoria" element={<Auditoria {...shared} />} />
           <Route path="financeiro" element={<Financeiro />} />
-          <Route path="metas" element={<Metas />} />
           <Route path="conselho" element={<Conselho />} />
-          <Route path="marketing" element={<Marketing />} />
-          <Route path="interessados" element={<Interessados />} />
           <Route path="agentes" element={<Agents {...shared} />} />
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
           <Route path="integracoes" element={<Integrations {...shared} />} />
@@ -354,8 +336,6 @@ export default function Platform() {
           <Route path="testar" element={<TestChat {...shared} />} />
           <Route path="processos" element={<Processes {...shared} />} />
           <Route path="agendadas" element={<Schedules {...shared} />} />
-          <Route path="dashboards" element={<Dashboards {...shared} />} />
-          <Route path="dashboards/:id" element={<Dashboards {...shared} />} />
           <Route path="conhecimento" element={<Knowledge {...shared} />} />
           <Route path="equipe" element={<Team {...shared} />} />
           <Route path="conversas" element={<Conversations {...shared} />} />

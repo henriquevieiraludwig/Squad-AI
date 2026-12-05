@@ -28,7 +28,7 @@ export default function Fundacao() {
     { title: 'Diretrizes do dono', text: `${d.directives.length} diretriz(es) permanente(s)`, status: <Pill tone={d.directives.length ? 'ok' : 'neutral'}>{d.directives.length ? 'Iniciado' : 'Não iniciado'}</Pill> },
     { title: 'PENN informal', text: `${d.penn.total}% completo; faltam ${d.penn.missing} capítulo(s)`, status: <Pill tone={d.penn.total >= 60 ? 'ok' : d.penn.total ? 'warn' : 'neutral'}>{d.penn.total}%</Pill> },
     { title: 'Ferramentas conectadas', text: d.integrations.length ? d.integrations.map((i) => i.name).join(', ') : 'Nenhuma ainda', status: <Pill tone={d.integrations.length ? 'ok' : 'neutral'}>{d.integrations.length}</Pill> },
-    { title: 'Triagem de 17 perguntas', text: 'Onda 2: perguntas de implantação, com respostas vindas do Pré-Diagnóstico para confirmar', status: <Pill tone="gold">Onda 2</Pill> },
+    { title: 'Triagem de 17 perguntas', text: 'Onda 2: perguntas de implantação; o conteúdo vem da EC11', status: <Pill tone="gold">Onda 2</Pill> },
     { title: 'ERP conectado (VHSYS ou STI3)', text: 'Onda 2: depende do teste das APIs do ERP (pré-requisito P2)', status: <Pill tone="gold">Onda 2</Pill> },
     { title: 'De-para do plano de contas e centros de custo', text: 'Onda 2: mapeamento por família de ERP, verificado antes de prometer', status: <Pill tone="gold">Onda 2</Pill> },
     { title: 'Auditoria da primeira carga', text: 'Onda 2: soma dos centros confere com o total antes de liberar relatórios', status: <Pill tone="gold">Onda 2</Pill> },

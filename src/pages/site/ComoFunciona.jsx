@@ -1,16 +1,13 @@
 // Página "Como funciona" do site do PENN App (design "PENN App · Site", página 3).
-import { Link } from 'react-router-dom';
-import { SitePage, SiteHero, Ico, PRE_DIAGNOSTICO } from './SiteChrome.jsx';
+import { SitePage, SiteHero, Ico } from './SiteChrome.jsx';
 
 const ETAPAS = [
-  ['chat', 'Pré-Diagnóstico', 'Comece grátis', 'Uma conversa de 7 perguntas, de 5 a 10 minutos, pelo chat. Você recebe até 3 pontos cegos da sua gestão e no máximo uma oferta.'],
   ['flag', 'Fundação', 'Prepare a base', 'Cadastramos a empresa, aprovamos a fonte de dados (o ERP integrado ou a sua planilha) e o mapa de quem responde por cada área. Sem isso, nada começa.'],
   ['calendar', 'Rotina', 'O dia a dia anda', 'Cada pessoa recebe a sua lista da manhã. Os gestores preparam lançamentos, tarefas e relatórios, e você aprova pelo celular ou computador.'],
   ['scale', 'Ciclo do mês', 'Decida com o conselho', 'O Conselho Fiscal reúne os números do mês. As decisões viram tarefas com responsável, e o PDCA de cada área mostra se melhorou.'],
 ];
 
 const PORTAS = [
-  ['Grátis', 'Pré-Diagnóstico', 'Grátis e sozinho, pelo chat do site.'],
   ['Sob consulta', 'Diagnóstico PENN', 'Detalhes em breve. Fale com a EC11 para saber mais.'],
   ['Sob consulta', 'Diagnóstico Consultivo', 'Com um consultor, para dores amplas ou empresas de porte médio.'],
 ];
@@ -25,7 +22,7 @@ const ESCADA = [
 export default function ComoFunciona() {
   return (
     <SitePage title="PENN App · Como funciona">
-      <SiteHero eyebrow="Como funciona" title="Do primeiro papo à rotina de gestão." lede="Quatro etapas, do Pré-Diagnóstico gratuito ao ciclo mensal com o Conselho Fiscal." />
+      <SiteHero eyebrow="Como funciona" title="Do primeiro papo à rotina de gestão." lede="Três etapas, da Fundação ao ciclo mensal com o Conselho Fiscal." />
 
       <section className="ss-section ss-paper">
         <div className="ss-wrap ss-timeline-wrap">
@@ -61,11 +58,6 @@ export default function ComoFunciona() {
                   <span className="ss-door-tag">{tag}</span>
                   <h3>{title}</h3>
                   <p>{text}</p>
-                  {title === 'Pré-Diagnóstico' && (
-                    <Link to={PRE_DIAGNOSTICO} className="ss-more more">
-                      Começar agora
-                    </Link>
-                  )}
                 </div>
               </div>
             ))}

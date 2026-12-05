@@ -1,7 +1,7 @@
 // Página "Dúvidas" do site do PENN App (design "PENN App · Site", página 5).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { SitePage, SiteHero, Arrow, Ico, PRE_DIAGNOSTICO } from './SiteChrome.jsx';
+import { SitePage, SiteHero, Arrow, Ico, CONTATO } from './SiteChrome.jsx';
 
 // "Geral" com as respostas do design; os demais assuntos descrevem só o que o sistema já faz.
 const TOPICS = {
@@ -24,8 +24,8 @@ const TOPICS = {
     ['E se faltar informação?', 'O gestor diz que falta. Ele não estima por conta própria.'],
   ],
   Planos: [
-    ['Quanto custa?', 'O Pré-Diagnóstico é grátis. Os valores dos planos ainda serão publicados; fale com a EC11 para uma proposta.'],
-    ['Preciso pagar para experimentar?', 'Não. Você pode fazer o Pré-Diagnóstico gratuito e conhecer o app antes de decidir.'],
+    ['Quanto custa?', 'Os valores dos planos ainda serão publicados; fale com a EC11 para uma proposta.'],
+    ['Preciso pagar para experimentar?', 'Não. Você pode ver a demonstração e conhecer o app antes de decidir.'],
   ],
 };
 
@@ -68,7 +68,7 @@ export default function Duvidas() {
             <h2>Não achou o que procurava?</h2>
             <p>Escreva a sua pergunta e a EC11 responde por e-mail.</p>
           </div>
-          <Link to={`${PRE_DIAGNOSTICO}#contato`} className="ss-more more">
+          <Link to={CONTATO} className="ss-more more">
             Falar com a gente <Arrow />
           </Link>
         </div>

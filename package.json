@@ -11,7 +11,7 @@
     "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo --base ./ && node scripts/pack-demo.js",
     "start": "NODE_ENV=production node server/index.js",
     "create-admin": "node scripts/create-admin.js",
-    "test": "NODE_ENV=test node --test --test-concurrency=1 test/*.test.js",
+    "test": "NODE_ENV=test PENN_FASE1=1 node --test --test-concurrency=1 test/*.test.js && NODE_ENV=test node --test --test-concurrency=1 test/mvp/*.test.js",
     "db:check": "node scripts/db-check.js",
     "set-password": "node scripts/set-password.js"
   },

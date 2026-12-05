@@ -353,7 +353,6 @@ function DayCarousel() {
 }
 
 export default function Home() {
-  const [answer, setAnswer] = useState('');
   return (
     <SitePage title="PENN App | Gestão executada">
       <section className="ss-hero">
@@ -364,7 +363,7 @@ export default function Home() {
             <p className="a-up d2">Gestores de IA acompanham o caixa, organizam despesas, cobram tarefas e preparam o conselho. Nada sai sem a sua aprovação.</p>
             <div className="ss-hero-ctas a-up d3">
               <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-                Fazer o Pré-Diagnóstico grátis
+                Criar conta
               </Link>
               <Link to={VER_APP} className="ss-btn ss-btn-outline-light btn">
                 Ver o app funcionando
@@ -465,33 +464,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="ss-section ss-paper">
-        <div className="ss-wrap ss-split">
-          <div className="rv ss-split-text">
-            <h2>Comece pelo Pré-Diagnóstico. É grátis.</h2>
-            <p>Uma conversa de 7 perguntas, de 5 a 10 minutos. Você recebe até 3 pontos cegos da sua gestão, com a gravidade de cada um, e no máximo uma oferta.</p>
-          </div>
-          <div className="zoom ss-quiz">
-            <span className="ss-quiz-step">Prévia · pergunta 2 de 7</span>
-            <span className="ss-quiz-bar" aria-hidden="true">
-              <i style={{ width: `${(2 / 7) * 100}%` }} />
-            </span>
-            <b>Como você controla os números hoje?</b>
-            <div className="ss-quiz-opts" role="group" aria-label="Opções de exemplo">
-              {['ERP em uso', 'ERP parado', 'Planilha', 'Controle manual', 'Só o contador'].map((o) => (
-                <button key={o} type="button" className={answer === o ? 'on' : ''} aria-pressed={answer === o} onClick={() => setAnswer(o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-            {answer && (
-              <Link to={PRE_DIAGNOSTICO} className="ss-more more">
-                Continuar no Pré-Diagnóstico <Arrow />
-              </Link>
-            )}
-          </div>
-        </div>
-      </section>
     </SitePage>
   );
 }

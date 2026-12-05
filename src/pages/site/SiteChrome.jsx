@@ -11,7 +11,9 @@ const NAV = [
   ['Dúvidas', '/duvidas'],
 ];
 
-export const PRE_DIAGNOSTICO = '/pre-diagnostico';
+// Chamada principal do site. O Pré-Diagnóstico volta na Fase 1; por enquanto, criar a conta.
+export const PRE_DIAGNOSTICO = '/criar-conta';
+export const CONTATO = '/contato';
 export const VER_APP = '/#dia-a-dia';
 
 // Título da aba e rolagem: topo ao trocar de página, ou até a seção da âncora ("/#dia-a-dia").
@@ -60,9 +62,9 @@ export function SiteCta() {
     <section className="ss-cta">
       <div className="ss-wrap ss-cta-inner rv">
         <h2>Descubra o que a sua gestão ainda não está vendo.</h2>
-        <p>Pré-Diagnóstico grátis · 7 perguntas · 5 a 10 minutos</p>
+        <p>Crie a conta da empresa e comece pela Fundação.</p>
         <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-          Fazer o Pré-Diagnóstico
+          Criar conta
         </Link>
       </div>
     </section>
@@ -89,7 +91,7 @@ export function SiteFooter() {
               <span>Ajuda</span>
               <Link to="/duvidas">Dúvidas</Link>
               <Link to="/seguranca">Segurança</Link>
-              <Link to={PRE_DIAGNOSTICO}>Pré-Diagnóstico</Link>
+              <Link to={CONTATO}>Fale com a EC11</Link>
             </div>
             <div>
               <span>Empresa</span>

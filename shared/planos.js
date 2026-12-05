@@ -9,16 +9,22 @@ export const BASE = {
   gestores: ['orquestrador', 'secretaria', 'projetos', 'ensino'],
 };
 
-export const MODULOS = [
+import { FASE1 } from './mvp.js';
+
+const TODOS_MODULOS = [
   { id: 'financeiro', label: 'Financeiro', text: 'Painel, DRE, tesouraria, notas e despesas.', gestores: ['financeiro', 'notas'] },
   { id: 'marketing', label: 'Marketing', text: 'Estratégia, calendário, conteúdo e páginas.', gestores: ['marketing', 'social', 'site'] },
   { id: 'comercial', label: 'Comercial', text: 'Atendimento de interessados e funil no CRM.', gestores: ['atendimento'] },
 ];
 
-export const CONSELHOS = [
+const TODOS_CONSELHOS = [
   { id: 'conselho_fiscal', label: 'Conselho Fiscal', text: 'Fechamento do mês com relatório, Ishikawa e ata que vira tarefa.' },
   { id: 'conselho_consultivo', label: 'Conselho Consultivo', text: 'Estratégia com SWOT e PESTEL.' },
 ];
+
+// MVP: Marketing, Comercial e Conselho Consultivo voltam na Fase 1 (shared/mvp.js).
+export const MODULOS = TODOS_MODULOS.filter((m) => !FASE1.modulos.includes(m.id));
+export const CONSELHOS = TODOS_CONSELHOS.filter((m) => !FASE1.modulos.includes(m.id));
 
 export const MODULE_IDS = [...MODULOS, ...CONSELHOS].map((m) => m.id);
 

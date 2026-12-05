@@ -1,7 +1,8 @@
 // Catálogo de integrações: fonte única usada pelo servidor (execução) e pelo site (telas).
+import { inMvpProvider } from './mvp.js';
 // "description" de cada ação é o texto que o modelo lê para decidir quando usá-la.
 
-export const PROVIDERS = [
+const ALL_PROVIDERS = [
   {
     id: 'microsoft',
     comingSoon: true, // em andamento: aparece na tela, mas ainda não pode ser conectado
@@ -95,7 +96,7 @@ const str = (description) => ({ type: 'string', description });
 const bool = (description) => ({ type: 'boolean', description });
 const obj = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
 
-export const ACTIONS = [
+const ALL_ACTIONS = [
   // ---------- Microsoft 365 ----------
   {
     id: 'outlook_send_email',
@@ -518,6 +519,10 @@ export const ACTIONS = [
     input_schema: obj({ chatId: str('ID da conversa no Telegram'), text: str('Texto da mensagem') }, ['chatId', 'text']),
   },
 ];
+
+// MVP: só os canais do recorte (shared/mvp.js). O restante do catálogo volta na Fase 1.
+export const PROVIDERS = ALL_PROVIDERS.filter((p) => inMvpProvider(p.id));
+export const ACTIONS = ALL_ACTIONS.filter((a) => inMvpProvider(a.provider));
 
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 export const PROVIDER_BY_ID = Object.fromEntries(PROVIDERS.map((p) => [p.id, p]));

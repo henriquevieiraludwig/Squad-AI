@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { mergeSettings } from './brand.js';
 import { costUsd } from '../shared/pricing.js';
 import { gestorIdOf } from '../shared/gestores.js';
+import { FASE1 } from '../shared/mvp.js';
 import { moduleOfGestor, hasModule, DEFAULT_MODULES } from '../shared/planos.js';
 
 export class LimitError extends Error {
@@ -67,7 +68,9 @@ export async function usageSummary(orgId) {
 
 // O plano do PENN é por módulo: o gestor de uma área só entra se o módulo dela estiver contratado.
 export async function assertCanAddAgent(orgId, area) {
-  const mod = moduleOfGestor(gestorIdOf({ area }));
+  const gid = gestorIdOf({ area });
+  if (FASE1.gestores.includes(gid)) throw new LimitError(`A área ${area} fica para a Fase 1 do PENN App.`);
+  const mod = moduleOfGestor(gid);
   if (!mod) return;
   const limits = await limitsFor(orgId);
   if (!hasModule(limits.modules, mod.id)) {

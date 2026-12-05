@@ -1,5 +1,9 @@
 // Áreas em que um agente pode atuar (servidor, site e demonstração usam a mesma lista).
-export const AREAS = [
+import { FASE1 } from './mvp.js';
+
+// MVP: Atendimento, Vendas, Marketing e Suporte técnico voltam na Fase 1 (shared/mvp.js).
+
+const TODAS_AREAS = [
   'Atendimento',
   'Agendamento',
   'Vendas',
@@ -12,3 +16,5 @@ export const AREAS = [
   'Jurídico',
   'Outra',
 ];
+
+export const AREAS = TODAS_AREAS.filter((a) => !FASE1.areas.includes(a));

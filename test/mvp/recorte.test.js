@@ -1,0 +1,49 @@
+// Recorte do MVP "Financeiro executado": o que é Fase 1 não aparece nem roda (roda sem PENN_FASE1).
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startPlatform } from '../helpers.js';
+import { FASE1_LIGADA } from '../../shared/mvp.js';
+import { PROVIDERS, ACTIONS } from '../../shared/catalog.js';
+import { GESTORES } from '../../shared/gestores.js';
+import { MODULOS, CONSELHOS } from '../../shared/planos.js';
+import { AREAS } from '../../shared/areas.js';
+
+describe('recorte do MVP', () => {
+  it('roda sem a Fase 1', () => assert.equal(FASE1_LIGADA, false));
+
+  it('canais do MVP: só o Telegram entre as integrações', () => {
+    assert.deepEqual(PROVIDERS.map((p) => p.id), ['telegram']);
+    assert.ok(ACTIONS.every((a) => a.provider === 'telegram'));
+  });
+
+  it('gestores, módulos e áreas da Fase 1 ficam de fora', () => {
+    const ids = GESTORES.map((g) => g.id);
+    for (const fora of ['marketing', 'social', 'site', 'atendimento']) assert.ok(!ids.includes(fora), fora);
+    assert.deepEqual(ids, ['financeiro', 'secretaria', 'projetos', 'notas', 'ensino']);
+    assert.deepEqual(MODULOS.map((m) => m.id), ['financeiro']);
+    assert.deepEqual(CONSELHOS.map((m) => m.id), ['conselho_fiscal']);
+    for (const fora of ['Atendimento', 'Vendas', 'Marketing', 'Suporte técnico']) assert.ok(!AREAS.includes(fora), fora);
+  });
+});
+
+describe('recorte do MVP (API)', () => {
+  let P;
+  before(async () => {
+    P = await startPlatform();
+  });
+  after(async () => {
+    await P.stop();
+  });
+
+  it('não cria gestor de área da Fase 1 nem conecta canal fora do MVP', async () => {
+    const c = P.client();
+    await c.post('/api/auth/signup', { name: 'Ana', company: 'Loja Lua', email: 'ana@lua.com', password: 'senhaforte1' });
+    const mkt = await c.post('/api/agents', { name: 'Mkt', area: 'Marketing' });
+    assert.equal(mkt.status, 400);
+    const fin = await c.post('/api/agents', { name: 'Fin', area: 'Financeiro', tools: [{ actionId: 'gmail_send_email', mode: 'approval' }] });
+    assert.equal(fin.status, 201);
+    assert.deepEqual((await c.get(`/api/agents/${fin.body.agent.id}`)).body.tools, {}, 'ferramenta do Google descartada');
+    const integ = (await c.get('/api/integrations')).body;
+    assert.deepEqual(integ.providers.map((p) => p.id), ['telegram']);
+  });
+});

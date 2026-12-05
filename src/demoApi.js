@@ -6,6 +6,7 @@ import { PROVIDERS, ACTIONS, ACTION_BY_ID, PROVIDER_BY_ID, connectionFor } from 
 const KEY = 'penn-app-demo-v1';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 import { AREAS } from '../shared/areas.js';
+import { FASE1 } from '../shared/mvp.js';
 import { validateSchedule, nextRunAt, describeSchedule } from '../shared/schedule.js';
 import { normalizeSpec } from '../shared/dashboardSpec.js';
 import { SAMPLE_DASHBOARD_INPUT } from '../shared/sampleDashboard.js';
@@ -474,7 +475,7 @@ async function integrationRoutes(s, method, path, body) {
       }
       await new Promise((r) => setTimeout(r, 700));
       // Pedido de dashboard: na demonstração, o agente monta o exemplo com os dados da planilha de vendas.
-      if (!files.length && /dashboard|painel|gr[aá]fico/i.test(text)) {
+      if (!FASE1.telas.includes('dashboards') && !files.length && /dashboard|painel|gr[aá]fico/i.test(text)) {
         s.dashboards ??= [];
         const dash = { id: nextId(), orgId: u.orgId, agentId: agent.id, spec: normalizeSpec(SAMPLE_DASHBOARD_INPUT), createdAt: now() };
         s.dashboards.push(dash);
@@ -586,7 +587,7 @@ async function companyRoutes(s, method, path, body) {
       series,
       byAgent: s.agents.slice(0, 3).map((a, i) => ({ agentId: a.id, name: a.name, turns: Math.round(turns / (i + 1.6)), tokens: 0, cost: cost / (i + 1.6) })),
       byChannel: [
-        { channel: 'whatsapp', turns: Math.round(turns * 0.6), tokens: 0, cost: cost * 0.6 },
+        { channel: 'telegram', turns: Math.round(turns * 0.6), tokens: 0, cost: cost * 0.6 },
         { channel: 'teste', turns: Math.round(turns * 0.3), tokens: 0, cost: cost * 0.3 },
         { channel: 'agendada', turns: Math.round(turns * 0.1), tokens: 0, cost: cost * 0.1 },
       ],
@@ -816,7 +817,7 @@ function pennSeed(s, u) {
   s.directives.push({ id: nextId(), orgId: u.orgId, text: 'Nunca dar desconto acima de 10% sem falar comigo', scope: 'Todos', createdAt: now() });
   s.directives.push({ id: nextId(), orgId: u.orgId, text: 'Compras acima de R$ 2.000 pedem duas cotações', scope: 'Operação', createdAt: now() });
   s.penn ??= [];
-  [[1, 12, 'Pré-Diagnóstico e triagem'], [2, 9, 'Triagem'], [3, 7, 'Conversas'], [4, 5, 'Conselho Fiscal'], [5, 4, 'Conversas'], [6, 2, 'Processos']].forEach(([c, n, o]) => {
+  [[1, 12, 'Triagem'], [2, 9, 'Triagem'], [3, 7, 'Conversas'], [4, 5, 'Conselho Fiscal'], [5, 4, 'Conversas'], [6, 2, 'Processos']].forEach(([c, n, o]) => {
     for (let i = 0; i < n; i++) s.penn.push({ orgId: u.orgId, chapter: c, origin: o, text: `Fragmento ${i + 1}` });
   });
 }
