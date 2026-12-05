@@ -1721,7 +1721,7 @@
   width: 13%;
   height: 4.2%;
   transform: translateX(-50%);
-  border-radius: 0;
+  border-radius: 0 0 3px 3px;
   background: #050608;
 }
 .ss-laptop figcaption {
