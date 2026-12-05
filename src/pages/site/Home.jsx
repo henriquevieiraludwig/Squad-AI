@@ -131,25 +131,92 @@ function HeroLaptop() {
   );
 }
 
+// Tela do computador: o Início do dono com indicadores, gráficos, a decisão pendente e o ToDo.
+// Cada número leva a fonte e a porta de origem, como no produto. Dados fictícios.
+const LT_FAT = [38, 41, 40, 44, 47, 46, 51, 53, 52, 56, 58, 61];
+const LT_META = [40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62];
+const LT_DESP = [
+  ['Folha', 41],
+  ['Fornecedores', 33],
+  ['Aluguel', 12],
+  ['Marketing', 8],
+  ['Outros', 6],
+];
+
+function LtLine() {
+  const W = 360, H = 120, P = 6, max = 66, min = 34;
+  const x = (i) => P + (i * (W - P * 2)) / (LT_FAT.length - 1);
+  const y = (v) => H - P - ((v - min) / (max - min)) * (H - P * 2);
+  const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="ss-lt-svg" aria-hidden="true">
+      {[0.25, 0.5, 0.75].map((f) => (
+        <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="#eeeeea" strokeWidth="1" />
+      ))}
+      <path d={`${path(LT_FAT)} L${x(LT_FAT.length - 1)} ${H} L${x(0)} ${H} Z`} fill="#0b0f14" opacity="0.05" />
+      <path d={path(LT_META)} fill="none" stroke="#c89b2c" strokeWidth="2" strokeDasharray="5 4" />
+      <path d={path(LT_FAT)} fill="none" stroke="#0b0f14" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx={x(LT_FAT.length - 1)} cy={y(LT_FAT[LT_FAT.length - 1])} r="4" fill="#0b0f14" stroke="#fff" strokeWidth="2" />
+    </svg>
+  );
+}
+
 function LaptopScreen() {
   return (
     <div className="ss-lt">
       <aside className="ss-lt-side">
         <PennLogo size={16} />
         {['Início', 'Chat', 'Aprovações', 'Meu ToDo', 'Financeiro', 'Plano de ação', 'Conselho Fiscal'].map((n, i) => (
-          <span key={n} className={i === 2 ? 'on' : ''}>
+          <span key={n} className={i === 0 ? 'on' : ''}>
             {n}
+            {n === 'Aprovações' && <i className="ss-lt-badge">3</i>}
           </span>
         ))}
       </aside>
       <div className="ss-lt-main">
-        <strong className="ss-phone-hello">Bom dia, Marina</strong>
-        <span className="ss-phone-sub">Há 1 decisão esperando você</span>
-        <div className="ss-lt-grid">
-          <p className="ss-lt-msg">
-            Ontem entraram <b>R$ 14.320</b> em 212 pedidos. Preparei um lançamento para você conferir.
-          </p>
-          <div className="ss-phone-card">
+        <div className="ss-lt-head">
+          <div>
+            <strong className="ss-phone-hello">Bom dia, Marina</strong>
+            <span className="ss-phone-sub">3 decisões esperando você · dezembro até dia 4</span>
+          </div>
+          <span className="ss-lt-filter">Dez 2026 · Todas as lojas</span>
+        </div>
+
+        <div className="ss-lt-kpis">
+          {[
+            ['Faturamento do mês', 'R$ 61.240', '98% da meta', 'ok', 'ERP · nativo'],
+            ['Margem bruta', '38,2%', '−2,1 p.p. vs. nov', 'warn', 'ERP · nativo'],
+            ['Caixa hoje', 'R$ 62.000', 'Acima do mínimo', 'ok', 'Banco · nativo'],
+            ['Inadimplência', '7,4%', 'Meta: até 4%', 'danger', 'Planilha · importado'],
+          ].map(([l, v, d, t, f]) => (
+            <div key={l} className={`ss-lt-kpi tone-${t}`}>
+              <span>{l}</span>
+              <b>{v}</b>
+              <em>{d}</em>
+              <small>{f}</small>
+            </div>
+          ))}
+        </div>
+
+        <div className="ss-lt-row">
+          <div className="ss-lt-panel">
+            <div className="ss-lt-panel-head">
+              <b>Faturamento × meta</b>
+              <span className="ss-lt-legend">
+                <i className="ink" /> Realizado <i className="gold" /> Meta
+              </span>
+            </div>
+            <LtLine />
+            <div className="ss-lt-axis">
+              <span>Jan</span>
+              <span>Abr</span>
+              <span>Jul</span>
+              <span>Out</span>
+              <span>Dez</span>
+            </div>
+            <small className="ss-lt-src">R$ mil por mês · Fonte: ERP · nativo</small>
+          </div>
+          <div className="ss-lt-panel ss-lt-approve">
             <GestorTag id="notas" role="Notas e Despesas" />
             <span className="ss-phone-pill">Aguarda sua decisão</span>
             <b className="ss-phone-title">Lançar despesa de combustível</b>
@@ -158,14 +225,40 @@ function LaptopScreen() {
               <dd>R$ 312,40</dd>
               <dt>Fornecedor</dt>
               <dd>Posto Exemplo</dd>
-              <dt>Categoria</dt>
-              <dd>Combustível</dd>
             </dl>
             <div className="ss-phone-actions">
               <span className="ss-mini ss-mini-ink">Aprovar</span>
               <span className="ss-mini">Ajustar</span>
-              <span className="ss-mini ss-mini-ghost">Recusar</span>
             </div>
+          </div>
+        </div>
+
+        <div className="ss-lt-row">
+          <div className="ss-lt-panel">
+            <div className="ss-lt-panel-head">
+              <b>Despesas por categoria</b>
+              <span className="ss-lt-legend">% do total</span>
+            </div>
+            <div className="ss-lt-bars">
+              {LT_DESP.map(([n, v]) => (
+                <div key={n} className="ss-lt-bar">
+                  <span>{n}</span>
+                  <i style={{ width: `${(v / 41) * 100}%` }} />
+                  <b>{v}%</b>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="ss-lt-panel">
+            <div className="ss-lt-panel-head">
+              <b>Meu ToDo de hoje</b>
+              <span className="ss-lt-legend">3 tarefas</span>
+            </div>
+            <ul className="ss-lt-todo">
+              <li className="crit">Renegociar prazo com fornecedor<small>Crítico · vence hoje</small></li>
+              <li>Conferir fechamento do caixa<small>Importante · 18h</small></li>
+              <li>Aprovar posts da semana<small>Rotina · amanhã</small></li>
+            </ul>
           </div>
         </div>
       </div>
