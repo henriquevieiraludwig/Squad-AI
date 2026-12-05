@@ -2,14 +2,45 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fileToDataUrl } from '../../api.js';
 import { useBrandControl } from '../../brand.jsx';
 import { IconPlus, IconTrash, IconCopy } from '../../components/Icons.jsx';
+import { MODULOS, CONSELHOS, DEFAULT_MODULES } from '../../../shared/planos.js';
 import { PageHead, SearchInput, FilterChips, EmptyState, ErrorState, LoadingRows, formatDate, fmtNumber } from '../platform/common.jsx';
 
 const LIMIT_FIELDS = [
   ['messagesPerMonth', 'Mensagens por mês'],
-  ['agents', 'Agentes'],
   ['members', 'Pessoas na equipe'],
   ['knowledgeChars', 'Espaço de contexto (caracteres)'],
 ];
+
+// Plano do PENN: base (sempre) + módulos por área + conselhos. Não é por número de gestores.
+const PLAN_ITEMS = [...MODULOS, ...CONSELHOS];
+const modulesLabel = (mods) => {
+  const list = PLAN_ITEMS.filter((m) => (mods || DEFAULT_MODULES).includes(m.id)).map((m) => m.label);
+  return list.length ? `Base + ${list.join(', ')}` : 'Só a base';
+};
+
+function ModulePicker({ idPrefix, value, onChange }) {
+  const mods = value || DEFAULT_MODULES;
+  const toggle = (id) => onChange(mods.includes(id) ? mods.filter((m) => m !== id) : [...mods, id]);
+  return (
+    <fieldset className="plan-picker">
+      <legend className="label">Plano</legend>
+      <label className="check-line">
+        <input type="checkbox" checked disabled />
+        <span>
+          <b>Base</b> <span className="muted">· sempre incluída: PENN, Meu ToDo, plano de ação, PENN informal, aprovações e auditoria</span>
+        </span>
+      </label>
+      {PLAN_ITEMS.map((m) => (
+        <label key={m.id} className="check-line" htmlFor={`${idPrefix}-${m.id}`}>
+          <input id={`${idPrefix}-${m.id}`} type="checkbox" checked={mods.includes(m.id)} onChange={() => toggle(m.id)} />
+          <span>
+            <b>{m.label}</b> <span className="muted">· {m.text}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 // ---------- Clientes ----------
 
@@ -112,9 +143,7 @@ export function Clients({ pid, partner, notify }) {
                   <th scope="col" className="num">
                     Mensagens no mês
                   </th>
-                  <th scope="col" className="num">
-                    Agentes
-                  </th>
+                  <th scope="col">Plano</th>
                   <th scope="col" className="num">
                     Pessoas
                   </th>
@@ -148,8 +177,9 @@ export function Clients({ pid, partner, notify }) {
                           <span style={{ width: `${Math.min(100, pct)}%` }} />
                         </span>
                       </td>
-                      <td className="num tabular">
-                        {c.agents} / {c.limits.agents >= 1e9 ? '∞' : c.limits.agents}
+                      <td>
+                        {modulesLabel(c.limits.modules)}
+                        <span className="muted cell-sub">{c.agents} {c.agents === 1 ? 'gestor ativo' : 'gestores ativos'}</span>
                       </td>
                       <td className="num tabular">
                         {c.members} / {c.limits.members >= 1e9 ? '∞' : c.limits.members}
@@ -195,6 +225,7 @@ function ClientDialog({ pid, defaults, dialog, onClose, onDone }) {
   const [name, setName] = useState(editing?.name || '');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [limits, setLimits] = useState(() => Object.fromEntries(LIMIT_FIELDS.map(([k]) => [k, editing?.customLimits?.[k] ?? ''])));
+  const [modules, setModules] = useState(() => editing?.limits?.modules || defaults?.modules || DEFAULT_MODULES);
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -224,10 +255,10 @@ function ClientDialog({ pid, defaults, dialog, onClose, onDone }) {
     setFields({});
     try {
       if (editing) {
-        await api(`/partner/${pid}/clients/${editing.id}`, { method: 'PUT', body: { name, limits } });
+        await api(`/partner/${pid}/clients/${editing.id}`, { method: 'PUT', body: { name, limits: { ...limits, modules } } });
         onDone('Cliente atualizado.');
       } else {
-        await api(`/partner/${pid}/clients`, { method: 'POST', body: { name, ownerEmail, limits } });
+        await api(`/partner/${pid}/clients`, { method: 'POST', body: { name, ownerEmail, limits: { ...limits, modules } } });
         onDone(`Cliente criado. Enviamos o convite para ${ownerEmail}.`);
       }
     } catch (err) {
@@ -254,7 +285,7 @@ function ClientDialog({ pid, defaults, dialog, onClose, onDone }) {
       <form onSubmit={submit} noValidate>
         <div className="dialog-head">
           <h2 id="client-title">{editing ? editing.name : 'Novo cliente'}</h2>
-          <p>{editing ? 'Ajuste os limites do plano deste cliente.' : 'O responsável recebe um convite para criar a senha e entrar com a sua marca.'}</p>
+          <p>{editing ? 'Ajuste o plano e os limites de uso deste cliente.' : 'O responsável recebe um convite para criar a senha e entrar com a sua marca.'}</p>
         </div>
         <div className="dialog-body">
           {error && (
@@ -274,8 +305,9 @@ function ClientDialog({ pid, defaults, dialog, onClose, onDone }) {
               {fields.ownerEmail && <span className="field-error">{fields.ownerEmail}</span>}
             </div>
           )}
+          <ModulePicker idPrefix="c-mod" value={modules} onChange={setModules} />
           <fieldset className="limits-grid">
-            <legend className="label">Limites do plano</legend>
+            <legend className="label">Limites de uso</legend>
             {LIMIT_FIELDS.map(([k, label]) => (
               <div key={k} className="field">
                 <label htmlFor={`l-${k}`}>{label}</label>
@@ -476,8 +508,9 @@ export function BrandSettings({ pid, partner, reload, notify }) {
                 Mostrar "tecnologia PENN App" no rodapé
               </label>
             )}
+            <ModulePicker idPrefix="d-mod" value={v.defaultLimits.modules} onChange={(mods) => set('defaultLimits', { ...v.defaultLimits, modules: mods })} />
             <fieldset className="limits-grid">
-              <legend className="label">Limites padrão para novos clientes</legend>
+              <legend className="label">Limites de uso padrão para novos clientes</legend>
               {LIMIT_FIELDS.map(([k, label]) => (
                 <div key={k} className="field">
                   <label htmlFor={`d-${k}`}>{label}</label>
@@ -509,7 +542,7 @@ export function BrandSettings({ pid, partner, reload, notify }) {
               {!v.logo && <strong>{v.name}</strong>}
             </div>
             <p className="preview-title">
-              Processos repetitivos, <span>resolvidos por agentes.</span>
+              Gestão executada, <span>com gestores de IA.</span>
             </p>
             <span className="preview-btn">Criar conta da empresa</span>
             <div className="preview-band">

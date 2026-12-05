@@ -281,16 +281,19 @@ describe('plataforma', () => {
     assert.equal((await acmeAdmin.get(`/api/partner/${P.platform.id}`)).status, 403);
     assert.equal((await acmeAdmin.get('/api/platform/partners')).status, 403);
 
-    // Cliente do parceiro com limite próprio.
-    const cl = await acmeAdmin.post('/api/partner/me/clients', { name: 'Padaria Sol', ownerEmail: 'joao@padaria.com', limits: { agents: 1 } });
+    // Cliente do parceiro com plano próprio: base + módulo Financeiro (sem Comercial).
+    const cl = await acmeAdmin.post('/api/partner/me/clients', { name: 'Padaria Sol', ownerEmail: 'joao@padaria.com', limits: { modules: ['financeiro'] } });
     assert.equal(cl.status, 201);
     await P.drainJobs();
     const joao = P.client('app.acme.test');
     const jt = P.lastLink('joao@padaria.com', '/convite');
     assert.equal((await joao.post(`/api/invites/${jt}/accept`, { name: 'João', password: 'senhaforte1' })).status, 201);
     assert.equal((await joao.get('/api/auth/me')).body.user.role, 'owner');
-    assert.equal((await joao.post('/api/agents', { name: 'Atendente', area: 'Atendimento' })).status, 201);
-    assert.equal((await joao.post('/api/agents', { name: 'Outro', area: 'Vendas' })).status, 402, 'limite de agentes do plano');
+    assert.equal((await joao.post('/api/agents', { name: 'Financeiro', area: 'Financeiro' })).status, 201);
+    assert.equal((await joao.post('/api/agents', { name: 'Projetos', area: 'Operações' })).status, 201, 'base sempre incluída');
+    const fora = await joao.post('/api/agents', { name: 'Atendente', area: 'Atendimento' });
+    assert.equal(fora.status, 402, 'módulo Comercial fora do plano');
+    assert.match(fora.body.error, /módulo Comercial/);
 
     // A sessão de um domínio não vale em outro parceiro.
     const leak = P.client('plataforma.test');
@@ -301,7 +304,7 @@ describe('plataforma', () => {
 
     const clients = await acmeAdmin.get('/api/partner/me/clients');
     assert.equal(clients.body.clients.length, 1);
-    assert.equal(clients.body.clients[0].agents, 1);
+    assert.equal(clients.body.clients[0].agents, 2);
 
     // Suspender o cliente bloqueia o acesso dele.
     await acmeAdmin.put(`/api/partner/me/clients/${clients.body.clients[0].id}`, { status: 'suspensa' });
@@ -312,7 +315,7 @@ describe('plataforma', () => {
     const exp = await joao.get('/api/org/export');
     assert.equal(exp.status, 200);
     assert.equal(exp.body.organization.name, 'Padaria Sol');
-    assert.equal(exp.body.agents.length, 1);
+    assert.equal(exp.body.agents.length, 2);
     const orgId = clients.body.clients[0].id;
     assert.equal((await acmeAdmin.del(`/api/partner/me/clients/${orgId}`)).status, 400, 'exige confirmação');
     assert.equal((await acmeAdmin.del(`/api/partner/me/clients/${orgId}`, { confirm: 'Padaria Sol' })).status, 200);

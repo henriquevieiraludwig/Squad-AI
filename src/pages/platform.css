@@ -3077,3 +3077,19 @@
     height: auto;
   }
 }
+
+/* Plano do PENN no console do parceiro: base + módulos + conselhos */
+.plan-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.plan-picker .check-line {
+  align-items: flex-start;
+}
+.plan-picker .check-line input {
+  margin-top: 3px;
+}

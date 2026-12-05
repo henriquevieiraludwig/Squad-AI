@@ -1,4 +1,4 @@
-// Limites: empresas de clientes seguem o plano; a empresa do dono da plataforma não tem limite de agentes.
+// Plano do PENN: base + módulos por área + conselhos. Não há limite por número de gestores.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from './helpers.js';
@@ -12,15 +12,19 @@ after(async () => {
 });
 
 describe('limites', () => {
-  it('cliente comum para em 5 agentes', async () => {
+  it('o plano é por módulo, não por número de gestores', async () => {
     const c = P.client();
     await c.post('/api/auth/signup', { name: 'Cli', company: 'Cliente', email: 'cli@x.com', password: 'senhaforte1' });
-    for (let i = 0; i < 5; i++) assert.equal((await c.post('/api/agents', { name: `A${i}`, area: 'Atendimento' })).status, 201);
-    const sixth = await c.post('/api/agents', { name: 'A6', area: 'Atendimento' });
-    assert.equal(sixth.status, 402);
+    for (let i = 0; i < 7; i++) assert.equal((await c.post('/api/agents', { name: `A${i}`, area: 'Atendimento' })).status, 201);
+    await P.db.run(`UPDATE organizations SET limits = '{"modules": ["financeiro"]}' WHERE name = 'Cliente'`);
+    assert.equal((await c.post('/api/agents', { name: 'Sec', area: 'Agendamento' })).status, 201, 'base');
+    assert.equal((await c.post('/api/agents', { name: 'Fin', area: 'Financeiro' })).status, 201, 'módulo contratado');
+    assert.equal((await c.post('/api/agents', { name: 'Mkt', area: 'Marketing' })).status, 402, 'módulo fora do plano');
+    const mods = (await c.get('/api/usage')).body.limits.modules;
+    assert.deepEqual(mods, ['financeiro']);
   });
 
-  it('a empresa do dono da plataforma não tem limite de agentes', async () => {
+  it('a empresa do dono da plataforma tem todos os módulos', async () => {
     const { createToken } = await import('../server/routes/auth.js');
     const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'dono@zadok.com', role: 'partner_admin', ttlMs: 60_000 });
     const dono = P.client();

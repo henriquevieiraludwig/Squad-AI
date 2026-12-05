@@ -453,4 +453,11 @@ export const MIGRATIONS = [
   -- Parceiros de white label mantêm as cores deles.
   UPDATE partners SET brand = COALESCE(brand, '{}'::jsonb) - 'colors' WHERE is_default;
   `,
+  `
+  -- Limpeza pedida pelo dono em 05/12/2026: o banco recomeça vazio (empresas, pessoas, sessões, conversas,
+  -- tarefas, auditoria e parceiros). Roda uma única vez por banco; o parceiro padrão é recriado na partida,
+  -- com cadastro aberto no site. RESTART IDENTITY zera os números, por isso a auditoria antiga sai junto
+  -- (manter linhas com org_id antigo apontaria para empresas novas).
+  DO $$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> 'schema_migrations' LOOP EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE'; END LOOP; END $$;
+  `,
 ];

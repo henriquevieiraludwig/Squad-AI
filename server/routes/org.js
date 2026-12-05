@@ -83,7 +83,7 @@ export function registerOrgRoutes(app) {
     const tools = (Array.isArray(req.body.tools) ? req.body.tools : []).filter(
       (t) => t && ACTION_BY_ID[t.actionId] && ['auto', 'approval'].includes(t.mode),
     );
-    await assertCanAddAgent(req.user.orgId);
+    await assertCanAddAgent(req.user.orgId, out.area);
     const a = await db.get(
       'INSERT INTO agents (org_id, name, area, role_description, avatar, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
       [req.user.orgId, out.name, out.area, out.roleDescription, out.avatar || AVATAR_IDS[0], req.user.id],
@@ -107,6 +107,7 @@ export function registerOrgRoutes(app) {
     if (!agent) return;
     const { out, fields } = validateAgent(req.body, { partial: true });
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
+    if (out.area && out.area !== agent.area) await assertCanAddAgent(req.user.orgId, out.area);
     const a = await db.get(
       `UPDATE agents SET name = COALESCE($2, name), area = COALESCE($3, area), role_description = COALESCE($4, role_description), status = COALESCE($5, status), avatar = COALESCE($6, avatar)
         WHERE id = $1 RETURNING *`,

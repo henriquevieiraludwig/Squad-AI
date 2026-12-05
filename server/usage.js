@@ -2,6 +2,8 @@
 import { db } from './db.js';
 import { mergeSettings } from './brand.js';
 import { costUsd } from '../shared/pricing.js';
+import { gestorIdOf } from '../shared/gestores.js';
+import { moduleOfGestor, hasModule, DEFAULT_MODULES } from '../shared/planos.js';
 
 export class LimitError extends Error {
   constructor(message) {
@@ -10,8 +12,8 @@ export class LimitError extends Error {
   }
 }
 
-// Empresa do dono da plataforma (tem um administrador do parceiro padrão como membro): sem limites de
-// agentes, pessoas e mensagens. O espaço de contexto continua limitado (é o que cabe na leitura do modelo).
+// Empresa do dono da plataforma (tem um administrador do parceiro padrão como membro): todos os módulos,
+// sem limite de pessoas e mensagens. O espaço de contexto continua limitado (é o que cabe na leitura do modelo).
 export const UNLIMITED = 1_000_000_000;
 
 export async function limitsFor(orgId) {
@@ -24,7 +26,7 @@ export async function limitsFor(orgId) {
   );
   const defaults = mergeSettings(row?.settings).defaultLimits;
   const limits = { ...defaults, ...(row?.limits || {}) };
-  if (row?.platform_owner) return { ...limits, agents: UNLIMITED, members: UNLIMITED, messagesPerMonth: UNLIMITED, unlimited: true };
+  if (row?.platform_owner) return { ...limits, modules: DEFAULT_MODULES, members: UNLIMITED, messagesPerMonth: UNLIMITED, unlimited: true };
   return limits;
 }
 
@@ -63,9 +65,14 @@ export async function usageSummary(orgId) {
   };
 }
 
-export async function assertCanAddAgent(orgId) {
-  const [limits, counts] = await Promise.all([limitsFor(orgId), orgCounts(orgId)]);
-  if (counts.agents >= limits.agents) throw new LimitError(`O plano permite até ${limits.agents} agentes. Fale com o suporte para ampliar.`);
+// O plano do PENN é por módulo: o gestor de uma área só entra se o módulo dela estiver contratado.
+export async function assertCanAddAgent(orgId, area) {
+  const mod = moduleOfGestor(gestorIdOf({ area }));
+  if (!mod) return;
+  const limits = await limitsFor(orgId);
+  if (!hasModule(limits.modules, mod.id)) {
+    throw new LimitError(`O módulo ${mod.label} não está no plano da empresa. Fale com a EC11 para incluir.`);
+  }
 }
 
 export async function assertCanAddMember(orgId) {

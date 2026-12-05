@@ -14,7 +14,11 @@ export const DEFAULT_BRAND = {
   showPoweredBy: true,
 };
 
-export const DEFAULT_LIMITS = { agents: 5, members: 10, messagesPerMonth: 2000, knowledgeChars: 400_000 };
+import { DEFAULT_MODULES } from '../shared/planos.js';
+
+// Plano do PENN: base + módulos por área + conselhos (shared/planos.js). Não há limite por número de
+// gestores: a unidade de venda é a empresa. Os números abaixo são limites técnicos de uso.
+export const DEFAULT_LIMITS = { members: 10, messagesPerMonth: 2000, knowledgeChars: 400_000, modules: DEFAULT_MODULES };
 // Cadastro aberto desligado: as empresas são criadas pela plataforma/parceiro e recebem o acesso por e-mail.
 export const DEFAULT_SETTINGS = { allowSignup: false, defaultLimits: DEFAULT_LIMITS };
 
@@ -34,7 +38,8 @@ export async function ensureDefaultPartner() {
   if (existing) return existing;
   return db.get(
     `INSERT INTO partners (slug, name, brand, settings, is_default) VALUES ($1, $2, $3, $4, true) RETURNING *`,
-    [PLATFORM_SLUG, PLATFORM_NAME, json({}), json({})],
+    // Por enquanto a plataforma nasce com cadastro aberto no site (desliga em Marca, no console).
+    [PLATFORM_SLUG, PLATFORM_NAME, json({}), json({ allowSignup: true })],
   );
 }
 

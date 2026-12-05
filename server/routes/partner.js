@@ -6,6 +6,7 @@ import { mergeBrand, mergeSettings, publicBrand, invalidatePartnerCache, partner
 import { usageSummary } from '../usage.js';
 import { createToken, sendTemplate } from './auth.js';
 import { h } from './org.js';
+import { cleanModules } from '../../shared/planos.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|localhost)$/;
@@ -42,7 +43,13 @@ function requirePlatform(req, res, next) {
 
 function cleanLimits(input = {}) {
   const out = {};
+  if (input.modules !== undefined) {
+    const mods = cleanModules(input.modules);
+    if (!mods) throw Object.assign(new Error('Módulos inválidos.'), { status: 400 });
+    out.modules = mods;
+  }
   for (const k of Object.keys(DEFAULT_LIMITS)) {
+    if (k === 'modules') continue;
     if (input[k] === undefined || input[k] === '' || input[k] === null) continue;
     const n = Math.floor(Number(input[k]));
     if (!Number.isFinite(n) || n < 0 || n > 100_000_000) throw Object.assign(new Error(`Limite inválido: ${k}.`), { status: 400 });
