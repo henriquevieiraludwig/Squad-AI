@@ -17,7 +17,6 @@ import {
 } from '../components/Icons.jsx';
 import { can } from '../auth.jsx';
 import { useAuth } from '../auth.jsx';
-import VerifyBanner from './platform/VerifyBanner.jsx';
 import { api } from '../api.js';
 import Inicio from './platform/penn/Inicio.jsx';
 import Plano from './platform/penn/Plano.jsx';
@@ -294,15 +293,6 @@ export default function Platform() {
       <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
 
       <main className="content">
-        {!user.emailVerified && <VerifyBanner email={user.email} notify={notify} />}
-        {user.twoFactor?.required && !user.twoFactor.enabled && (
-          <div className="alert alert-info verify-banner" role="status">
-            <span>Proteja a conta da empresa: ative a verificação em duas etapas.</span>
-            <Link to="/app/conta" className="btn btn-secondary btn-sm">
-              Ativar
-            </Link>
-          </div>
-        )}
         {group && group.tabs.length > 1 && (
           <nav className="subnav" aria-label={group.label}>
             {group.tabs.map((t) => (

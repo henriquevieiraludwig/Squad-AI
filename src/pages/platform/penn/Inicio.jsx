@@ -6,6 +6,7 @@ import { can } from '../../../auth.jsx';
 import { ErrorState, LoadingRows } from '../common.jsx';
 import UsageReport from '../UsageReport.jsx';
 import Relatorios from './Relatorios.jsx';
+import AvisosConta from '../VerifyBanner.jsx';
 import { Pill, LEVEL_TONE } from './ui.jsx';
 
 const greeting = () => {
@@ -30,7 +31,7 @@ function TaskRow({ t, showWho = true }) {
   );
 }
 
-export default function Inicio({ user }) {
+export default function Inicio({ user, notify }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const load = () =>
@@ -63,6 +64,7 @@ export default function Inicio({ user }) {
 
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
+      <AvisosConta user={user} notify={notify} />
       {d && <Relatorios d={d} canConfig={can(user, 'dados')} canApprove={can(user, 'aprovar')} />}
       {d && (
         <div className="pgrid2">

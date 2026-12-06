@@ -1499,7 +1499,30 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  margin-bottom: 0;
+}
+.verify-banner > span {
+  flex: 1 1 280px;
+}
+.avisos-conta {
+  display: grid;
+  gap: 10px;
   margin-bottom: 20px;
+}
+.aviso-fechar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.aviso-fechar:hover {
+  background: var(--soft);
+  color: var(--ink);
 }
 
 .home-side {
