@@ -8,6 +8,13 @@ const PATHS = {
       <path d="M12 8v4M6 16v-2h12v2" />
     </>
   ),
+  comercial: (
+    <>
+      <path d="M4 19V5M4 19h16" />
+      <path d="M7 15l4-4 3 3 5-6" />
+      <path d="M15 8h4v4" />
+    </>
+  ),
   financeiro: (
     <>
       <path d="M3 9l9-5 9 5" />

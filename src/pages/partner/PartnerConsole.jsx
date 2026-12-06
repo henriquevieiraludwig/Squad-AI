@@ -7,6 +7,7 @@ import { useAuth } from '../../auth.jsx';
 import { api } from '../../api.js';
 import { Clients, BrandSettings, Domains, OAuthApps, PartnerTeam } from './PartnerViews.jsx';
 import Partners from './Partners.jsx';
+import { Pessoas } from './EstudioViews.jsx';
 import '../platform.css';
 import './partner.css';
 
@@ -64,6 +65,14 @@ export default function PartnerConsole() {
                 </NavLink>
               </li>
             )}
+            {user.isPlatformAdmin && (
+              <li>
+                <NavLink to="/parceiro/pessoas" className="side-link">
+                  <IconTeam />
+                  <span>Pessoas</span>
+                </NavLink>
+              </li>
+            )}
             {nav.map(({ to, label, Icon, end }) => (
               <li key={to}>
                 <NavLink to={to} end={end} className="side-link">
@@ -104,6 +113,7 @@ export default function PartnerConsole() {
         {user.isPlatformAdmin && <PlatformCompanyBanner />}
         <Routes>
           <Route path="parceiros" element={user.isPlatformAdmin ? <Partners notify={notify} /> : null} />
+          <Route path="pessoas" element={user.isPlatformAdmin ? <Pessoas notify={notify} /> : null} />
           <Route path="p/:pid/*" element={<ManagedPartner notify={notify} />} />
           <Route path="*" element={<PartnerRoutes pid="me" notify={notify} />} />
         </Routes>

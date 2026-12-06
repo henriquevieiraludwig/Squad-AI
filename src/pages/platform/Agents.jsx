@@ -19,8 +19,11 @@ export default function Agents({ user, agents, areas, loadError, reloadAgents, o
 
   return (
     <>
-      <PageHead title="Agentes" lede="Cada agente assume os processos de uma área e só usa as ferramentas que você liberar.">
-        {can(user, 'configurar') && (
+      <PageHead
+        title="Gestores"
+        lede={user.isStudio ? 'Estúdio EC11: crie e treine os gestores. O que você muda aqui vale para todos os clientes que têm o gestor.' : 'Gestores de IA liberados pela EC11 para a sua empresa.'}
+      >
+        {can(user, 'configurar') && user.isStudio && (
           <button className="btn btn-primary" onClick={openCreate}>
             Criar agente
           </button>
@@ -47,7 +50,7 @@ export default function Agents({ user, agents, areas, loadError, reloadAgents, o
           agents={filtered}
           loadError={loadError}
           reload={reloadAgents}
-          openCreate={can(user, 'configurar') ? openCreate : null}
+          openCreate={can(user, 'configurar') && user.isStudio ? openCreate : null}
           emptyFiltered={agents?.length > 0}
         />
       </section>

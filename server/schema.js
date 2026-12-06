@@ -593,4 +593,30 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS idx_lgpd_org ON lgpd_requests (org_id, status);
   ALTER TABLE lgpd_requests ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Gestores prontos da Documentação Técnica: cada agente pode estar ligado a um gestor do catálogo.
+  ALTER TABLE agents ADD COLUMN IF NOT EXISTS gestor TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_org_gestor ON agents (org_id, gestor) WHERE gestor IS NOT NULL;
+  `,
+  `
+  -- Estúdio EC11: os gestores são criados e treinados na empresa da EC11 (modelos) e liberados para cada
+  -- cliente como cópias ligadas ao modelo (template_id). Skills são instruções que o gestor carrega quando precisa.
+  ALTER TABLE agents ADD COLUMN IF NOT EXISTS template_id INT REFERENCES agents(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_org_template ON agents (org_id, template_id) WHERE template_id IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS agent_skills (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    agent_id INT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    instructions TEXT NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT true,
+    version INT NOT NULL DEFAULT 1,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (agent_id, name)
+  );
+  ALTER TABLE agent_skills ENABLE ROW LEVEL SECURITY;
+  `,
 ];

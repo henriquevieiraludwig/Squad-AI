@@ -60,7 +60,7 @@ const MENU = [
     Icon: IconScale,
     tabs: [
       { to: '/app/plano', label: 'Plano de ação' },
-      { to: '/app/processos', label: 'Processos' },
+      { to: '/app/processos', label: 'Processos', studio: true },
     ],
   },
   {
@@ -70,7 +70,7 @@ const MENU = [
       { to: '/app/equipe', label: 'Equipe' },
       { to: '/app/penn', label: 'PENN' },
       { to: '/app/fundacao', label: 'Fundação', perm: 'configurar' },
-      { to: '/app/conhecimento', label: 'Contexto da empresa', perm: 'configurar' },
+      { to: '/app/conhecimento', label: 'Contexto da empresa', perm: 'configurar', studio: true },
     ],
   },
   {
@@ -87,7 +87,8 @@ const MENU = [
 
 // O que a pessoa pode ver: abas sem permissão somem; item macro sem nenhuma aba some.
 function menuFor(user) {
-  return MENU.map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => !t.perm || can(user, t.perm)) } : m))
+  // Treino (processos, contexto) é da EC11: só aparece no estúdio.
+  return MENU.map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio)) } : m))
     .filter((m) => (m.tabs ? m.tabs.length > 0 : !m.perm || can(user, m.perm)))
     .map((m) => (m.tabs ? { ...m, to: m.tabs[0].to } : m));
 }

@@ -1,6 +1,6 @@
 # Inventário: lacunas Squad AI → PENN App
 
-Estado do código em 05/12/2026, linha a linha da tabela de lacunas da Documentação Técnica.
+Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documentação Técnica.
 **Existe** = pronto e testado. **Parcial** = existe em parte. **Falta** = não foi construído.
 
 | Capacidade | Onda | Estado | Onde está / o que falta |
@@ -33,6 +33,7 @@ Estado do código em 05/12/2026, linha a linha da tabela de lacunas da Documenta
 | Onboarding e adoção | 4 | Falta | |
 | Conselho Fiscal e atas | 4 | Existe | `councils`, `/api/councils`, tela Conselho Fiscal: números do mês com origem, decisões viram tarefas agendadas (RN-06), ata fechada não muda (`test/conselho.test.js`) |
 | Horário comercial e cadência (T-407) | 4 | Existe | horário por empresa (fuso de Brasília), diretriz "nada no domingo" fecha o dia; tarefa agendada fora do horário espera a próxima abertura; gestor recebe o horário no contexto (`domain/cadencia.js`, `test/cadencia.test.js`) |
+| Gestores prontos e estúdio EC11 | 1 | Existe | Comercial e Marketing, Financeiro, Gerente de Projetos e Secretária Executiva (`server/agent/gestoresProntos.js`) nascem na empresa da EC11 (o estúdio), que treina: instruções, contexto, processos e skills com versão (`agent_skills`, ferramenta `usar_skill`). O cliente só recebe os gestores liberados no console (`agents.template_id`), usa sempre a versão mais nova e não vê nem edita o treino (`server/estudio.js`, `test/mvp/estudio.test.js`) |
 | Marketing, publicação, CRM, site | 5 | Fora do MVP | gestores, telas e ferramentas escondidos por `shared/mvp.js`; `PENN_FASE1=1` liga de novo |
 
 ## Decisões que travam o avanço (da Documentação Técnica)
@@ -43,6 +44,11 @@ lista final de agentes do MVP · canal padrão · codificação dos agentes · m
 O que é Fase 1 fica desligado por `shared/mvp.js` (gestores de marketing, social, site e atendimento; módulos
 comercial e marketing; telas de metas, dashboards, interessados; canais além do Telegram). Os testes antigos rodam
 com `PENN_FASE1=1`; os do recorte ficam em `test/mvp/`.
+
+## Estúdio EC11
+Estúdio = empresa em que trabalha um administrador do parceiro principal (a EC11). Lá ficam os modelos dos gestores
+e o material de treino. No console (Clientes → Gestores) a EC11 marca o que cada cliente recebe; desmarcar deixa o
+gestor "retirado" (não responde, histórico guardado). Console → Pessoas move alguém entre empresas (sócios).
 
 ## Bloqueado por decisão ou conteúdo externo
 - T-002: API do VHSYS e do STI3 (porta "dado nativo").

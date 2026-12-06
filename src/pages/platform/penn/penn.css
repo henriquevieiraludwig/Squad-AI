@@ -1498,3 +1498,14 @@
     height: calc(100vh - 36px);
   }
 }
+
+/* Skills do gestor (estúdio EC11) */
+.pskill-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.pskill-form textarea {
+  resize: vertical;
+  font-family: inherit;
+}

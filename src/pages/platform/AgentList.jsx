@@ -9,10 +9,14 @@ export default function AgentList({ agents, loadError, reload, openCreate, compa
   if (agents.length === 0) {
     if (emptyFiltered) return <EmptyState icon={<IconAgent />} title="Nenhum agente encontrado" text="Ajuste a busca ou os filtros." />;
     return (
-      <EmptyState icon={<IconAgent />} title="Nenhum agente ainda" text="Crie o primeiro agente e escolha o processo que ele vai assumir.">
+      <EmptyState
+        icon={<IconAgent />}
+        title={openCreate ? 'Nenhum gestor ainda' : 'Nenhum gestor liberado ainda'}
+        text={openCreate ? 'Crie o primeiro gestor e treine com instruções, skills e processos.' : 'A EC11 libera os gestores de IA da sua empresa. Fale com a EC11 para combinar quais.'}
+      >
         {!compact && openCreate && (
           <button className="btn btn-secondary" onClick={openCreate}>
-            Criar agente
+            Criar gestor
           </button>
         )}
       </EmptyState>

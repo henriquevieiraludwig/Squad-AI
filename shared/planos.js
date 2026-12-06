@@ -6,7 +6,7 @@ export const BASE = {
   id: 'base',
   label: 'Base',
   text: 'PENN, o interlocutor, Meu ToDo, plano de ação com régua, PENN informal, aprovações e auditoria.',
-  gestores: ['orquestrador', 'secretaria', 'projetos', 'ensino'],
+  gestores: ['orquestrador', 'comercial', 'secretaria', 'projetos', 'ensino'],
 };
 
 import { FASE1 } from './mvp.js';

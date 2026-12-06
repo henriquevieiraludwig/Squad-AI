@@ -1,3 +1,6 @@
+import { garantirGestores } from '../agent/gestoresProntos.js';
+import { FASE1_LIGADA } from '../../shared/mvp.js';
+import { requireStudio, fonteDoGestor } from '../estudio.js';
 // Rotas da empresa cliente: agentes, equipe, contexto, processos, conversas, aprovações e uso.
 import { db, json } from '../db.js';
 import { requireOrg, rateLimit, ROLES, can } from '../auth.js';
@@ -37,11 +40,12 @@ const agentView = (a) => ({
   roleDescription: a.role_description,
   status: a.status,
   avatar: a.avatar || null,
+  gestor: a.gestor || null,
   createdAt: a.created_at,
 });
 
 async function orgAgent(req, res) {
-  const agent = await db.get('SELECT * FROM agents WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+  const agent = await db.get("SELECT * FROM agents WHERE id = $1 AND org_id = $2 AND status <> 'retirado'", [Number(req.params.id), req.user.orgId]);
   if (!agent) res.status(404).json({ error: 'Agente não encontrado.' });
   return agent;
 }
@@ -73,11 +77,14 @@ export function registerOrgRoutes(app) {
   // ---------- Agentes ----------
 
   app.get('/api/agents', requireOrg(), h(async (req, res) => {
-    const rows = await db.all('SELECT * FROM agents WHERE org_id = $1 ORDER BY created_at DESC, id DESC', [req.user.orgId]);
+    // O estúdio (EC11) começa com os gestores prontos da Documentação Técnica para treinar e liberar.
+    if (!FASE1_LIGADA && req.user.isStudio) await garantirGestores(req.user.orgId, req.user.id);
+    // Cliente vê só os gestores liberados (o retirado some da lista; o histórico continua guardado).
+    const rows = await db.all("SELECT * FROM agents WHERE org_id = $1 AND status <> 'retirado' ORDER BY created_at DESC, id DESC", [req.user.orgId]);
     res.json({ agents: rows.map(agentView), areas: AREAS });
   }));
 
-  app.post('/api/agents', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/agents', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const { out, fields } = validateAgent(req.body);
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
     // Ferramentas escolhidas na criação: só as que vierem marcadas ficam liberadas.
@@ -99,11 +106,19 @@ export function registerOrgRoutes(app) {
     const agent = await orgAgent(req, res);
     if (!agent) return;
     const channels = await db.all('SELECT provider FROM channel_routes WHERE org_id = $1 AND agent_id = $2', [req.user.orgId, agent.id]);
-    const processes = await db.all('SELECT id, title FROM processes WHERE org_id = $1 AND active AND (agent_id IS NULL OR agent_id = $2) ORDER BY id', [req.user.orgId, agent.id]);
-    res.json({ agent: agentView(agent), tools: await agentToolModes(agent.id), channels: channels.map((c) => c.provider), processes, areas: AREAS });
+    // Gestor liberado pela EC11: processos, ferramentas e instruções vêm do modelo (o cliente só vê).
+    const fonte = await fonteDoGestor(agent);
+    const processes = await db.all('SELECT id, title FROM processes WHERE org_id = $1 AND active AND (agent_id IS NULL OR agent_id = $2) ORDER BY id', [fonte.knowledgeOrgId, fonte.knowledgeAgentId]);
+    res.json({
+      agent: { ...agentView(agent), roleDescription: agent.template_id ? '' : agent.role_description, managedByEc11: Boolean(agent.template_id) || (!FASE1_LIGADA && !req.user.isStudio) },
+      tools: await agentToolModes(fonte.toolsAgentId),
+      channels: channels.map((c) => c.provider),
+      processes: agent.template_id ? [] : processes,
+      areas: AREAS,
+    });
   }));
 
-  app.put('/api/agents/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/agents/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const agent = await orgAgent(req, res);
     if (!agent) return;
     const { out, fields } = validateAgent(req.body, { partial: true });
@@ -117,7 +132,7 @@ export function registerOrgRoutes(app) {
     res.json({ agent: agentView(a) });
   }));
 
-  app.delete('/api/agents/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.delete('/api/agents/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const agent = await orgAgent(req, res);
     if (!agent) return;
     await db.run('DELETE FROM agents WHERE id = $1', [agent.id]);
@@ -149,7 +164,7 @@ export function registerOrgRoutes(app) {
     });
   }));
 
-  app.post('/api/agents/:id/memories', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/agents/:id/memories', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const agent = await orgAgent(req, res);
     if (!agent) return;
     const content = clean(req.body?.content, MEMORY_MAX_CHARS);
@@ -158,7 +173,7 @@ export function registerOrgRoutes(app) {
     res.status(201).json({ id });
   }));
 
-  app.delete('/api/agents/:id/memories/:memoryId', requireOrg('configurar'), h(async (req, res) => {
+  app.delete('/api/agents/:id/memories/:memoryId', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const agent = await orgAgent(req, res);
     if (!agent) return;
     const ok = await deleteMemory({ orgId: req.user.orgId, agentId: agent.id, id: req.params.memoryId });
@@ -166,7 +181,7 @@ export function registerOrgRoutes(app) {
     res.json({ ok: true });
   }));
 
-  app.put('/api/agents/:id/tools', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/agents/:id/tools', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const agent = await orgAgent(req, res);
     if (!agent) return;
     const { actionId, mode } = req.body || {};
@@ -328,7 +343,7 @@ export function registerOrgRoutes(app) {
     });
   }));
 
-  app.post('/api/knowledge', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/knowledge', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     let title = clean(req.body.title, 160);
     let content;
     let source = 'texto';
@@ -359,7 +374,7 @@ export function registerOrgRoutes(app) {
     res.json({ doc: { id: d.id, title: d.title, source: d.source, fileName: d.file_name, chars: d.chars, createdAt: d.created_at, preview: d.content.slice(0, 6000), truncated: d.content.length > 6000 } });
   }));
 
-  app.delete('/api/knowledge/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.delete('/api/knowledge/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     await db.run('DELETE FROM knowledge_docs WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     res.json({ ok: true });
   }));
@@ -411,7 +426,7 @@ export function registerOrgRoutes(app) {
     res.json({ processes: rows.map(processView) });
   }));
 
-  app.post('/api/processes', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/processes', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const { fields, data } = await validateProcess(req);
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
     const p = await db.get(
@@ -421,7 +436,7 @@ export function registerOrgRoutes(app) {
     res.status(201).json({ process: processView(p) });
   }));
 
-  app.put('/api/processes/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/processes/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const { fields, data } = await validateProcess(req);
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
     const p = await db.get(
@@ -434,7 +449,7 @@ export function registerOrgRoutes(app) {
   }));
 
   // Fluxograma do processo: salvo à parte (o quadro salva sozinho enquanto a pessoa desenha).
-  app.put('/api/processes/:id/diagram', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/processes/:id/diagram', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const proc = await db.get('SELECT id FROM processes WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!proc) return res.status(404).json({ error: 'Processo não encontrado.' });
     let diagram;
@@ -466,7 +481,7 @@ export function registerOrgRoutes(app) {
     res.json({ diagram, process: processView(row) });
   }));
 
-  app.delete('/api/processes/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.delete('/api/processes/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     await db.run('DELETE FROM processes WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     res.json({ ok: true });
   }));

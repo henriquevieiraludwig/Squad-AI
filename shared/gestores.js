@@ -11,9 +11,10 @@ export const INTERLOCUTOR = {
 import { FASE1 } from './mvp.js';
 
 const TODOS_GESTORES = [
-  { id: 'financeiro', role: 'Gerente Financeiro', summary: 'Painel, DRE, tesouraria e alertas. Nunca lança nem paga.', maxLevel: 2, never: 'lançar, pagar ou cobrar' },
+  { id: 'comercial', role: 'Gestor Comercial e Marketing', summary: 'Vendas, preço, mix, campanhas e calendário. Prepara; o dono aprova.', maxLevel: 2, never: 'publicar ou mandar mensagem a cliente sem aprovação; inventar dado de mercado; dar preço fora da tabela' },
+  { id: 'financeiro', role: 'Gestor Financeiro', summary: 'Leitura do mês, DRE, margem, ponto de equilíbrio e alertas. Nunca lança nem paga.', maxLevel: 2, never: 'lançar, pagar ou cobrar' },
+  { id: 'projetos', role: 'Gerente de Projetos', summary: 'PDCA, 5W2H, causa raiz e acompanhamento do plano. Confere a evidência.', maxLevel: 3, never: 'validar sem evidência; validar o próprio trabalho; criar tarefa sem responsável' },
   { id: 'secretaria', role: 'Secretária Executiva', summary: 'ToDo, cadência, lembretes e escalonamento.', maxLevel: 4, levelNote: 'só na régua', never: 'validar; mudar a agenda do dono sem confirmação' },
-  { id: 'projetos', role: 'Gestor de Projetos', summary: 'PDCA, 5W2H, causa raiz. O único que valida.', maxLevel: 3, never: 'validar sem evidência; criar tarefa sem responsável' },
   { id: 'notas', role: 'Notas e Despesas', summary: 'Captura o documento e envia para aprovação.', maxLevel: 2, never: 'lançar sem aprovação' },
   { id: 'ensino', role: 'Ensino', summary: 'Onboarding por papel. Ensina antes da cobrança.', maxLevel: 3, never: 'responder pela área; publicar sem aprovação' },
   { id: 'marketing', role: 'Gerente de Marketing', summary: 'Estratégia, tom de voz e calendário.', maxLevel: null, never: 'publicar sem aprovação; inventar dado de mercado' },
@@ -34,6 +35,7 @@ export const AUTONOMY_LEVELS = [
 
 // Associa um agente da plataforma a um gestor pelo identificador, área ou nome.
 const AREA_TO_GESTOR = {
+  'Comercial e Marketing': 'comercial',
   Financeiro: 'financeiro',
   'Dados e relatórios': 'financeiro',
   Agendamento: 'secretaria',

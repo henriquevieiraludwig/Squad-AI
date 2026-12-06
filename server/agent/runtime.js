@@ -6,6 +6,7 @@ import { ACTIONS, ACTION_BY_ID, connectionFor } from '../../shared/catalog.js';
 import { executeAction, validateInput, credentialsFor, connectors, featuresFor } from '../connectors/index.js';
 import { partnerById } from '../brand.js';
 import { knowledgeFor } from '../knowledge.js';
+import { fonteDoGestor, skillsDe } from '../estudio.js';
 import { assertCanRunAgent, recordUsage } from '../usage.js';
 import { enqueue } from '../jobs.js';
 import { MEMORY_TOOLS, runMemoryTool, memoriesFor, memoryPromptBlock, contactKeyFor } from './memory.js';
@@ -74,9 +75,9 @@ export async function agentToolModes(agentId) {
   );
 }
 
-async function enabledTools(agent, partner) {
+async function enabledTools(agent, partner, modesAgentId = agent.id) {
   const [modes, conns] = await Promise.all([
-    agentToolModes(agent.id),
+    agentToolModes(modesAgentId),
     db.all('SELECT provider FROM integrations WHERE org_id = $1', [agent.org_id]),
   ]);
   const connected = new Set(conns.map((r) => r.provider));
@@ -269,6 +270,20 @@ const textOf = (content) =>
 
 const MAX_HANDOFF_DEPTH = 2; // um agente passa para outro, que pode passar para um terceiro; não mais que isso
 
+// Skills: o gestor vê só o nome e a descrição; as instruções completas entram quando ele pede (economiza contexto).
+function skillTool(skills) {
+  return {
+    name: 'usar_skill',
+    description: `Carrega as instruções de uma skill treinada pela EC11. Skills: ${skills.map((k) => k.name).join('; ')}.`,
+    input_schema: {
+      type: 'object',
+      properties: { nome: { type: 'string', description: 'Nome exato da skill.' } },
+      required: ['nome'],
+      additionalProperties: false,
+    },
+  };
+}
+
 function handoffTool(others) {
   return {
     name: 'passar_tarefa',
@@ -328,6 +343,9 @@ async function runHandoff(ctx, block, others) {
 async function runAgentUnlocked({ orgId, agentId, conversationId, text, content = null, author = 'contato', depth = 0, actorUserId = null }) {
   const agent = await db.get('SELECT * FROM agents WHERE id = $1 AND org_id = $2', [agentId, orgId]);
   if (!agent) throw new AgentError('Agente não encontrado.', 404);
+  if (agent.status === 'retirado') throw new AgentError('Este gestor não está liberado para a empresa. Fale com a EC11.', 403);
+  // Gestor liberado pela EC11: instruções, contexto, processos, ferramentas e skills vêm do modelo.
+  const fonte = await fonteDoGestor(agent);
   await assertCanRunAgent(orgId);
   const org = await db.get('SELECT name, partner_id FROM organizations WHERE id = $1', [orgId]);
   const partner = await partnerById(org.partner_id);
@@ -338,11 +356,12 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   const userMatch = conv.channel === 'teste' && /^user:(\d+)$/.exec(conv.external_id || '');
   const teamUserId = actorUserId || (userMatch ? Number(userMatch[1]) : null);
 
-  const [tools, knowledge, memories, others] = await Promise.all([
-    enabledTools(agent, partner),
-    knowledgeFor(orgId, agentId),
+  const [tools, knowledge, memories, others, skills] = await Promise.all([
+    enabledTools(agent, partner, fonte.toolsAgentId),
+    knowledgeFor(fonte.knowledgeOrgId, fonte.knowledgeAgentId),
     memoriesFor(agentId, contactKey),
-    db.all('SELECT id, name, area FROM agents WHERE org_id = $1 AND id <> $2 ORDER BY id', [orgId, agentId]),
+    db.all("SELECT id, name, area FROM agents WHERE org_id = $1 AND id <> $2 AND status <> 'retirado' ORDER BY id", [orgId, agentId]),
+    skillsDe(fonte.skillsAgentId),
   ]);
   const toolsByName = Object.fromEntries(tools.map((t) => [t.action.id, t]));
   // A memória vem primeiro e é sempre igual: mantém o começo da lista estável para o cache.
@@ -352,6 +371,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     ...(FASE1.telas.includes('dashboards') ? [] : [DASHBOARD_TOOL]),
     TASK_TOOL,
     FINANCE_TOOL,
+    ...(skills.length ? [skillTool(skills)] : []),
     ...(others.length ? [handoffTool(others)] : []),
     // Agendar tarefas: só para alguém da equipe conversando pela plataforma.
     ...(teamUserId ? SCHEDULE_TOOLS : []),
@@ -368,13 +388,16 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     const ROLE_NAMES = { owner: 'proprietário(a)', admin: 'administrador(a)', approver: 'aprovador(a)', member: 'membro da equipe' };
     if (u) person = `${u.name} (${u.email}), ${ROLE_NAMES[u.role] || 'da equipe'} da ${org.name}, pela plataforma`;
   }
-  const { stable: system, dynamic: baseContext } = systemPrompt({ agent, orgName: org.name, channel: conv.channel, knowledge, memories, person });
+  const { stable: system, dynamic: baseContext } = systemPrompt({ agent: fonte.roleAgent, orgName: org.name, channel: conv.channel, knowledge, memories, person });
   // Diretrizes permanentes do dono: entram no contexto dinâmico e valem já na mensagem seguinte (RN-09/RN-18).
   const directives = await db.all('SELECT text, scope, revoked_at AS "revokedAt" FROM directives WHERE org_id = $1 AND revoked_at IS NULL ORDER BY id', [orgId]);
   const directivesBlock = directivesForPrompt(directives);
   const horario = await horarioDaEmpresa(orgId);
   const horarioBlock = `Horário comercial da empresa (Brasília): ${descreverHorario(horario)}. Fora dele, nada sai para clientes ou equipe: o que precisar ir fica para a próxima abertura.`;
-  const context = [baseContext, directivesBlock, horarioBlock].filter(Boolean).join('\n\n');
+  const skillsBlock = skills.length
+    ? `Skills que você tem (treinadas pela EC11). Antes de fazer um trabalho que combine com uma delas, carregue as instruções com usar_skill e siga-as:\n${skills.map((k) => `- ${k.name}: ${k.description}`).join('\n')}`
+    : '';
+  const context = [baseContext, directivesBlock, horarioBlock, skillsBlock].filter(Boolean).join('\n\n');
 
   const messages = await loadHistory(conversationId);
   // "content" traz texto + anexos (imagens, PDFs, documentos); sem anexos, é só o texto.
@@ -463,6 +486,11 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     for (const block of toolUses) {
       if (block.name === 'lembrar' || block.name === 'esquecer') {
         results.push(await runMemoryTool(ctx, block));
+        continue;
+      }
+      if (block.name === 'usar_skill') {
+        const k = skills.find((x) => x.name.toLowerCase() === String(block.input?.nome || '').trim().toLowerCase());
+        results.push({ type: 'tool_result', tool_use_id: block.id, ...(k ? { content: `Skill "${k.name}" (versão ${k.version}):\n\n${k.instructions}` } : { is_error: true, content: `Não há skill com esse nome. Disponíveis: ${skills.map((x) => x.name).join(', ')}.` }) });
         continue;
       }
       if (block.name === 'criar_tarefa') {

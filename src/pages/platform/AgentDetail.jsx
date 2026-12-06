@@ -8,6 +8,7 @@ import { PageHead, SearchInput, FilterChips, Monogram, ErrorState, LoadingRows, 
 import AgentAvatar from '../../components/AgentAvatar.jsx';
 import CreateAgentDialog from '../../components/CreateAgentDialog.jsx';
 import AgentMemory from '../../components/AgentMemory.jsx';
+import SkillsPanel from '../../components/SkillsPanel.jsx';
 
 const MODE_OPTIONS = [
   { value: 'off', label: 'Desligada' },
@@ -77,6 +78,8 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
     );
 
   const { agent, tools, processes = [] } = data;
+  // Gestor liberado pela EC11: o cliente usa; instruções, skills, processos e ferramentas ficam com a EC11.
+  const managed = Boolean(agent.managedByEc11);
   const st = AGENT_STATUS[agent.status] || { label: agent.status, cls: 'pill-neutral' };
   const q = query.trim().toLowerCase();
   const enabledCount = Object.keys(tools).length;
@@ -95,21 +98,21 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
   return (
     <>
       <PageHead
-        back={{ to: '/app/agentes', label: 'Agentes' }}
+        back={{ to: '/app/agentes', label: 'Gestores' }}
         title={agent.name}
-        lede={agent.roleDescription || 'Sem descrição da função ainda.'}
+        lede={managed ? 'Gestor treinado pela EC11. As instruções, as skills e os processos são mantidos pela EC11; a sua empresa usa.' : agent.roleDescription || 'Sem descrição da função ainda.'}
       >
-        {editable && (
+        {editable && !managed && (
           <button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)}>
             Editar agente
           </button>
         )}
         <Link to={`/app/chat?agente=${agent.id}`} className="btn btn-primary">
           <IconChat size={18} />
-          Testar conversa
+          {managed ? 'Conversar' : 'Testar conversa'}
         </Link>
       </PageHead>
-      {editable && (
+      {editable && !managed && (
         <CreateAgentDialog
           open={editOpen}
           agent={agent}
@@ -126,8 +129,8 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
       <p className="meta-line">
         <span className={`pill ${st.cls}`}>{st.label}</span>
         <span>{agent.area}</span>
-        <span>Criado em {formatDate(agent.createdAt)}</span>
-        <span className="tabular">{enabledCount} ações liberadas</span>
+        <span>{managed ? 'Liberado' : 'Criado'} em {formatDate(agent.createdAt)}</span>
+        {!managed && <span className="tabular">{enabledCount} ações liberadas</span>}
       </p>
 
       <section className="panel" aria-labelledby="avatar-title">
@@ -143,6 +146,8 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
         </div>
       </section>
 
+      {!managed && (
+        <>
       <section className="panel" aria-labelledby="know-title">
         <div className="panel-head">
           <div>
@@ -258,6 +263,10 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
           </div>
         ))}
       </section>
+
+        </>
+      )}
+      {user?.isStudio && <SkillsPanel agentId={agent.id} notify={notify} />}
 
       <section className="panel" aria-labelledby="channels-title">
         <div className="panel-head">

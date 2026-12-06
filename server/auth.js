@@ -84,6 +84,8 @@ function shapeUser(row) {
     partnerId: row.partner_id,
     isPartnerAdmin: row.is_partner_admin,
     isPlatformAdmin: Boolean(row.is_partner_admin && row.partner_is_default),
+    // Estúdio: a empresa da EC11, onde os gestores são criados e treinados.
+    isStudio: Boolean(row.org_id && row.org_is_studio),
     emailVerified: Boolean(row.email_verified_at),
     twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'admin'].includes(row.role)) },
     permissions: row.org_id ? permissionsFor(row.role) : [],
@@ -96,7 +98,8 @@ export async function loadUser(req, _res, next) {
   if (!token) return next();
   try {
     const row = await db.get(
-      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, p.is_default AS partner_is_default, s.expires_at
+      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, p.is_default AS partner_is_default, s.expires_at,
+              EXISTS (SELECT 1 FROM users x JOIN partners px ON px.id = x.partner_id WHERE x.org_id = u.org_id AND x.is_partner_admin AND px.is_default) AS org_is_studio
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          JOIN partners p ON p.id = u.partner_id

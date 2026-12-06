@@ -19,7 +19,7 @@ describe('recorte do MVP', () => {
   it('gestores, módulos e áreas da Fase 1 ficam de fora', () => {
     const ids = GESTORES.map((g) => g.id);
     for (const fora of ['marketing', 'social', 'site', 'atendimento']) assert.ok(!ids.includes(fora), fora);
-    assert.deepEqual(ids, ['financeiro', 'secretaria', 'projetos', 'notas', 'ensino']);
+    assert.deepEqual(ids, ['comercial', 'financeiro', 'projetos', 'secretaria', 'notas', 'ensino']);
     assert.deepEqual(MODULOS.map((m) => m.id), ['financeiro']);
     assert.deepEqual(CONSELHOS.map((m) => m.id), ['conselho_fiscal']);
     for (const fora of ['Atendimento', 'Vendas', 'Marketing', 'Suporte técnico']) assert.ok(!AREAS.includes(fora), fora);
@@ -36,14 +36,22 @@ describe('recorte do MVP (API)', () => {
   });
 
   it('não cria gestor de área da Fase 1 nem conecta canal fora do MVP', async () => {
+    const cliente = P.client();
+    await cliente.post('/api/auth/signup', { name: 'Ana', company: 'Loja Lua', email: 'ana@lua.com', password: 'senhaforte1' });
+    assert.equal((await cliente.post('/api/agents', { name: 'Fin', area: 'Financeiro' })).status, 403, 'cliente não cria gestor: a EC11 cria');
+    // O estúdio da EC11 cria, mas só nas áreas do MVP.
+    const { createToken } = await import('../../server/routes/auth.js');
+    const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'h@ec11.com', role: 'partner_admin', ttlMs: 60_000 });
     const c = P.client();
-    await c.post('/api/auth/signup', { name: 'Ana', company: 'Loja Lua', email: 'ana@lua.com', password: 'senhaforte1' });
+    await c.post(`/api/invites/${raw}/accept`, { name: 'Henrique', password: 'senhaforte1' });
+    await c.post('/api/platform/my-company', { name: 'EC11' });
     const mkt = await c.post('/api/agents', { name: 'Mkt', area: 'Marketing' });
     assert.equal(mkt.status, 400);
     const fin = await c.post('/api/agents', { name: 'Fin', area: 'Financeiro', tools: [{ actionId: 'gmail_send_email', mode: 'approval' }] });
     assert.equal(fin.status, 201);
     assert.deepEqual((await c.get(`/api/agents/${fin.body.agent.id}`)).body.tools, {}, 'ferramenta do Google descartada');
     const integ = (await c.get('/api/integrations')).body;
+    assert.deepEqual((await cliente.get('/api/integrations')).body.providers.map((p) => p.id), ['telegram']);
     assert.deepEqual(integ.providers.map((p) => p.id), ['telegram']);
   });
 });

@@ -4,6 +4,7 @@ import { FASE1 } from './mvp.js';
 // MVP: Atendimento, Vendas, Marketing e Suporte técnico voltam na Fase 1 (shared/mvp.js).
 
 const TODAS_AREAS = [
+  'Comercial e Marketing',
   'Atendimento',
   'Agendamento',
   'Vendas',

@@ -1,3 +1,5 @@
+import { garantirGestores } from '../agent/gestoresProntos.js';
+import { interlocutorModelo } from '../estudio.js';
 // PENN App, onda 1: mapa de responsáveis, plano de ação (ToDo de 6 estados), diretrizes do dono,
 // PENN informal, auditoria e a lista do dia. As regras ficam em domain/ (testadas); aqui só há leitura e gravação.
 import { db, json } from '../db.js';
@@ -278,12 +280,15 @@ export function registerPennRoutes(app) {
   app.post('/api/penn/agent', requireOrg(), h(async (req, res) => {
     let a = await db.get("SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1", [req.user.orgId]);
     if (!a) {
+      // No cliente, o PENN é uma cópia do PENN treinado pela EC11 (quando a EC11 já tem o dela).
+      const modelo = req.user.isStudio ? null : await interlocutorModelo();
       a = await db.get(
-        `INSERT INTO agents (org_id, name, area, role_description, avatar, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3) RETURNING id, name, area`,
-        [req.user.orgId, PENN_ROLE, req.user.id],
+        `INSERT INTO agents (org_id, name, area, role_description, avatar, template_id, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3, $4) RETURNING id, name, area`,
+        [req.user.orgId, PENN_ROLE, modelo?.id ?? null, req.user.id],
       );
       await audit({ ...actor(req), action: 'interlocutor_criado', entity: 'agent', entityId: a.id });
     }
+    if (req.user.isStudio) await garantirGestores(req.user.orgId, req.user.id);
     res.json({ agent: a });
   }));
 

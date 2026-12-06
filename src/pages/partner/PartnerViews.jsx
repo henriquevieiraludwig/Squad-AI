@@ -3,6 +3,8 @@ import { api, fileToDataUrl } from '../../api.js';
 import { useBrandControl } from '../../brand.jsx';
 import { IconPlus, IconTrash, IconCopy } from '../../components/Icons.jsx';
 import { MODULOS, CONSELHOS, DEFAULT_MODULES } from '../../../shared/planos.js';
+import { useAuth } from '../../auth.jsx';
+import { GestoresDialog } from './EstudioViews.jsx';
 import { PageHead, SearchInput, FilterChips, EmptyState, ErrorState, LoadingRows, formatDate, fmtNumber } from '../platform/common.jsx';
 
 const LIMIT_FIELDS = [
@@ -50,6 +52,8 @@ export function Clients({ pid, partner, notify }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('todos');
   const [dialog, setDialog] = useState(null); // { mode: 'novo' } | { mode: 'editar', client }
+  const [gestores, setGestores] = useState(null); // cliente cujos gestores a EC11 está liberando
+  const { user } = useAuth();
 
   const load = useCallback(async () => {
     setError('');
@@ -188,6 +192,11 @@ export function Clients({ pid, partner, notify }) {
                         <span className={`pill ${c.status === 'ativa' ? 'pill-ok' : 'pill-danger'}`}>{c.status === 'ativa' ? 'Ativo' : 'Suspenso'}</span>
                       </td>
                       <td className="num">
+                        {user?.isPlatformAdmin && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => setGestores(c)}>
+                            Gestores
+                          </button>
+                        )}
                         <button className="btn btn-secondary btn-sm" onClick={() => setDialog({ mode: 'editar', client: c })}>
                           Gerenciar
                         </button>
@@ -202,6 +211,17 @@ export function Clients({ pid, partner, notify }) {
         </section>
       )}
 
+      {gestores && (
+        <GestoresDialog
+          client={gestores}
+          onClose={() => setGestores(null)}
+          onDone={(msg) => {
+            setGestores(null);
+            notify(msg);
+            load();
+          }}
+        />
+      )}
       {dialog && (
         <ClientDialog
           pid={pid}
