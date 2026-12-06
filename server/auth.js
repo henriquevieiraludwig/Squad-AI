@@ -104,7 +104,7 @@ export async function loadUser(req, _res, next) {
   try {
     const row = await db.get(
       `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, o.permissions AS org_permissions, p.is_default AS partner_is_default, s.expires_at,
-              EXISTS (SELECT 1 FROM users x JOIN partners px ON px.id = x.partner_id WHERE x.org_id = u.org_id AND x.is_partner_admin AND px.is_default) AS org_is_studio
+              (COALESCE(o.is_studio, false) OR EXISTS (SELECT 1 FROM users x JOIN partners px ON px.id = x.partner_id WHERE x.org_id = u.org_id AND x.is_partner_admin AND px.is_default)) AS org_is_studio
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          JOIN partners p ON p.id = u.partner_id

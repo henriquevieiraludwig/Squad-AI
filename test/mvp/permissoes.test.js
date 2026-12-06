@@ -82,6 +82,14 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal((await aprov.get('/api/finance/periods')).status, 200, 'voltou ao padrão');
   });
 
+  it('a EC11 vê a lista dos clientes no app; o cliente não', async () => {
+    const r = await ec11.get('/api/platform/clientes');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.clientes.map((c) => c.name), ['Teste'], 'a própria EC11 não aparece como cliente');
+    assert.equal(r.body.clientes[0].ownerName, 'Testador');
+    assert.equal((await adm.get('/api/platform/clientes')).status, 403);
+  });
+
   it('na EC11 todos são proprietários e a matriz não se aplica', async () => {
     const team = (await ec11.get('/api/team')).body;
     assert.deepEqual(team.inviteRoles, ['owner']);

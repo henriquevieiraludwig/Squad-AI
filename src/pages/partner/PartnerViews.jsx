@@ -240,7 +240,7 @@ export function Clients({ pid, partner, notify }) {
   );
 }
 
-function ClientDialog({ pid, defaults, dialog, onClose, onDone }) {
+export function ClientDialog({ pid, defaults, dialog, onClose, onDone }) {
   const ref = useRef(null);
   const editing = dialog.mode === 'editar' ? dialog.client : null;
   const [name, setName] = useState(editing?.name || '');

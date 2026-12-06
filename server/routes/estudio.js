@@ -139,6 +139,26 @@ export function registerEstudioRoutes(app) {
     res.json({ matriz: matrizEfetiva(nova), personalizada: Boolean(nova) });
   }));
 
+  // ---------- Gestão de clientes (menu Clientes no app da EC11) ----------
+  app.get('/api/platform/clientes', requirePlatform, h(async (req, res) => {
+    const st = await studioOrgIds();
+    const rows = await db.all(
+      `SELECT o.id, o.name, o.status, o.created_at, o.permissions IS NOT NULL AS personalizada,
+              (SELECT u.name FROM users u WHERE u.org_id = o.id AND u.role = 'owner' ORDER BY u.id LIMIT 1) AS adm_nome,
+              (SELECT u.email FROM users u WHERE u.org_id = o.id AND u.role = 'owner' ORDER BY u.id LIMIT 1) AS adm_email,
+              (SELECT t.email FROM tokens t WHERE t.org_id = o.id AND t.kind = 'convite' AND t.role = 'owner' AND t.used_at IS NULL LIMIT 1) AS adm_convite,
+              (SELECT COUNT(*)::int FROM users u WHERE u.org_id = o.id) AS pessoas,
+              (SELECT string_agg(a.name, ', ' ORDER BY a.name) FROM agents a WHERE a.org_id = o.id AND a.template_id IS NOT NULL AND a.status <> 'retirado') AS gestores
+         FROM organizations o WHERE o.partner_id = $1 ORDER BY o.created_at DESC`,
+      [req.user.partnerId],
+    );
+    res.json({
+      clientes: rows
+        .filter((r) => !st.includes(r.id))
+        .map((r) => ({ id: r.id, name: r.name, status: r.status, createdAt: r.created_at, personalizada: r.personalizada, ownerName: r.adm_nome || '', ownerEmail: r.adm_email || r.adm_convite || '', ownerPending: !r.adm_email && Boolean(r.adm_convite), pessoas: r.pessoas, gestores: r.gestores || '' })),
+    });
+  }));
+
   // ---------- Pessoas: procurar e mudar de empresa (console da EC11) ----------
   app.get('/api/platform/users', requirePlatform, h(async (req, res) => {
     const q = `%${clean(req.query.q, 80).toLowerCase()}%`;

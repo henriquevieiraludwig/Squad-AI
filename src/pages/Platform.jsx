@@ -13,6 +13,7 @@ import {
   IconScale,
   IconBuilding,
   IconSliders,
+  IconTeam,
 } from '../components/Icons.jsx';
 import { can } from '../auth.jsx';
 import { useAuth } from '../auth.jsx';
@@ -38,6 +39,8 @@ import Processes from './platform/Processes.jsx';
 import Schedules from './platform/Schedules.jsx';
 import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
+import Clientes from './platform/Clientes.jsx';
+import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
 
 // Menu do PENN App: poucos itens macro, sem rolagem. As telas menos usadas ficam como abas dentro
@@ -74,6 +77,16 @@ const MENU = [
     ],
   },
   {
+    // Só no app da EC11: gestão dos clientes (acessos, matriz, plano) e das pessoas entre empresas.
+    label: 'Clientes',
+    Icon: IconTeam,
+    ec11: true,
+    tabs: [
+      { to: '/app/clientes', label: 'Clientes', ec11: true },
+      { to: '/app/pessoas', label: 'Pessoas', ec11: true },
+    ],
+  },
+  {
     label: 'Configurações',
     Icon: IconSliders,
     tabs: [
@@ -88,7 +101,7 @@ const MENU = [
 // O que a pessoa pode ver: abas sem permissão somem; item macro sem nenhuma aba some.
 function menuFor(user) {
   // Treino (processos, contexto) é da EC11: só aparece no estúdio.
-  return MENU.map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio)) } : m))
+  return MENU.map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio) && (!t.ec11 || (user.isStudio && user.isPlatformAdmin))) } : m))
     .filter((m) => (m.tabs ? m.tabs.length > 0 : !m.perm || can(user, m.perm)))
     .map((m) => (m.tabs ? { ...m, to: m.tabs[0].to } : m));
 }
@@ -202,7 +215,8 @@ export default function Platform() {
     loadError,
     reloadAgents: loadAgents,
     refreshSummary,
-    openCreate: () => setDialogOpen(true),
+    // Criar gestor é só da EC11 (estúdio). Nos clientes o botão nem aparece.
+    openCreate: user.isStudio && can(user, 'configurar') ? () => setDialogOpen(true) : null,
     notify,
   };
   const initials = user.name
@@ -319,6 +333,8 @@ export default function Platform() {
           <Route path="agendadas" element={<Schedules {...shared} />} />
           <Route path="conhecimento" element={<Knowledge {...shared} />} />
           <Route path="equipe" element={<Team {...shared} />} />
+          {user.isStudio && user.isPlatformAdmin && <Route path="clientes" element={<Clientes {...shared} />} />}
+          {user.isStudio && user.isPlatformAdmin && <Route path="pessoas" element={<Pessoas {...shared} />} />}
           <Route path="conversas" element={<Conversations {...shared} />} />
           <Route path="conversas/:id" element={<Conversations {...shared} />} />
         </Routes>

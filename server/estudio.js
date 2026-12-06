@@ -6,7 +6,8 @@ import { audit } from './audit.js';
 import { FASE1_LIGADA } from '../shared/mvp.js';
 
 const STUDIO_ORGS_SQL = `SELECT DISTINCT u.org_id FROM users u JOIN partners p ON p.id = u.partner_id
-  WHERE u.org_id IS NOT NULL AND u.is_partner_admin AND p.is_default`;
+  WHERE u.org_id IS NOT NULL AND u.is_partner_admin AND p.is_default
+  UNION SELECT id FROM organizations WHERE is_studio`;
 
 export async function studioOrgIds() {
   return (await db.all(STUDIO_ORGS_SQL)).map((r) => r.org_id);

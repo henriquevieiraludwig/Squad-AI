@@ -629,4 +629,13 @@ export const MIGRATIONS = [
     SELECT DISTINCT u.org_id FROM users u JOIN partners p ON p.id = u.partner_id WHERE u.org_id IS NOT NULL AND u.is_partner_admin AND p.is_default
   ) AND role <> 'owner';
   `,
+  `
+  -- Marca explícita da empresa mãe (EC11): o estúdio não depende só de quem administra a plataforma estar nela.
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS is_studio BOOLEAN NOT NULL DEFAULT false;
+  UPDATE organizations o SET is_studio = true
+   WHERE o.partner_id IN (SELECT id FROM partners WHERE is_default)
+     AND (lower(trim(o.name)) LIKE 'ec11%'
+          OR EXISTS (SELECT 1 FROM users u WHERE u.org_id = o.id AND u.is_partner_admin));
+  UPDATE users SET role = 'owner' WHERE org_id IN (SELECT id FROM organizations WHERE is_studio) AND role <> 'owner';
+  `,
 ];

@@ -7,7 +7,7 @@ import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 
-export default function TestChat({ agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side }) {
+export default function TestChat({ user, agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side }) {
   const [params, setParams] = useSearchParams();
   // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
   if (fixedAgent) agents = [fixedAgent];
@@ -15,6 +15,8 @@ export default function TestChat({ agents, openCreate, refreshSummary, reloadAge
   const interlocutor = agents?.find((a) => a.area === 'Interlocutor');
   const agentId = fixedAgent?.id || Number(params.get('agente')) || interlocutor?.id || agents?.[0]?.id || null;
   const agent = agents?.find((a) => a.id === agentId);
+  const [menuDe, setMenuDe] = useState(null); // gestor com o menu "⋯" aberto (só EC11)
+  const podeTreinar = Boolean(user?.isStudio);
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -101,10 +103,12 @@ export default function TestChat({ agents, openCreate, refreshSummary, reloadAge
       <>
         <PageHead title={title} lede="Converse com um gestor como se fosse alguém da equipe." />
         <section className="panel">
-          <EmptyState icon={<IconChat />} title="Crie um gestor para conversar" text="O chat mostra as respostas e as ações que o gestor propõe.">
-            <button className="btn btn-primary" onClick={openCreate}>
-              Criar gestor
-            </button>
+          <EmptyState icon={<IconChat />} title={openCreate ? 'Crie um gestor para conversar' : 'Nenhum gestor liberado ainda'} text={openCreate ? 'O chat mostra as respostas e as ações que o gestor propõe.' : 'A EC11 libera os gestores da sua empresa.'}>
+            {openCreate && (
+              <button className="btn btn-primary" onClick={openCreate}>
+                Criar gestor
+              </button>
+            )}
           </EmptyState>
         </section>
       </>
@@ -129,7 +133,7 @@ export default function TestChat({ agents, openCreate, refreshSummary, reloadAge
         <span className="chat-agents-title">Gestores</span>
         <ul>
           {agents.map((a) => (
-            <li key={a.id}>
+            <li key={a.id} className={podeTreinar ? 'chat-agent-row' : undefined}>
               <button
                 type="button"
                 className={`chat-agent-item ${a.id === agentId ? 'is-active' : ''}`}
@@ -142,12 +146,48 @@ export default function TestChat({ agents, openCreate, refreshSummary, reloadAge
                   <span className="muted">{a.area}</span>
                 </span>
               </button>
+              {podeTreinar && (
+                <span className="chat-agent-more">
+                  <button
+                    type="button"
+                    className="chat-agent-dots"
+                    aria-label={`Mais opções de ${a.name}`}
+                    aria-expanded={menuDe === a.id}
+                    onClick={() => setMenuDe((m) => (m === a.id ? null : a.id))}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="5" cy="12" r="1.8" />
+                      <circle cx="12" cy="12" r="1.8" />
+                      <circle cx="19" cy="12" r="1.8" />
+                    </svg>
+                  </button>
+                  {menuDe === a.id && (
+                    <span className="chat-agent-menu" role="menu">
+                      <Link role="menuitem" to={`/app/agentes/${a.id}`} onClick={() => setMenuDe(null)}>
+                        Treinar: instruções e skills
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuDe(null);
+                          setParams({ agente: String(a.id), nova: '1' });
+                        }}
+                      >
+                        Nova conversa
+                      </button>
+                    </span>
+                  )}
+                </span>
+              )}
             </li>
           ))}
         </ul>
-        <button type="button" className="btn btn-ghost btn-sm chat-agents-new" onClick={openCreate}>
-          + Novo gestor
-        </button>
+        {openCreate && (
+          <button type="button" className="btn btn-ghost btn-sm chat-agents-new" onClick={openCreate}>
+            + Novo gestor
+          </button>
+        )}
       </nav>
       )}
 
@@ -161,9 +201,9 @@ export default function TestChat({ agents, openCreate, refreshSummary, reloadAge
             </div>
           </div>
           <div className="chat-panel-links">
-            {!fixedAgent && (
+            {!fixedAgent && podeTreinar && (
               <Link to={`/app/agentes/${agentId}`} className="link">
-                Ferramentas do gestor
+                Treinar gestor
               </Link>
             )}
             {messages.length > 0 && (
