@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, DEMO } from '../../api.js';
 import { PROVIDER_BY_ID } from '../../../shared/catalog.js';
 import { IconCopy, IconAlert, IconCheck } from '../../components/Icons.jsx';
@@ -20,6 +20,8 @@ import logoGoogleSheets from '../../assets/logos/google-sheets.webp';
 import logoGoogleSlides from '../../assets/logos/google-slides.svg';
 import logoGoogleCalendar from '../../assets/logos/google-calendar.svg';
 import logoSlack from '../../assets/logos/slack.svg';
+import logoVhsys from '../../assets/logos/vhsys.svg';
+import logoSti3 from '../../assets/logos/sti3.svg';
 
 // Cada serviço aparece como um cartão próprio. Por baixo, Microsoft e Google usam um único login por empresa:
 // conectar um cartão da família conecta todos os outros da mesma conta.
@@ -37,6 +39,11 @@ const SERVICE_CARDS = [
   { key: 'gdocs', parent: 'google', name: 'Google Docs', logo: logoGoogleDocs, services: ['Documentos'], summary: 'Ler documentos e acrescentar texto.' },
   { key: 'gslides', parent: 'google', name: 'Google Apresentações', logo: logoGoogleSlides, services: ['Apresentações'], summary: 'Criar e ler apresentações.' },
   { key: 'gforms', parent: 'google', name: 'Google Formulários', logo: logoGoogleForms, services: ['Formulários'], summary: 'Criar formulários e ler as respostas.' },
+];
+// ERPs (porta "dado nativo"): a conexão fica na Fundação → Dados, porque a leitura vira carga auditada.
+const ERP_CARDS = [
+  { id: 'vhsys', name: 'VHSYS', logo: logoVhsys, summary: 'Contas a receber e a pagar lidas direto do ERP, por competência ou caixa. Cada mês vira uma carga auditada.' },
+  { id: 'sti3', name: 'STI3', logo: logoSti3, summary: 'Integração preparada. Liga assim que a documentação da API do STI3 chegar; até lá, use a planilha padronizada.', soon: true },
 ];
 const PROVIDER_LOGOS = { whatsapp: logoWhatsapp, telegram: logoTelegram, slack: logoSlack };
 const FAMILY = {
@@ -56,6 +63,12 @@ export default function Integrations({ user, notify, refreshSummary }) {
   const [confirmOff, setConfirmOff] = useState(null);
   const [warning, setWarning] = useState(null);
   const [params, setParams] = useSearchParams();
+  const [erpSources, setErpSources] = useState([]);
+  useEffect(() => {
+    api('/data-sources')
+      .then((r) => setErpSources(r.sources.filter((x) => x.port === 'api')))
+      .catch(() => setErpSources([]));
+  }, []);
 
   const load = useCallback(async () => {
     setError('');
@@ -248,6 +261,33 @@ export default function Integrations({ user, notify, refreshSummary }) {
           ))}
         </ul>
       )}
+
+      <h2 className="integration-section-title">ERP (dado nativo)</h2>
+      <ul className="integration-grid">
+        {ERP_CARDS.map((e) => {
+          const src = erpSources.find((x) => String(x.system || '').toLowerCase() === e.id);
+          return (
+            <li key={e.id} className={`integration ${src ? 'is-connected' : ''}`}>
+              <div className="integration-head">
+                <img src={e.logo} alt="" className="integration-logo" />
+                <div className="integration-title">
+                  <h3>{e.name}</h3>
+                  {src ? <span className="pill pill-ok">Conectado</span> : e.soon ? <span className="pill pill-warn">Em breve</span> : <span className="pill pill-neutral">Não conectado</span>}
+                </div>
+              </div>
+              <p className="integration-summary">{e.summary}</p>
+              {src?.lastSyncAt && <p className="integration-account">Última leitura em {formatDate(src.lastSyncAt)}</p>}
+              {!e.soon && (
+                <div className="integration-foot">
+                  <Link to="/app/fundacao" className={`btn btn-sm ${src ? 'btn-secondary' : 'btn-primary'}`}>
+                    {src ? 'Ler um mês' : 'Conectar na Fundação'}
+                  </Link>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
 
       {connecting && (
         <TokenDialog

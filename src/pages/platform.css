@@ -3191,3 +3191,9 @@
   background: var(--ink);
   box-shadow: 0 0 0 1px var(--line);
 }
+
+/* ERPs (porta "dado nativo") na tela de Integrações */
+.integration-section-title {
+  margin: 32px 0 12px;
+  font-size: 1.1rem;
+}
