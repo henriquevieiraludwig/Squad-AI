@@ -60,8 +60,8 @@ function view(r, user) {
     situation: sit,
     escalation: esc,
     canConfirm: t.state < 5 && t.state > 1 && t.responsibleId === user.id,
-    canValidate: t.state === 5 && can(user, 'aprovar') && t.confirmedBy !== user.id,
-    canSchedule: t.state === 1 && can(user, 'aprovar'),
+    canValidate: t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id,
+    canSchedule: t.state === 1 && can(user, 'tarefas'),
   };
 }
 
@@ -114,7 +114,7 @@ export function registerPennRoutes(app) {
     });
   }));
 
-  app.put('/api/people/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/people/:id', requireOrg('equipe'), h(async (req, res) => {
     const id = Number(req.params.id);
     const before = await db.get('SELECT id, job_title, area, superior_id FROM users WHERE id = $1 AND org_id = $2', [id, req.user.orgId]);
     if (!before) return res.status(404).json({ error: 'Pessoa não encontrada.' });
@@ -141,7 +141,7 @@ export function registerPennRoutes(app) {
   }));
 
   // Tarefa criada por uma pessoa com permissão já é uma ação aprovada: vai direto para a agenda (estado 2).
-  app.post('/api/tasks', requireOrg('aprovar'), h(async (req, res) => {
+  app.post('/api/tasks', requireOrg('tarefas'), h(async (req, res) => {
     try {
       const b = req.body || {};
       const t = newTask({ what: b.what, why: b.why, responsibleId: b.responsibleId, dueDate: b.dueDate, level: b.level, where: b.where, how: b.how, howMuch: b.howMuch });
@@ -162,7 +162,7 @@ export function registerPennRoutes(app) {
   }));
 
   // Tarefa proposta por um gestor (Entrada): uma pessoa aprova e ela entra na agenda.
-  app.post('/api/tasks/:id/schedule', requireOrg('aprovar'), h(async (req, res) => {
+  app.post('/api/tasks/:id/schedule', requireOrg('tarefas'), h(async (req, res) => {
     try {
       const r = await loadTask(req);
       const next = schedule(toDomain(r));
@@ -186,7 +186,7 @@ export function registerPennRoutes(app) {
     }
   }));
 
-  app.post('/api/tasks/:id/validate', requireOrg('aprovar'), h(async (req, res) => {
+  app.post('/api/tasks/:id/validate', requireOrg('tarefas'), h(async (req, res) => {
     try {
       const r = await loadTask(req);
       const approved = req.body?.approved !== false;
@@ -210,7 +210,7 @@ export function registerPennRoutes(app) {
     res.json({ directives: rows.map((d) => ({ id: d.id, text: d.text, scope: d.scope, createdAt: d.created_at, createdBy: d.created_by_name })) });
   }));
 
-  app.post('/api/directives', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/directives', requireOrg('diretrizes'), h(async (req, res) => {
     const text = clean(req.body?.text, 300);
     if (text.length < 5) return res.status(400).json({ error: 'Escreva a diretriz.' });
     const scope = clean(req.body?.scope, 60) || 'todos';
@@ -219,7 +219,7 @@ export function registerPennRoutes(app) {
     res.status(201).json({ id: row.id });
   }));
 
-  app.put('/api/directives/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/directives/:id', requireOrg('diretrizes'), h(async (req, res) => {
     const before = await db.get('SELECT text, scope FROM directives WHERE id = $1 AND org_id = $2 AND revoked_at IS NULL', [Number(req.params.id), req.user.orgId]);
     if (!before) return res.status(404).json({ error: 'Diretriz não encontrada.' });
     const text = clean(req.body?.text, 300) || before.text;
@@ -229,7 +229,7 @@ export function registerPennRoutes(app) {
     res.json({ ok: true });
   }));
 
-  app.post('/api/directives/:id/revoke', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/directives/:id/revoke', requireOrg('diretrizes'), h(async (req, res) => {
     const r = await db.get('UPDATE directives SET revoked_at = now(), revoked_by = $3 WHERE id = $1 AND org_id = $2 AND revoked_at IS NULL RETURNING text', [Number(req.params.id), req.user.orgId, req.user.id]);
     if (!r) return res.status(404).json({ error: 'Diretriz não encontrada.' });
     await audit({ ...actor(req), action: 'diretriz_revogada', entity: 'directive', entityId: req.params.id, before: { text: r.text } });
@@ -242,7 +242,7 @@ export function registerPennRoutes(app) {
     res.json({ ...completeness(rows), recent: rows.slice(0, 20).map((r) => ({ chapter: r.chapter, origin: r.origin, text: r.text, createdAt: r.created_at })) });
   }));
 
-  app.post('/api/penn/fragments', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/penn/fragments', requireOrg('diretrizes'), h(async (req, res) => {
     const chapter = Number(req.body?.chapter);
     const text = clean(req.body?.text, 1000);
     if (!Number.isInteger(chapter) || chapter < 1 || chapter > CHAPTERS) return res.status(400).json({ error: 'Escolha um capítulo de 1 a 9.' });
@@ -253,7 +253,7 @@ export function registerPennRoutes(app) {
   }));
 
   // ---------- Auditoria (só leitura) ----------
-  app.get('/api/audit', requireOrg('configurar'), h(async (req, res) => {
+  app.get('/api/audit', requireOrg('auditoria'), h(async (req, res) => {
     const rows = await db.all('SELECT * FROM audit_log WHERE org_id = $1 ORDER BY id DESC LIMIT 200', [req.user.orgId]);
     res.json({ entries: rows.map((r) => ({ id: Number(r.id), actorType: r.actor_type, actorId: r.actor_id, actorLabel: r.actor_label, action: r.action, entity: r.entity, entityId: r.entity_id, before: r.before, after: r.after, at: r.created_at })) });
   }));

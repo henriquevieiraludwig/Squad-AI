@@ -11,8 +11,8 @@ const NAV = [
   ['Dúvidas', '/duvidas'],
 ];
 
-// Chamada principal do site. O Pré-Diagnóstico volta na Fase 1; por enquanto, criar a conta.
-export const PRE_DIAGNOSTICO = '/criar-conta';
+// Chamada principal do site: não há cadastro aberto. A empresa fala com a EC11, que cria a conta e convida o administrador.
+export const PRE_DIAGNOSTICO = '/contato';
 export const CONTATO = '/contato';
 export const VER_APP = '/#dia-a-dia';
 
@@ -45,11 +45,11 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="ss-actions">
-          <Link to="/entrar" className="ss-link-quiet">
-            Entrar
+          <Link to="/contato" className="ss-link-quiet">
+            Falar com a EC11
           </Link>
-          <Link to="/criar-conta" className="ss-btn ss-btn-ink ss-btn-sm btn">
-            Começar grátis
+          <Link to="/entrar" className="ss-btn ss-btn-ink ss-btn-sm btn">
+            Entrar
           </Link>
         </div>
       </div>
@@ -62,9 +62,9 @@ export function SiteCta() {
     <section className="ss-cta">
       <div className="ss-wrap ss-cta-inner rv">
         <h2>Descubra o que a sua gestão ainda não está vendo.</h2>
-        <p>Crie a conta da empresa e comece pela Fundação.</p>
+        <p>Fale com a EC11: nós criamos o acesso da sua empresa e começamos pela Fundação.</p>
         <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-          Criar conta
+          Falar com a EC11
         </Link>
       </div>
     </section>

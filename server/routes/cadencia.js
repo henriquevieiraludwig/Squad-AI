@@ -13,7 +13,7 @@ export function registerCadenciaRoutes(app) {
     res.json(view(await horarioDaEmpresa(req.user.orgId)));
   }));
 
-  app.put('/api/business-hours', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/business-hours', requireOrg('diretrizes'), h(async (req, res) => {
     let hours;
     try {
       hours = validarHorario(req.body?.hours);

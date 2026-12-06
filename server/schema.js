@@ -619,4 +619,14 @@ export const MIGRATIONS = [
   );
   ALTER TABLE agent_skills ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Matriz de permissões do cliente, definida pela EC11 (shared/permissoes.js). Nula = padrão de cada perfil.
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS permissions JSONB;
+  -- Sem cadastro aberto: toda empresa nasce pelo console da EC11 (ou do parceiro) com convite ao administrador.
+  UPDATE partners SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{allowSignup}', 'false'::jsonb);
+  -- Na EC11 todos são proprietários.
+  UPDATE users SET role = 'owner' WHERE org_id IN (
+    SELECT DISTINCT u.org_id FROM users u JOIN partners p ON p.id = u.partner_id WHERE u.org_id IS NOT NULL AND u.is_partner_admin AND p.is_default
+  ) AND role <> 'owner';
+  `,
 ];

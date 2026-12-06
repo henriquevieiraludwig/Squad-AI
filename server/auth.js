@@ -1,4 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
+import { IDS, matrizEfetiva, colunaDo, rotuloPerfil } from '../shared/permissoes.js';
 import { promisify } from 'node:util';
 import { db } from './db.js';
 
@@ -60,35 +61,39 @@ export const ROLES = {
   member: 'Membro',
 };
 
-const PERMS = {
-  owner: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar'],
-  admin: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar'],
-  approver: ['aprovar', 'atender', 'conversar'],
-  member: ['conversar'],
-};
-
-export const permissionsFor = (role) => PERMS[role] || [];
-export const can = (user, perm) => Boolean(user?.orgId) && permissionsFor(user.role).includes(perm);
+// Permissões: na EC11 (estúdio) o proprietário pode tudo. No cliente, valem a matriz que a EC11 definiu para
+// a empresa (organizations.permissions) ou o padrão de cada perfil (shared/permissoes.js).
+// "configurar" (gestores, dashboards) fica com administradores; o treino dos gestores ainda passa por requireStudio.
+export function permissionsFor(role, matriz = null, isStudio = false) {
+  if (!role) return [];
+  if (isStudio) return [...IDS, 'configurar'];
+  const lista = matrizEfetiva(matriz)[colunaDo(role)] || [];
+  return ['owner', 'admin'].includes(role) ? [...lista, 'configurar'] : lista;
+}
+export const can = (user, perm) => Boolean(user?.orgId) && (user.permissions || []).includes(perm);
 
 function shapeUser(row) {
+  const studio = Boolean(row.org_id && row.org_is_studio);
+  // Todo proprietário da EC11 faz parte da equipe da plataforma (console, liberação de gestores, matriz).
+  const ec11 = Boolean(studio && row.role === 'owner' && row.partner_is_default);
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     role: row.role,
-    roleLabel: row.org_id ? ROLES[row.role] : 'Equipe do parceiro',
+    roleLabel: row.org_id ? rotuloPerfil(row.role, studio) : 'Equipe do parceiro',
     orgId: row.org_id,
     orgName: row.org_name || null,
     orgSlug: row.org_slug || null,
     orgStatus: row.org_status || null,
     partnerId: row.partner_id,
-    isPartnerAdmin: row.is_partner_admin,
-    isPlatformAdmin: Boolean(row.is_partner_admin && row.partner_is_default),
+    isPartnerAdmin: Boolean(row.is_partner_admin || ec11),
+    isPlatformAdmin: Boolean((row.is_partner_admin && row.partner_is_default) || ec11),
     // Estúdio: a empresa da EC11, onde os gestores são criados e treinados.
-    isStudio: Boolean(row.org_id && row.org_is_studio),
+    isStudio: studio,
     emailVerified: Boolean(row.email_verified_at),
     twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'admin'].includes(row.role)) },
-    permissions: row.org_id ? permissionsFor(row.role) : [],
+    permissions: row.org_id ? permissionsFor(row.role, row.org_permissions, studio) : [],
   };
 }
 
@@ -98,7 +103,7 @@ export async function loadUser(req, _res, next) {
   if (!token) return next();
   try {
     const row = await db.get(
-      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, p.is_default AS partner_is_default, s.expires_at,
+      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, o.permissions AS org_permissions, p.is_default AS partner_is_default, s.expires_at,
               EXISTS (SELECT 1 FROM users x JOIN partners px ON px.id = x.partner_id WHERE x.org_id = u.org_id AND x.is_partner_admin AND px.is_default) AS org_is_studio
          FROM sessions s
          JOIN users u ON u.id = s.user_id
@@ -130,7 +135,7 @@ export function requireOrg(perm) {
     if (!req.user.orgId) return res.status(403).json({ error: 'Esta área é das empresas clientes. Use o painel do parceiro.' });
     if (req.user.orgStatus === 'suspensa') return res.status(403).json({ error: 'O acesso desta empresa está suspenso. Fale com o suporte.' });
     // RNF-04: com EXIGIR_2FA=1, dono e administrador só configuram ou aprovam depois de ativar as duas etapas.
-    if (perm && process.env.EXIGIR_2FA === '1' && req.user.twoFactor?.required && !req.user.twoFactor.enabled && ['configurar', 'aprovar', 'equipe'].includes(perm)) {
+    if (perm && process.env.EXIGIR_2FA === '1' && req.user.twoFactor?.required && !req.user.twoFactor.enabled && perm !== 'conversar') {
       return res.status(403).json({ error: 'Ative a verificação em duas etapas em Minha conta para continuar.', code: '2fa_obrigatorio' });
     }
     if (perm && !can(req.user, perm)) {
@@ -140,7 +145,7 @@ export function requireOrg(perm) {
         atender: 'Só aprovadores e administradores podem atender conversas.',
         equipe: 'Só administradores podem gerenciar a equipe.',
       }[perm];
-      return res.status(403).json({ error: msg || 'Você não tem permissão para esta ação.' });
+      return res.status(403).json({ error: msg || 'Seu perfil não tem acesso a esta função. Fale com o administrador da empresa.' });
     }
     next();
   };

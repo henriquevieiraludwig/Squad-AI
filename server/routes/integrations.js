@@ -72,7 +72,7 @@ export function registerIntegrationRoutes(app) {
 
   // ---------- WhatsApp: modelo de abertura (para falar com quem não escreveu nas últimas 24h) ----------
 
-  app.post('/api/integrations/whatsapp/opening-template', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/integrations/whatsapp/opening-template', requireOrg('integracoes'), h(async (req, res) => {
     const row = await getIntegration(req.user.orgId, 'whatsapp');
     if (!row) return res.status(404).json({ error: 'Conecte o WhatsApp primeiro.' });
     let creds = decrypt(row.credentials_enc);
@@ -87,7 +87,7 @@ export function registerIntegrationRoutes(app) {
 
   // ---------- OAuth (Microsoft 365, Google Workspace, Slack) ----------
 
-  app.post('/api/integrations/:provider/oauth', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/integrations/:provider/oauth', requireOrg('integracoes'), h(async (req, res) => {
     const { provider } = req.params;
     if (isComingSoon(provider)) return res.status(409).json({ error: `A integração com ${PROVIDER_BY_ID[provider].name} está em andamento e ainda não pode ser conectada.` });
     const oauth = connectors[provider]?.oauth;
@@ -135,7 +135,7 @@ export function registerIntegrationRoutes(app) {
 
   // ---------- Conexão por token (Telegram, WhatsApp) ----------
 
-  app.post('/api/integrations/:provider', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/integrations/:provider', requireOrg('integracoes'), h(async (req, res) => {
     const { provider } = req.params;
     if (isComingSoon(provider)) return res.status(409).json({ error: `A integração com ${PROVIDER_BY_ID[provider].name} está em andamento e ainda não pode ser conectada.` });
     const tokenImpl = connectors[provider]?.token;
@@ -153,12 +153,12 @@ export function registerIntegrationRoutes(app) {
     res.status(201).json({ ok: true, accountLabel, warning: warning || null });
   }));
 
-  app.delete('/api/integrations/:provider', requireOrg('configurar'), h(async (req, res) => {
+  app.delete('/api/integrations/:provider', requireOrg('integracoes'), h(async (req, res) => {
     await disconnect(req.user.orgId, req.params.provider);
     res.json({ ok: true });
   }));
 
-  app.put('/api/channels/:provider', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/channels/:provider', requireOrg('integracoes'), h(async (req, res) => {
     const { provider } = req.params;
     if (!PROVIDER_BY_ID[provider]?.channel) return res.status(404).json({ error: 'Este canal não recebe mensagens.' });
     if (!(await getIntegration(req.user.orgId, provider))) return res.status(409).json({ error: 'Conecte o canal antes de escolher o agente.' });

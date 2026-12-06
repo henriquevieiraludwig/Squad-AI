@@ -35,7 +35,7 @@ export default function Dados({ user, notify, onChange }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [form, setForm] = useState({ period: mesAnterior(), total: '', file: null, content: '' });
-  const admin = can(user, 'configurar');
+  const admin = can(user, 'dados');
   const approver = can(user, 'aprovar');
 
   const load = useCallback(async () => {

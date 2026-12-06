@@ -56,12 +56,12 @@ function minutesText(c, org, people) {
 }
 
 export function registerConselhoRoutes(app) {
-  app.get('/api/councils', requireOrg('configurar'), hc(async (req, res) => {
+  app.get('/api/councils', requireOrg('conselho'), hc(async (req, res) => {
     const rows = await db.all('SELECT * FROM councils WHERE org_id = $1 ORDER BY month DESC', [req.user.orgId]);
     res.json({ councils: rows.map(view) });
   }));
 
-  app.post('/api/councils', requireOrg('configurar'), hc(async (req, res) => {
+  app.post('/api/councils', requireOrg('conselho'), hc(async (req, res) => {
     const month = checarMes(String(req.body?.month || ''));
     if (await db.get('SELECT 1 FROM councils WHERE org_id = $1 AND month = $2', [req.user.orgId, month])) throw new ConselhoError(`Já existe o Conselho de ${month}.`);
     const r = await db.get('INSERT INTO councils (org_id, month, participants, created_by) VALUES ($1, $2, $3, $4) RETURNING *', [req.user.orgId, month, json([req.user.name]), req.user.id]);
@@ -69,13 +69,13 @@ export function registerConselhoRoutes(app) {
     res.status(201).json({ council: view(r) });
   }));
 
-  app.get('/api/councils/:id', requireOrg('configurar'), hc(async (req, res) => {
+  app.get('/api/councils/:id', requireOrg('conselho'), hc(async (req, res) => {
     const c = await load(req);
     const numbers = c.status === 'fechada' ? c.numbers : await leituraFinanceira(req.user.orgId, c.month);
     res.json({ council: { ...view(c), numbers } });
   }));
 
-  app.put('/api/councils/:id', requireOrg('configurar'), hc(async (req, res) => {
+  app.put('/api/councils/:id', requireOrg('conselho'), hc(async (req, res) => {
     const c = await load(req);
     if (c.status === 'fechada') throw new ConselhoError('Esta ata já foi fechada e não muda mais.');
     const d = limparRascunho({ participantes: req.body?.participants, pauta: req.body?.agenda, notas: req.body?.notes, decisoes: req.body?.decisions });
@@ -84,7 +84,7 @@ export function registerConselhoRoutes(app) {
   }));
 
   // Fechar a ata: valida, guarda os números do mês e cria as tarefas (estado 2, agenda).
-  app.post('/api/councils/:id/close', requireOrg('configurar'), hc(async (req, res) => {
+  app.post('/api/councils/:id/close', requireOrg('conselho'), hc(async (req, res) => {
     const c = await load(req);
     const equipe = (await db.all('SELECT id FROM users WHERE org_id = $1', [req.user.orgId])).map((u) => u.id);
     const tarefas = fecharAta({ status: c.status, participantes: c.participants, decisoes: c.decisions }, { equipe });
@@ -107,7 +107,7 @@ export function registerConselhoRoutes(app) {
     res.json({ ok: true, tasks: decisions.map((d) => d.taskId) });
   }));
 
-  app.get('/api/councils/:id/minutes', requireOrg('configurar'), hc(async (req, res) => {
+  app.get('/api/councils/:id/minutes', requireOrg('conselho'), hc(async (req, res) => {
     const c = await load(req);
     const [org, people] = await Promise.all([db.get('SELECT name FROM organizations WHERE id = $1', [req.user.orgId]), db.all('SELECT id, name FROM users WHERE org_id = $1', [req.user.orgId])]);
     res.json({ status: c.status, text: minutesText(view(c), org.name, people) });

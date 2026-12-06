@@ -63,7 +63,7 @@ export default function Inicio({ user }) {
 
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
-      {d && <Relatorios d={d} canConfig={can(user, 'configurar')} canApprove={can(user, 'aprovar')} />}
+      {d && <Relatorios d={d} canConfig={can(user, 'dados')} canApprove={can(user, 'aprovar')} />}
       {d && (
         <div className="pgrid2">
           <section className="panel">
@@ -83,7 +83,7 @@ export default function Inicio({ user }) {
           </section>
         </div>
       )}
-      {can(user, 'configurar') && (
+      {user.isStudio && (
         <div style={{ marginTop: 16 }}>
           <UsageReport />
         </div>

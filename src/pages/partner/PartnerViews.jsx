@@ -4,7 +4,7 @@ import { useBrandControl } from '../../brand.jsx';
 import { IconPlus, IconTrash, IconCopy } from '../../components/Icons.jsx';
 import { MODULOS, CONSELHOS, DEFAULT_MODULES } from '../../../shared/planos.js';
 import { useAuth } from '../../auth.jsx';
-import { GestoresDialog } from './EstudioViews.jsx';
+import { AcessosDialog } from './EstudioViews.jsx';
 import { PageHead, SearchInput, FilterChips, EmptyState, ErrorState, LoadingRows, formatDate, fmtNumber } from '../platform/common.jsx';
 
 const LIMIT_FIELDS = [
@@ -143,7 +143,7 @@ export function Clients({ pid, partner, notify }) {
               <thead>
                 <tr>
                   <th scope="col">Empresa</th>
-                  <th scope="col">Responsável</th>
+                  <th scope="col">Administrador</th>
                   <th scope="col" className="num">
                     Mensagens no mês
                   </th>
@@ -172,7 +172,8 @@ export function Clients({ pid, partner, notify }) {
                         )}
                       </td>
                       <td>
-                        {c.ownerEmail}
+                        {c.ownerName && <strong>{c.ownerName}</strong>}
+                        <span className={c.ownerName ? 'muted cell-sub' : ''}>{c.ownerEmail}</span>
                         {c.ownerPending && <span className="muted cell-sub">Convite pendente</span>}
                       </td>
                       <td className="num tabular">
@@ -194,7 +195,7 @@ export function Clients({ pid, partner, notify }) {
                       <td className="num">
                         {user?.isPlatformAdmin && (
                           <button className="btn btn-ghost btn-sm" onClick={() => setGestores(c)}>
-                            Gestores
+                            Acessos
                           </button>
                         )}
                         <button className="btn btn-secondary btn-sm" onClick={() => setDialog({ mode: 'editar', client: c })}>
@@ -212,7 +213,7 @@ export function Clients({ pid, partner, notify }) {
       )}
 
       {gestores && (
-        <GestoresDialog
+        <AcessosDialog
           client={gestores}
           onClose={() => setGestores(null)}
           onDone={(msg) => {
@@ -402,7 +403,6 @@ export function BrandSettings({ pid, partner, reload, notify }) {
     privacyUrl: partner.brand.privacyUrl,
     senderName: partner.brand.senderName,
     showPoweredBy: partner.brand.showPoweredBy,
-    allowSignup: partner.settings.allowSignup,
     defaultLimits: { ...partner.settings.defaultLimits },
   }));
   const [fields, setFields] = useState({});
@@ -516,12 +516,9 @@ export function BrandSettings({ pid, partner, reload, notify }) {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>Cadastro e plano padrão</h2>
+              <h2>Plano padrão</h2>
+              <p className="panel-sub">Não há cadastro aberto: cada empresa é criada em Clientes, com convite ao administrador.</p>
             </div>
-            <label className="check-line">
-              <input type="checkbox" checked={v.allowSignup} onChange={(e) => set('allowSignup', e.target.checked)} />
-              Permitir que empresas criem conta sozinhas pelo site
-            </label>
             {!partner.isPlatform && (
               <label className="check-line">
                 <input type="checkbox" checked={v.showPoweredBy} onChange={(e) => set('showPoweredBy', e.target.checked)} />
@@ -564,7 +561,7 @@ export function BrandSettings({ pid, partner, reload, notify }) {
             <p className="preview-title">
               Gestão executada, <span>com gestores de IA.</span>
             </p>
-            <span className="preview-btn">Criar conta da empresa</span>
+            <span className="preview-btn">Entrar</span>
             <div className="preview-band">
               <strong>2 ações esperam sua aprovação</strong>
               <span className="preview-btn">Revisar</span>

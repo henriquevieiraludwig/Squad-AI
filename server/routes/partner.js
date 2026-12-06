@@ -148,7 +148,7 @@ export function registerPartnerRoutes(app) {
     }
     if (b.senderName !== undefined) brand.senderName = clean(b.senderName, 60);
     if (b.showPoweredBy !== undefined) brand.showPoweredBy = Boolean(b.showPoweredBy);
-    if (b.allowSignup !== undefined) settings.allowSignup = Boolean(b.allowSignup);
+    // Cadastro aberto não existe mais: as empresas nascem pelo console, com convite ao administrador.
     if (b.defaultLimits) settings.defaultLimits = { ...settings.defaultLimits, ...cleanLimits(b.defaultLimits) };
 
     await db.run('UPDATE partners SET name = $2, brand = $3, settings = $4 WHERE id = $1', [p.id, name, json(brand), json(settings)]);
@@ -228,6 +228,7 @@ export function registerPartnerRoutes(app) {
               (SELECT COUNT(*)::int FROM usage_events e WHERE e.org_id = o.id AND e.created_at >= date_trunc('month', now())) AS messages,
               (SELECT COALESCE(SUM(e.input_tokens + e.output_tokens), 0)::int FROM usage_events e WHERE e.org_id = o.id AND e.created_at >= date_trunc('month', now())) AS tokens,
               (SELECT u.email FROM users u WHERE u.org_id = o.id AND u.role = 'owner' LIMIT 1) AS owner_email,
+              (SELECT u.name FROM users u WHERE u.org_id = o.id AND u.role = 'owner' LIMIT 1) AS owner_name,
               (SELECT t.email FROM tokens t WHERE t.org_id = o.id AND t.kind = 'convite' AND t.role = 'owner' AND t.used_at IS NULL LIMIT 1) AS pending_owner
          FROM organizations o WHERE o.partner_id = $1 ORDER BY o.created_at DESC`,
       [p.id],
@@ -248,6 +249,7 @@ export function registerPartnerRoutes(app) {
         messages: o.messages,
         tokens: o.tokens,
         ownerEmail: o.owner_email || o.pending_owner || '',
+        ownerName: o.owner_name || '',
         ownerPending: !o.owner_email && Boolean(o.pending_owner),
         limits: { ...defaults, ...o.limits },
         customLimits: o.limits,

@@ -121,9 +121,9 @@ export default function Login() {
 
       {brand.isPlatform && (
         <div className="auth-new">
-          <p>Ainda não usa o PENN?</p>
-          <Link to="/criar-conta" className="auth-new-link">
-            Criar a conta da empresa
+          <p>Ainda não usa o PENN? O acesso é criado pela EC11.</p>
+          <Link to="/contato" className="auth-new-link">
+            Falar com a EC11
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>

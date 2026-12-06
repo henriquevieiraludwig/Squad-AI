@@ -4,7 +4,8 @@ import { db } from '../db.js';
 import { requireOrg, destroyUserSessions } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
-import { requireStudio, modelos, liberados, definirLiberados } from '../estudio.js';
+import { requireStudio, modelos, liberados, definirLiberados, isStudioOrg, studioOrgIds } from '../estudio.js';
+import { CAPACIDADES, PERFIS_CLIENTE, matrizEfetiva, limparMatriz } from '../../shared/permissoes.js';
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -111,6 +112,33 @@ export function registerEstudioRoutes(app) {
     }
   }));
 
+  // ---------- Matriz de permissões do cliente (console da EC11) ----------
+  // O cliente não vê esta matriz nem quem da EC11 mexeu nela: no log dele aparece só "EC11".
+  app.get('/api/platform/orgs/:orgId/acessos', requirePlatform, h(async (req, res) => {
+    const org = await db.get('SELECT id, name, permissions FROM organizations WHERE id = $1', [Number(req.params.orgId)]);
+    if (!org) return res.status(404).json({ error: 'Empresa não encontrada.' });
+    const adm = await db.get("SELECT name, email FROM users WHERE org_id = $1 AND role = 'owner' ORDER BY id LIMIT 1", [org.id]);
+    res.json({
+      org: { id: org.id, name: org.name },
+      administrador: adm || null,
+      studio: await isStudioOrg(org.id),
+      capacidades: CAPACIDADES,
+      perfis: PERFIS_CLIENTE,
+      matriz: matrizEfetiva(org.permissions),
+      personalizada: Boolean(org.permissions),
+    });
+  }));
+
+  app.put('/api/platform/orgs/:orgId/acessos', requirePlatform, h(async (req, res) => {
+    const org = await db.get('SELECT id, permissions FROM organizations WHERE id = $1', [Number(req.params.orgId)]);
+    if (!org) return res.status(404).json({ error: 'Empresa não encontrada.' });
+    if (await isStudioOrg(org.id)) return res.status(400).json({ error: 'Na EC11 todos são proprietários e podem tudo.' });
+    const nova = req.body?.padrao ? null : limparMatriz(req.body?.matriz);
+    await db.run('UPDATE organizations SET permissions = $2 WHERE id = $1', [org.id, nova ? JSON.stringify(nova) : null]);
+    await audit({ orgId: org.id, actorType: 'pessoa', actorId: null, actorLabel: 'EC11', action: nova ? 'ajustou as permissões dos perfis' : 'voltou as permissões ao padrão', entity: 'organizacao', entityId: org.id, before: { matriz: matrizEfetiva(org.permissions) }, after: { matriz: matrizEfetiva(nova) } });
+    res.json({ matriz: matrizEfetiva(nova), personalizada: Boolean(nova) });
+  }));
+
   // ---------- Pessoas: procurar e mudar de empresa (console da EC11) ----------
   app.get('/api/platform/users', requirePlatform, h(async (req, res) => {
     const q = `%${clean(req.query.q, 80).toLowerCase()}%`;
@@ -131,7 +159,9 @@ export function registerEstudioRoutes(app) {
     const dest = await db.get('SELECT id, name FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.body?.orgId), req.user.partnerId]);
     if (!dest) return res.status(400).json({ error: 'Escolha a empresa de destino.' });
     if (u.org_id === dest.id) return res.status(400).json({ error: `${u.name} já está na ${dest.name}.` });
-    const role = ROLES_OK.includes(req.body?.role) ? req.body.role : 'admin';
+    const destStudio = await isStudioOrg(dest.id);
+    // Na EC11 todos são proprietários; no cliente, o perfil escolhido (padrão: administrador).
+    const role = destStudio ? 'owner' : ROLES_OK.includes(req.body?.role) ? req.body.role : 'admin';
     const origem = u.org_id ? await db.get('SELECT id, name FROM organizations WHERE id = $1', [u.org_id]) : null;
     // A empresa de origem não pode ficar sem dono se ainda tiver outras pessoas.
     if (origem && u.role === 'owner') {
@@ -141,8 +171,8 @@ export function registerEstudioRoutes(app) {
     }
     await db.run('UPDATE users SET org_id = $2, role = $3, superior_id = NULL WHERE id = $1', [u.id, dest.id, role]);
     await destroyUserSessions(u.id);
-    await audit({ orgId: dest.id, actorType: 'pessoa', actorId: req.user.id, actorLabel: `${req.user.name} (EC11)`, action: `trouxe ${u.name} de outra empresa`, entity: 'pessoa', entityId: u.id, after: { de: origem?.name || null, papel: role } });
-    if (origem) await audit({ orgId: origem.id, actorType: 'pessoa', actorId: req.user.id, actorLabel: `${req.user.name} (EC11)`, action: `levou ${u.name} para outra empresa`, entity: 'pessoa', entityId: u.id });
+    await audit({ orgId: dest.id, actorType: 'pessoa', actorId: req.user.id, actorLabel: destStudio ? `${req.user.name} (EC11)` : 'EC11', action: `trouxe ${u.name} de outra empresa`, entity: 'pessoa', entityId: u.id, after: { de: origem?.name || null, papel: role } });
+    if (origem) await audit({ orgId: origem.id, actorType: 'pessoa', actorId: req.user.id, actorLabel: (await isStudioOrg(origem.id)) ? `${req.user.name} (EC11)` : 'EC11', action: `levou ${u.name} para outra empresa`, entity: 'pessoa', entityId: u.id });
     const vazia = origem ? (await db.get('SELECT COUNT(*)::int AS n FROM users WHERE org_id = $1', [origem.id])).n === 0 : false;
     res.json({ ok: true, origemVazia: vazia ? { id: origem.id, name: origem.name } : null });
   }));
@@ -150,6 +180,7 @@ export function registerEstudioRoutes(app) {
   // Empresas para o destino da mudança.
   app.get('/api/platform/orgs', requirePlatform, h(async (req, res) => {
     const rows = await db.all('SELECT id, name FROM organizations WHERE partner_id = $1 ORDER BY name', [req.user.partnerId]);
-    res.json({ orgs: rows });
+    const st = await studioOrgIds();
+    res.json({ orgs: rows.map((o) => ({ ...o, isStudio: st.includes(o.id) })) });
   }));
 }

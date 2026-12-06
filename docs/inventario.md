@@ -7,7 +7,7 @@ Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documenta
 |---|---|---|---|
 | Empresa isolada, equipe e convites | 1 | Existe | `organizations`, `users`, convites; isolamento testado em `test/penn.test.js` (RN-10) e testes antigos |
 | Mapa de responsáveis e superior imediato | 1 | Existe | `users.job_title/area/superior_id`, `/api/people`, tela Equipe |
-| Perfis e permissões | 1 | Parcial | 4 perfis (owner, admin, approver, member). Faltam os atores próprios do PENN e a comunicação por pessoa |
+| Perfis e permissões | 1 | Existe | EC11: só proprietários (todos administram a plataforma). Cliente: administrador principal, administrador, aprovador e membro; a EC11 define por empresa a matriz perfil × função (`shared/permissoes.js`, `organizations.permissions`, `test/mvp/permissoes.test.js`). Falta a comunicação por pessoa |
 | Marca própria e parceiros | 1 | Existe | white label do Squad AI, agora com tokens do PENN |
 | Tokens do PENN no front-end (T-104) | 1 | Existe | `src/styles/global.css`, dashboards claros, logo e ícones |
 | Auditoria imutável | 1 | Existe | `audit_log` com gatilho que nega UPDATE/DELETE; `server/audit.js`; tela Auditoria |
@@ -49,6 +49,9 @@ com `PENN_FASE1=1`; os do recorte ficam em `test/mvp/`.
 Estúdio = empresa em que trabalha um administrador do parceiro principal (a EC11). Lá ficam os modelos dos gestores
 e o material de treino. No console (Clientes → Gestores) a EC11 marca o que cada cliente recebe; desmarcar deixa o
 gestor "retirado" (não responde, histórico guardado). Console → Pessoas move alguém entre empresas (sócios).
+Sem cadastro aberto: o site só tem login; a empresa nasce em Clientes → Novo cliente, com convite ao administrador.
+Clientes → Acessos: gestores liberados + matriz de permissões. No log do cliente a EC11 aparece só como "EC11";
+consumo de tokens e o console ficam só com a EC11.
 
 ## Bloqueado por decisão ou conteúdo externo
 - T-002: API do VHSYS e do STI3 (porta "dado nativo").

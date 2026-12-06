@@ -11,7 +11,7 @@ export default function PennPage({ user, notify }) {
   const [penn, setPenn] = useState(null);
   const [dirs, setDirs] = useState(null);
   const [error, setError] = useState('');
-  const editable = can(user, 'configurar');
+  const editable = can(user, 'diretrizes');
   const load = useCallback(async () => {
     try {
       const [p, d] = await Promise.all([api('/penn'), api('/directives')]);

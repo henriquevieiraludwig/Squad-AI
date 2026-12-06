@@ -102,9 +102,12 @@ describe('estúdio EC11', () => {
     const pessoas = (await ec11.get('/api/people')).body.people;
     const j = pessoas.find((p) => p.name === 'José Luiz');
     assert.ok(j);
-    assert.equal(j.role, 'admin');
+    assert.equal(j.role, 'owner', 'na EC11 todos são proprietários');
     const j2 = P.client();
     await j2.post('/api/auth/login', { email: 'jose@ec11.com', password: 'senhaforte1' });
-    assert.equal((await j2.get('/api/auth/me')).body.user.isStudio, true, 'sócio também treina os gestores');
+    const meJ = (await j2.get('/api/auth/me')).body.user;
+    assert.equal(meJ.isStudio, true, 'sócio também treina os gestores');
+    assert.equal(meJ.isPlatformAdmin, true, 'e administra os clientes no console');
+    assert.equal(meJ.roleLabel, 'Proprietário');
   });
 });

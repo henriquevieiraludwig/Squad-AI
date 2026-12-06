@@ -76,7 +76,7 @@ export default function Plano({ user, notify }) {
           <h1>Plano de ação</h1>
           <p>{tasks.filter((t) => t.state < 6).length} ações em aberto · estado, nível, prazo e evidência</p>
         </div>
-        {can(user, 'aprovar') && (
+        {can(user, 'tarefas') && (
           <div className="page-head-actions">
             <button className="btn btn-primary" onClick={() => setCreating(true)}>
               <IconPlus /> Nova tarefa

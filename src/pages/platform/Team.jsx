@@ -5,10 +5,10 @@ import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
 import { MapaResponsaveis, GestoresAutonomia } from './penn/Mapa.jsx';
 
 const ROLE_HELP = {
-  owner: 'Tudo, inclusive transferir a propriedade.',
-  admin: 'Configura agentes, integrações, contexto e equipe. Aprova ações.',
-  approver: 'Aprova ou recusa ações e atende conversas.',
-  member: 'Conversa com os agentes e acompanha.',
+  owner: 'Responsável pela empresa, inclusive transferir a responsabilidade.',
+  admin: 'Cuida da empresa: equipe, diretrizes, dados e aprovações.',
+  approver: 'Aprova ou recusa pedidos dos gestores e valida tarefas.',
+  member: 'Conversa com os gestores e acompanha.',
 };
 
 export default function Team({ user, notify }) {
@@ -85,10 +85,12 @@ export default function Team({ user, notify }) {
             </div>
             <div className="field">
               <label htmlFor="invite-role">Papel</label>
-              <select id="invite-role" className="input" value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="member">Membro</option>
-                <option value="approver">Aprovador</option>
-                <option value="admin">Administrador</option>
+              <select id="invite-role" className="input" value={data?.studio ? 'owner' : role} onChange={(e) => setRole(e.target.value)} disabled={data?.studio}>
+                {(data?.inviteRoles || ['member', 'approver', 'admin']).map((k) => (
+                  <option key={k} value={k}>
+                    {data?.roles?.[k] || k}
+                  </option>
+                ))}
               </select>
             </div>
             <button type="submit" className="btn btn-primary" disabled={busy || !email}>
@@ -96,11 +98,11 @@ export default function Team({ user, notify }) {
               Enviar convite
             </button>
           </form>
-          <p className="muted invite-help">{ROLE_HELP[role]}</p>
+          <p className="muted invite-help">{data?.studio ? 'Na EC11 todos são proprietários: treinam os gestores e administram os clientes.' : ROLE_HELP[role]}</p>
         </section>
       )}
 
-      {user.role === 'owner' && !DEMO && (
+      {can(user, 'auditoria') && !DEMO && (
         <section className="panel data-export" aria-labelledby="export-title">
           <div>
             <h2 id="export-title">Dados da empresa</h2>
@@ -139,7 +141,7 @@ export default function Team({ user, notify }) {
                     {!m.verified && ', e-mail não confirmado'}
                   </span>
                 </div>
-                {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
+                {manage && !data.studio && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
                   <select
                     className="input input-sm"
                     value={m.role}
@@ -155,7 +157,7 @@ export default function Team({ user, notify }) {
                 ) : (
                   <span className="pill pill-neutral">{m.roleLabel}</span>
                 )}
-                {manage && m.id !== user.id && m.role !== 'owner' &&
+                {manage && m.id !== user.id && (m.role !== 'owner' || data.studio) &&
                   (confirm === `m${m.id}` ? (
                     <span className="confirm-row">
                       <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>

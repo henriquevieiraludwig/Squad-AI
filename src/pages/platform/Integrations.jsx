@@ -46,7 +46,7 @@ const FAMILY = {
 import { can } from '../../auth.jsx';
 
 export default function Integrations({ user, notify, refreshSummary }) {
-  const editable = can(user, 'configurar');
+  const editable = can(user, 'integracoes');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');

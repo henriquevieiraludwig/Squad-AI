@@ -20,6 +20,8 @@ Base: Squad AI (este repositório é uma cópia independente). Idioma do produto
   Nunca troque a `ENCRYPTION_KEY` de um ambiente que já tem dados.
 - Dado divergente vira pendência; não substituir sozinho (RN-08).
 - Regras de negócio não dependem de um modelo específico.
+- EC11 (empresa mãe) está acima do cliente: só ela cria e treina gestores (`server/estudio.js`) e define a matriz de
+  permissões de cada cliente (`shared/permissoes.js`). Rota nova de cliente usa `requireOrg('<função da matriz>')`.
 - O log de auditoria (`audit_log`) é imutável: o banco nega UPDATE e DELETE. Grave com `server/audit.js`.
 
 ## Organização

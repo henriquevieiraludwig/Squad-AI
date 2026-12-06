@@ -51,8 +51,8 @@ const MENU = [
     label: 'Financeiro',
     Icon: IconBank,
     tabs: [
-      { to: '/app/financeiro', label: 'Números do mês', perm: 'aprovar' },
-      { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'configurar' },
+      { to: '/app/financeiro', label: 'Números do mês', perm: 'financeiro' },
+      { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'conselho' },
     ],
   },
   {
@@ -69,7 +69,7 @@ const MENU = [
     tabs: [
       { to: '/app/equipe', label: 'Equipe' },
       { to: '/app/penn', label: 'PENN' },
-      { to: '/app/fundacao', label: 'Fundação', perm: 'configurar' },
+      { to: '/app/fundacao', label: 'Fundação', perm: 'dados' },
       { to: '/app/conhecimento', label: 'Contexto da empresa', perm: 'configurar', studio: true },
     ],
   },
@@ -77,10 +77,10 @@ const MENU = [
     label: 'Configurações',
     Icon: IconSliders,
     tabs: [
-      { to: '/app/agentes', label: 'Gestores', perm: 'configurar' },
-      { to: '/app/integracoes', label: 'Integrações', perm: 'configurar' },
-      { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'configurar' },
-      { to: '/app/auditoria', label: 'Auditoria', perm: 'configurar' },
+      { to: '/app/agentes', label: 'Gestores', perm: 'conversar' },
+      { to: '/app/integracoes', label: 'Integrações', perm: 'integracoes' },
+      { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'agendadas' },
+      { to: '/app/auditoria', label: 'Auditoria', perm: 'auditoria' },
     ],
   },
 ];

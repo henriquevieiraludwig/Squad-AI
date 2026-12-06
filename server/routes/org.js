@@ -4,6 +4,7 @@ import { requireStudio, fonteDoGestor } from '../estudio.js';
 // Rotas da empresa cliente: agentes, equipe, contexto, processos, conversas, aprovações e uso.
 import { db, json } from '../db.js';
 import { requireOrg, rateLimit, ROLES, can } from '../auth.js';
+import { rotuloPerfil } from '../../shared/permissoes.js';
 import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { runAgent, findOrCreateConversation, decideRun, agentToolModes, appendMessage, AgentError } from '../agent/runtime.js';
 import { connectors, credentialsFor, ConnectorError } from '../connectors/index.js';
@@ -275,18 +276,23 @@ export function registerOrgRoutes(app) {
       `SELECT id, email, role, created_at, expires_at FROM tokens WHERE org_id = $1 AND kind = 'convite' AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC`,
       [req.user.orgId],
     );
+    const st = req.user.isStudio;
+    const rotulos = Object.fromEntries(Object.keys(ROLES).map((k) => [k, rotuloPerfil(k, st)]));
     res.json({
-      members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, roleLabel: ROLES[m.role], verified: Boolean(m.email_verified_at), createdAt: m.created_at })),
-      invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, roleLabel: ROLES[i.role], createdAt: i.created_at, expiresAt: i.expires_at })),
-      roles: ROLES,
+      members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, roleLabel: rotulos[m.role], verified: Boolean(m.email_verified_at), createdAt: m.created_at })),
+      invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, roleLabel: rotulos[i.role], createdAt: i.created_at, expiresAt: i.expires_at })),
+      roles: st ? { owner: rotulos.owner } : rotulos,
+      // Na EC11 só se convida proprietário; no cliente, administrador, aprovador ou membro.
+      inviteRoles: st ? ['owner'] : ['member', 'approver', 'admin'],
+      studio: st,
     });
   }));
 
   app.post('/api/team/invites', requireOrg('equipe'), h(async (req, res) => {
     const email = clean(req.body.email).toLowerCase();
-    const role = req.body.role;
+    const role = req.user.isStudio ? 'owner' : req.body.role;
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Use um e-mail válido.', fields: { email: 'E-mail inválido.' } });
-    if (!['admin', 'approver', 'member'].includes(role)) return res.status(400).json({ error: 'Escolha o papel da pessoa.', fields: { role: 'Papel inválido.' } });
+    if (!(req.user.isStudio || ['admin', 'approver', 'member'].includes(role))) return res.status(400).json({ error: 'Escolha o papel da pessoa.', fields: { role: 'Papel inválido.' } });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, email])) {
       return res.status(409).json({ error: 'Este e-mail já tem conta na plataforma.', fields: { email: 'Já tem conta.' } });
     }
@@ -295,7 +301,7 @@ export function registerOrgRoutes(app) {
     await db.run(`DELETE FROM tokens WHERE org_id = $1 AND kind = 'convite' AND email = $2 AND used_at IS NULL`, [req.user.orgId, email]);
     const raw = await createToken({ kind: 'convite', partnerId: req.partner.id, orgId: req.user.orgId, email, role, createdBy: req.user.id, ttlMs: 7 * DAY });
     const accessUrl = req.user.orgSlug ? await accessUrlFor(req.partner, req.user.orgSlug) : null;
-    await sendTemplate(req.partner.id, email, 'invite', [raw, { orgName: req.user.orgName, inviterName: req.user.name, roleLabel: ROLES[role], accessUrl }]);
+    await sendTemplate(req.partner.id, email, 'invite', [raw, { orgName: req.user.orgName, inviterName: req.user.name, roleLabel: rotuloPerfil(role, req.user.isStudio), accessUrl }]);
     res.status(201).json({ ok: true });
   }));
 
@@ -309,6 +315,7 @@ export function registerOrgRoutes(app) {
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     const role = req.body.role;
     if (!['owner', 'admin', 'approver', 'member'].includes(role)) return res.status(400).json({ error: 'Papel inválido.' });
+    if (req.user.isStudio && role !== 'owner') return res.status(400).json({ error: 'Na EC11 todos são proprietários.' });
     if ((target.role === 'owner' || role === 'owner') && req.user.role !== 'owner') return res.status(403).json({ error: 'Só o proprietário pode transferir ou mudar a propriedade.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode mudar o próprio papel. Peça para outro administrador.' });
     await db.tx(async (t) => {
@@ -320,10 +327,11 @@ export function registerOrgRoutes(app) {
   }));
 
   app.delete('/api/team/members/:id', requireOrg('equipe'), h(async (req, res) => {
-    const target = await db.get('SELECT id, role FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    const target = await db.get('SELECT id, role, is_partner_admin FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode remover a si mesmo.' });
-    if (target.role === 'owner') return res.status(400).json({ error: 'Transfira a propriedade antes de remover o proprietário.' });
+    if (req.user.isStudio && target.is_partner_admin) return res.status(400).json({ error: 'Esta pessoa administra a plataforma e não pode ser removida por aqui.' });
+    if (target.role === 'owner' && !req.user.isStudio) return res.status(400).json({ error: 'Transfira a propriedade antes de remover o proprietário.' });
     await db.run('DELETE FROM users WHERE id = $1', [target.id]);
     res.json({ ok: true });
   }));
@@ -684,7 +692,7 @@ export function registerOrgRoutes(app) {
   app.get('/api/usage', requireOrg(), h(async (req, res) => res.json(await usageSummary(req.user.orgId))));
 
   // LGPD: o proprietário baixa todos os dados da empresa guardados na plataforma.
-  app.get('/api/org/export', requireOrg('equipe'), h(async (req, res) => {
+  app.get('/api/org/export', requireOrg('auditoria'), h(async (req, res) => {
     if (req.user.role !== 'owner') return res.status(403).json({ error: 'Só o proprietário pode exportar os dados da empresa.' });
     const o = req.user.orgId;
     const [org, users, agents, docs, processes, conversations, messages, runs, usage, memories] = await Promise.all([

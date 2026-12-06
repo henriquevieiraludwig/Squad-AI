@@ -15,7 +15,7 @@ export function registerScheduleRoutes(app) {
     res.json({ schedules: rows.map(scheduleView) });
   }));
 
-  app.post('/api/schedules', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/schedules', requireOrg('agendadas'), h(async (req, res) => {
     const agent = await db.get('SELECT id FROM agents WHERE id = $1 AND org_id = $2', [Number(req.body?.agentId), req.user.orgId]);
     const { fields, data } = validateSchedule(req.body);
     if (!agent) fields.agentId = 'Escolha o agente.';
@@ -24,7 +24,7 @@ export function registerScheduleRoutes(app) {
     res.status(201).json({ schedule: scheduleView(await db.get(`${SELECT} WHERE s.id = $1`, [row.id])) });
   }));
 
-  app.put('/api/schedules/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.put('/api/schedules/:id', requireOrg('agendadas'), h(async (req, res) => {
     const current = await db.get('SELECT * FROM agent_schedules WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!current) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     // Pausar/retomar sem mandar o resto.
@@ -56,14 +56,14 @@ export function registerScheduleRoutes(app) {
     res.json({ schedule: scheduleView(await db.get(`${SELECT} WHERE s.id = $1`, [current.id])) });
   }));
 
-  app.delete('/api/schedules/:id', requireOrg('configurar'), h(async (req, res) => {
+  app.delete('/api/schedules/:id', requireOrg('agendadas'), h(async (req, res) => {
     const r = await db.get('DELETE FROM agent_schedules WHERE id = $1 AND org_id = $2 RETURNING id', [Number(req.params.id), req.user.orgId]);
     if (!r) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     res.json({ ok: true });
   }));
 
   // Executa agora, sem mudar o próximo horário.
-  app.post('/api/schedules/:id/run', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/schedules/:id/run', requireOrg('agendadas'), h(async (req, res) => {
     const s = await db.get('SELECT id FROM agent_schedules WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     await enqueue('tarefa_agendada', { scheduleId: s.id });

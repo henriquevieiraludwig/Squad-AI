@@ -11,7 +11,7 @@ const ROLE = { owner: 'Dono(a), aprovador(a)', admin: 'Administrador(a)', approv
 export function MapaResponsaveis({ user, notify }) {
   const [people, setPeople] = useState(null);
   const [editing, setEditing] = useState(null);
-  const editable = can(user, 'configurar');
+  const editable = can(user, 'equipe');
   const load = useCallback(() => api('/people').then((r) => setPeople(r.people)), []);
   useEffect(() => {
     load();

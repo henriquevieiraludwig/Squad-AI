@@ -9,7 +9,6 @@ import Contato from './pages/site/Contato.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
 import { useBrand } from './brand.jsx';
 import Login from './pages/Login.jsx';
-import Signup from './pages/Signup.jsx';
 import Platform from './pages/Platform.jsx';
 import PartnerConsole from './pages/partner/PartnerConsole.jsx';
 import { ForgotPassword, ResetPassword, VerifyEmail, AcceptInvite } from './pages/AccountPages.jsx';
@@ -25,7 +24,7 @@ export default function App() {
     <>
       {DEMO && (
         <p className="demo-banner">
-          Versão de demonstração do PENN App. Os dados ficam salvos só neste navegador. <Link to="/criar-conta">Experimentar</Link>
+          Versão de demonstração do PENN App. Os dados ficam salvos só neste navegador. <Link to="/entrar">Entrar</Link>
         </p>
       )}
       {newVersion && (
@@ -51,7 +50,8 @@ export default function App() {
         <Route path="/entrar" element={guest(<Login />)} />
         <Route path="/acesso/:slug" element={guest(<Login />)} />
         <Route path="/d/:token" element={<PublicDashboard />} />
-        <Route path="/criar-conta" element={guest(<Signup />)} />
+        {/* Sem cadastro aberto: endereço antigo leva ao login. */}
+        <Route path="/criar-conta" element={<Navigate to="/entrar" replace />} />
         <Route path="/esqueci-senha" element={guest(<ForgotPassword />)} />
         <Route path="/redefinir-senha" element={<ResetPassword />} />
         <Route path="/confirmar-email" element={<VerifyEmail />} />

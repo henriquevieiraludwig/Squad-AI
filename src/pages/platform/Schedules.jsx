@@ -24,7 +24,7 @@ const today = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0
 const empty = (agentId) => ({ agentId: agentId || '', title: '', instruction: '', frequency: 'diario', runTime: '08:00', weekdays: [1], dayOfMonth: 1, runDate: today(), notifyEmail: true, active: true });
 
 export default function Schedules({ user, agents, notify }) {
-  const editable = can(user, 'configurar');
+  const editable = can(user, 'agendadas');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);

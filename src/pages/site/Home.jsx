@@ -363,13 +363,13 @@ export default function Home() {
             <p className="a-up d2">Gestores de IA acompanham o caixa, organizam despesas, cobram tarefas e preparam o conselho. Nada sai sem a sua aprovação.</p>
             <div className="ss-hero-ctas a-up d3">
               <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-                Criar conta
+                Falar com a EC11
               </Link>
               <Link to={VER_APP} className="ss-btn ss-btn-outline-light btn">
                 Ver o app funcionando
               </Link>
             </div>
-            <small className="ss-hero-note a-up d3">7 perguntas · 5 a 10 minutos · sem compromisso</small>
+            <small className="ss-hero-note a-up d3">Acesso criado pela EC11 · sem compromisso</small>
           </div>
           <div className="a-up d4">
             <HeroLaptop />

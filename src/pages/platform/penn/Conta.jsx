@@ -129,7 +129,7 @@ function DuasEtapas({ user, notify, refresh }) {
 }
 
 function Privacidade({ user, notify }) {
-  const admin = can(user, 'configurar');
+  const admin = can(user, 'auditoria');
   const equipe = can(user, 'equipe');
   const [reqs, setReqs] = useState([]);
   const [people, setPeople] = useState([]);

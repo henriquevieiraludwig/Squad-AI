@@ -1,12 +1,16 @@
-// Console da EC11: quais gestores cada cliente recebe e mudança de pessoa entre empresas.
+// Console da EC11: acessos de cada cliente (gestores e matriz de permissões) e mudança de pessoa entre empresas.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { PageHead, SearchInput, EmptyState } from '../platform/common.jsx';
 
-export function GestoresDialog({ client, onClose, onDone }) {
+// Acessos de um cliente, definidos pela EC11: quais gestores ele recebe e o que cada perfil pode fazer.
+// O cliente não vê esta tela nem a matriz; ele só percebe o que está liberado para ele.
+export function AcessosDialog({ client, onClose, onDone }) {
   const ref = useRef(null);
   const [modelos, setModelos] = useState(null);
   const [marcados, setMarcados] = useState([]);
+  const [ac, setAc] = useState(null); // { administrador, studio, capacidades, perfis, matriz, personalizada }
+  const [matriz, setMatriz] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -14,9 +18,14 @@ export function GestoresDialog({ client, onClose, onDone }) {
     ref.current?.showModal();
     (async () => {
       try {
-        const [m, l] = await Promise.all([api('/platform/gestores'), api(`/platform/orgs/${client.id}/gestores`)]);
-        setModelos(m.modelos);
-        setMarcados(l.liberados);
+        const a = await api(`/platform/orgs/${client.id}/acessos`);
+        setAc(a);
+        setMatriz(a.matriz);
+        if (!a.studio) {
+          const [m, l] = await Promise.all([api('/platform/gestores'), api(`/platform/orgs/${client.id}/gestores`)]);
+          setModelos(m.modelos);
+          setMarcados(l.liberados);
+        } else setModelos([]);
       } catch (err) {
         setError(err.message);
         setModelos([]);
@@ -24,7 +33,9 @@ export function GestoresDialog({ client, onClose, onDone }) {
     })();
   }, [client.id]);
 
-  const toggle = (id) => setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+  const toggleGestor = (id) => setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+  const toggleCelula = (perfil, cap) =>
+    setMatriz((m) => ({ ...m, [perfil]: m[perfil].includes(cap) ? m[perfil].filter((x) => x !== cap) : [...m[perfil], cap] }));
 
   async function salvar(e) {
     e.preventDefault();
@@ -32,22 +43,45 @@ export function GestoresDialog({ client, onClose, onDone }) {
     setError('');
     try {
       const r = await api(`/platform/orgs/${client.id}/gestores`, { method: 'PUT', body: { modelos: marcados } });
+      await api(`/platform/orgs/${client.id}/acessos`, { method: 'PUT', body: { matriz } });
       const partes = [];
       if (r.liberados?.length) partes.push(`liberados: ${r.liberados.join(', ')}`);
       if (r.retirados?.length) partes.push(`retirados: ${r.retirados.join(', ')}`);
-      onDone(partes.length ? `${client.name}: ${partes.join('; ')}.` : 'Nada mudou.');
+      onDone(`Acessos de ${client.name} salvos${partes.length ? ` (${partes.join('; ')})` : ''}.`);
     } catch (err) {
       setError(err.message);
       setBusy(false);
     }
   }
 
+  async function voltarPadrao() {
+    setBusy(true);
+    try {
+      const r = await api(`/platform/orgs/${client.id}/acessos`, { method: 'PUT', body: { padrao: true } });
+      setMatriz(r.matriz);
+      setAc((a) => ({ ...a, personalizada: false }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby="gestores-title">
+    <dialog ref={ref} className="dialog dialog-wide" onClose={onClose} aria-labelledby="acessos-title">
       <form onSubmit={salvar}>
         <div className="dialog-head">
-          <h2 id="gestores-title">Gestores de {client.name}</h2>
-          <p>O cliente usa os gestores marcados, sempre na versão mais nova que a EC11 treinou. Ao desmarcar, o gestor sai da empresa e para de responder; o histórico fica guardado.</p>
+          <h2 id="acessos-title">Acessos de {client.name}</h2>
+          <p>
+            {ac?.administrador ? (
+              <>
+                Administrador: <b>{ac.administrador.name}</b> · {ac.administrador.email}.{' '}
+              </>
+            ) : client.ownerEmail ? (
+              <>Administrador convidado: {client.ownerEmail}. </>
+            ) : null}
+            Ele controla a empresa dele dentro do que a EC11 liberar aqui.
+          </p>
         </div>
         <div className="dialog-body">
           {error && (
@@ -55,32 +89,77 @@ export function GestoresDialog({ client, onClose, onDone }) {
               {error}
             </div>
           )}
-          {!modelos && <div className="skeleton" style={{ height: 120 }} />}
-          {modelos?.length === 0 && !error && <p className="muted">Nenhum gestor criado na empresa da EC11 ainda.</p>}
-          {modelos?.length > 0 && (
-            <fieldset className="plan-picker">
-              <legend className="label">Gestores da EC11</legend>
-              {modelos.map((m) => (
-                <label key={m.id} className="check-line" htmlFor={`g-${m.id}`}>
-                  <input id={`g-${m.id}`} type="checkbox" checked={marcados.includes(m.id)} onChange={() => toggle(m.id)} />
-                  <span>
-                    <b>{m.name}</b>{' '}
-                    <span className="muted">
-                      · {m.area} · {m.skills} {m.skills === 1 ? 'skill ativa' : 'skills ativas'}
+          {!ac && !error && <div className="skeleton" style={{ height: 160 }} />}
+          {ac?.studio && <p className="muted">Esta é a empresa da EC11: todos são proprietários, treinam os gestores e administram os clientes.</p>}
+
+          {ac && !ac.studio && (
+            <>
+              <fieldset className="plan-picker">
+                <legend className="label">Gestores liberados</legend>
+                <p className="muted acessos-help">O cliente usa os gestores marcados, sempre na versão mais nova que a EC11 treinou. Ao desmarcar, o gestor para de responder; o histórico fica guardado.</p>
+                {modelos?.length === 0 && <p className="muted">Nenhum gestor criado na empresa da EC11 ainda.</p>}
+                {modelos?.map((m) => (
+                  <label key={m.id} className="check-line" htmlFor={`g-${m.id}`}>
+                    <input id={`g-${m.id}`} type="checkbox" checked={marcados.includes(m.id)} onChange={() => toggleGestor(m.id)} />
+                    <span>
+                      <b>{m.name}</b>{' '}
+                      <span className="muted">
+                        · {m.area} · {m.skills} {m.skills === 1 ? 'skill ativa' : 'skills ativas'}
+                      </span>
                     </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+                  </label>
+                ))}
+              </fieldset>
+
+              <fieldset className="plan-picker">
+                <legend className="label">Permissões por perfil</legend>
+                <p className="muted acessos-help">
+                  O administrador principal segue a coluna Administrador. {ac.personalizada ? 'Esta empresa tem permissões próprias.' : 'Esta empresa usa o padrão.'}
+                </p>
+                <div className="table-wrap">
+                  <table className="data-table matriz-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Função</th>
+                        {ac.perfis.map((p) => (
+                          <th key={p.id} scope="col" className="matriz-col">
+                            {p.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ac.capacidades.map((c) => (
+                        <tr key={c.id}>
+                          <th scope="row">{c.label}</th>
+                          {ac.perfis.map((p) => (
+                            <td key={p.id} className="matriz-col">
+                              <input type="checkbox" aria-label={`${p.label}: ${c.label}`} checked={Boolean(matriz?.[p.id]?.includes(c.id))} onChange={() => toggleCelula(p.id, c.id)} />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {ac.personalizada && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={voltarPadrao} disabled={busy}>
+                    Voltar ao padrão
+                  </button>
+                )}
+              </fieldset>
+            </>
           )}
         </div>
         <div className="dialog-foot">
           <button type="button" className="btn btn-ghost" onClick={() => ref.current?.close()}>
-            Cancelar
+            {ac?.studio ? 'Fechar' : 'Cancelar'}
           </button>
-          <button className="btn btn-primary" disabled={busy || !modelos?.length}>
-            Salvar
-          </button>
+          {ac && !ac.studio && (
+            <button className="btn btn-primary" disabled={busy || !matriz}>
+              Salvar acessos
+            </button>
+          )}
         </div>
       </form>
     </dialog>
@@ -89,7 +168,6 @@ export function GestoresDialog({ client, onClose, onDone }) {
 
 const PAPEIS = [
   ['admin', 'Administrador'],
-  ['owner', 'Dono'],
   ['approver', 'Aprovador'],
   ['member', 'Membro'],
 ];
@@ -180,13 +258,17 @@ export function Pessoas({ notify }) {
                               </option>
                             ))}
                         </select>
-                        <select className="input" aria-label={`Papel de ${u.name}`} value={d.role || 'admin'} onChange={(e) => set({ role: e.target.value })} style={{ marginTop: 6 }}>
-                          {PAPEIS.map(([v, l]) => (
-                            <option key={v} value={v}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
+                        {orgs.find((o) => o.id === Number(d.orgId))?.isStudio ? (
+                          <span className="muted cell-sub">Entra como proprietário da EC11</span>
+                        ) : (
+                          <select className="input" aria-label={`Perfil de ${u.name}`} value={d.role || 'admin'} onChange={(e) => set({ role: e.target.value })} style={{ marginTop: 6 }}>
+                            {PAPEIS.map(([v, l]) => (
+                              <option key={v} value={v}>
+                                {l}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </td>
                       <td className="num">
                         <button className="btn btn-secondary btn-sm" disabled={busy === u.id || !d.orgId} onClick={() => mover(u)}>

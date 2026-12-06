@@ -81,7 +81,7 @@ export async function definirLiberados(orgId, templateIds, actor) {
     }
   }
   if (add.length || rem.length) {
-    await audit({ orgId, actorType: 'pessoa', actorId: actor?.id ?? null, actorLabel: `${actor?.name || 'EC11'} (EC11)`, action: 'mudou os gestores liberados', entity: 'agent', after: { liberados: add, retirados: rem } });
+    await audit({ orgId, actorType: 'pessoa', actorId: actor?.id ?? null, actorLabel: 'EC11', action: 'mudou os gestores liberados', entity: 'agent', after: { liberados: add, retirados: rem } });
   }
   return { liberados: add, retirados: rem };
 }

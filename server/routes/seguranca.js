@@ -89,7 +89,7 @@ export function registerSegurancaRoutes(app) {
   }));
 
   // ---------- LGPD: empresa (dono e administrador) ----------
-  app.get('/api/lgpd/export', requireOrg('configurar'), h(async (req, res) => {
+  app.get('/api/lgpd/export', requireOrg('auditoria'), h(async (req, res) => {
     const org = req.user.orgId;
     const out = {
       geradoEm: new Date().toISOString(),
@@ -128,7 +128,7 @@ export function registerSegurancaRoutes(app) {
   }));
 
   // Exclusão da empresa: o pedido fica registrado e a EC11 executa no prazo legal (o log de auditoria não se apaga).
-  app.post('/api/lgpd/deletion', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/lgpd/deletion', requireOrg('auditoria'), h(async (req, res) => {
     if (req.user.role !== 'owner') return res.status(403).json({ error: 'Só o dono da conta pode pedir a exclusão da empresa.' });
     if (String(req.body?.confirm || '') !== 'EXCLUIR') return res.status(400).json({ error: 'Para confirmar, digite EXCLUIR.' });
     const aberto = await db.get("SELECT id FROM lgpd_requests WHERE org_id = $1 AND kind = 'exclusao_empresa' AND status = 'pendente'", [req.user.orgId]);
@@ -142,12 +142,12 @@ export function registerSegurancaRoutes(app) {
     res.status(201).json({ request: { id: r.id, dueAt: r.due_at, status: 'pendente' } });
   }));
 
-  app.get('/api/lgpd/requests', requireOrg('configurar'), h(async (req, res) => {
+  app.get('/api/lgpd/requests', requireOrg('auditoria'), h(async (req, res) => {
     const rows = await db.all('SELECT id, kind, status, due_at, created_at, done_at FROM lgpd_requests WHERE org_id = $1 ORDER BY id DESC', [req.user.orgId]);
     res.json({ requests: rows.map((r) => ({ id: r.id, kind: r.kind, status: r.status, dueAt: r.due_at, createdAt: r.created_at, doneAt: r.done_at })) });
   }));
 
-  app.post('/api/lgpd/deletion/:id/cancel', requireOrg('configurar'), h(async (req, res) => {
+  app.post('/api/lgpd/deletion/:id/cancel', requireOrg('auditoria'), h(async (req, res) => {
     if (req.user.role !== 'owner') return res.status(403).json({ error: 'Só o dono da conta pode cancelar o pedido.' });
     const r = await db.get("UPDATE lgpd_requests SET status = 'cancelada', done_at = now() WHERE id = $1 AND org_id = $2 AND kind = 'exclusao_empresa' AND status = 'pendente' RETURNING id", [Number(req.params.id), req.user.orgId]);
     if (!r) return res.status(404).json({ error: 'Pedido não encontrado.' });

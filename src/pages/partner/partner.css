@@ -292,3 +292,22 @@
   font-size: 0.9rem;
   color: var(--danger);
 }
+
+/* Console EC11: matriz de permissões do cliente */
+.acessos-help {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.matriz-table th[scope="row"] {
+  font-weight: 500;
+  text-align: left;
+}
+.matriz-table .matriz-col {
+  text-align: center;
+  width: 110px;
+}
+.matriz-table input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink, #0b0f14);
+}

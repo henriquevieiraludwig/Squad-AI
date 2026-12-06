@@ -76,7 +76,7 @@ export function registerDadosRoutes(app) {
     res.json({ map: rows, categorias: CATEGORIAS });
   }));
 
-  app.put('/api/account-map', requireOrg('configurar'), hd(async (req, res) => {
+  app.put('/api/account-map', requireOrg('dados'), hd(async (req, res) => {
     const items = Array.isArray(req.body?.map) ? req.body.map.slice(0, 2000) : null;
     if (!items) throw new DadosError('Envie a lista do de-para.');
     const clean2 = items.map((x) => ({ account: clean(x.account, 60), category: clean(x.category, 30), label: clean(x.label, 120) })).filter((x) => x.account);
@@ -97,7 +97,7 @@ export function registerDadosRoutes(app) {
     res.json({ sources: rows.map(sourceView) });
   }));
 
-  app.post('/api/data-sources', requireOrg('configurar'), hd(async (req, res) => {
+  app.post('/api/data-sources', requireOrg('dados'), hd(async (req, res) => {
     const name = clean(req.body?.name, 80);
     const port = clean(req.body?.port, 10);
     if (!name) throw new DadosError('Dê um nome à fonte de dados.');
@@ -109,7 +109,7 @@ export function registerDadosRoutes(app) {
     res.status(201).json({ source: sourceView(r) });
   }));
 
-  app.post('/api/data-sources/:id/approve', requireOrg('configurar'), hd(async (req, res) => {
+  app.post('/api/data-sources/:id/approve', requireOrg('dados'), hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     const r = await db.get("UPDATE data_sources SET status = 'aprovada', approved_by = $3, approved_at = now() WHERE id = $1 AND org_id = $2 RETURNING *", [s.id, req.user.orgId, req.user.id]);
@@ -131,7 +131,7 @@ export function registerDadosRoutes(app) {
 
   // Fluxo de uma carga: lê o arquivo, converte pelo de-para, audita período e totais, compara com a carga anterior
   // do mesmo período. O que não bate vira pendência; nada substitui o valor antigo sozinho (RN-08).
-  app.post('/api/data-sources/:id/loads', requireOrg('configurar'), hd(async (req, res) => {
+  app.post('/api/data-sources/:id/loads', requireOrg('dados'), hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'planilha') throw new DadosError('Esta porta ainda não recebe cargas no MVP.');
@@ -244,19 +244,19 @@ export function registerDadosRoutes(app) {
     });
   }));
 
-  app.get('/api/finance/kpis', requireOrg('aprovar'), hd(async (req, res) => {
+  app.get('/api/finance/kpis', requireOrg('financeiro'), hd(async (req, res) => {
     const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : periodoAtual();
     res.json(await leituraFinanceira(req.user.orgId, period));
   }));
 
-  app.get('/api/finance/dre', requireOrg('aprovar'), hd(async (req, res) => {
+  app.get('/api/finance/dre', requireOrg('financeiro'), hd(async (req, res) => {
     const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : periodoAtual();
     const r = await leituraFinanceira(req.user.orgId, period);
     res.json({ status: r.status, periodo: r.periodo, dre: r.dre, origem: r.origem, avisos: r.avisos });
   }));
 
   // Períodos com carga aprovada (para o seletor do painel).
-  app.get('/api/finance/periods', requireOrg('aprovar'), hd(async (req, res) => {
+  app.get('/api/finance/periods', requireOrg('financeiro'), hd(async (req, res) => {
     const rows = await db.all("SELECT DISTINCT period FROM data_loads WHERE org_id = $1 AND status = 'aprovada' ORDER BY period DESC", [req.user.orgId]);
     res.json({ periods: rows.map((r) => r.period) });
   }));
