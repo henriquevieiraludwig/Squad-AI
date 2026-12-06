@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, DEMO } from '../../api.js';
 import { can } from '../../auth.jsx';
 import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
-import { MapaResponsaveis, GestoresAutonomia } from './penn/Mapa.jsx';
+import { MapaResponsaveis } from './penn/Mapa.jsx';
 
 const ROLE_HELP = {
   owner: 'Responsável pela empresa, inclusive transferir a responsabilidade.',
@@ -69,7 +69,6 @@ export default function Team({ user, notify }) {
     <>
       <PageHead title="Equipe" lede="Quem faz o quê, quem aprova e o quanto cada gestor de IA pode fazer" />
       <MapaResponsaveis user={user} notify={notify} />
-      <GestoresAutonomia />
       {user.orgSlug && <AccessAddress slug={user.orgSlug} notify={notify} />}
 
       {manage && (
