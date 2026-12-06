@@ -5,20 +5,14 @@ import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
 import {
   IconHome,
   IconAgent,
-  IconProcess,
-  IconDoc,
-  IconPlug,
   IconChat,
-  IconTeam,
   IconMenu,
-  IconClock,
   IconCheckCircle,
   IconBank,
   IconListCheck,
   IconScale,
-  IconBook,
-  IconFlag,
-  IconLog,
+  IconBuilding,
+  IconSliders,
 } from '../components/Icons.jsx';
 import { can } from '../auth.jsx';
 import { useAuth } from '../auth.jsx';
@@ -46,51 +40,59 @@ import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
 import './platform.css';
 
-// Menu do PENN App agrupado por seção. Cada seção abre e fecha; a barra inteira pode ser recolhida
-// (fica só com os ícones). As escolhas ficam guardadas neste navegador.
-const SECTIONS = [
+// Menu do PENN App: poucos itens macro, sem rolagem. As telas menos usadas ficam como abas dentro
+// do item macro (ex.: Empresa > Equipe, PENN, Fundação, Contexto). A barra pode ser recolhida (só ícones).
+const MENU = [
+  { to: '/app', label: 'Início', Icon: IconHome, end: true },
+  { to: '/app/chat', label: 'Chat', Icon: IconChat },
+  { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle, badge: 'pending', perm: 'aprovar' },
+  { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
   {
-    id: 'dia',
-    label: 'Dia a dia',
-    items: [
-      { to: '/app', label: 'Início', Icon: IconHome, end: true },
-      { to: '/app/chat', label: 'Chat', Icon: IconChat },
-      { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle, badge: 'pending', perm: 'aprovar' },
-      { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
+    label: 'Financeiro',
+    Icon: IconBank,
+    tabs: [
+      { to: '/app/financeiro', label: 'Números do mês', perm: 'aprovar' },
+      { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'configurar' },
     ],
   },
   {
-    id: 'gestao',
-    label: 'Gestão',
-    items: [
-      { to: '/app/financeiro', label: 'Financeiro', Icon: IconBank, perm: 'aprovar' },
-      { to: '/app/plano', label: 'Plano de ação', Icon: IconListCheck },
-      { to: '/app/processos', label: 'Processos', Icon: IconProcess },
-      { to: '/app/conselho', label: 'Conselho Fiscal', Icon: IconScale, perm: 'configurar' },
+    label: 'Plano de ação',
+    Icon: IconScale,
+    tabs: [
+      { to: '/app/plano', label: 'Plano de ação' },
+      { to: '/app/processos', label: 'Processos' },
     ],
   },
   {
-    id: 'empresa',
     label: 'Empresa',
-    items: [
-      { to: '/app/equipe', label: 'Equipe', Icon: IconTeam },
-      { to: '/app/penn', label: 'PENN', Icon: IconBook },
-      { to: '/app/fundacao', label: 'Fundação', Icon: IconFlag, perm: 'configurar' },
+    Icon: IconBuilding,
+    tabs: [
+      { to: '/app/equipe', label: 'Equipe' },
+      { to: '/app/penn', label: 'PENN' },
+      { to: '/app/fundacao', label: 'Fundação', perm: 'configurar' },
+      { to: '/app/conhecimento', label: 'Contexto da empresa', perm: 'configurar' },
     ],
   },
   {
-    id: 'admin',
-    label: 'Administração',
-    perm: 'configurar',
-    items: [
-      { to: '/app/agentes', label: 'Gestores', Icon: IconAgent },
-      { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
-      { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
-      { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
-      { to: '/app/auditoria', label: 'Auditoria', Icon: IconLog },
+    label: 'Configurações',
+    Icon: IconSliders,
+    tabs: [
+      { to: '/app/agentes', label: 'Gestores', perm: 'configurar' },
+      { to: '/app/integracoes', label: 'Integrações', perm: 'configurar' },
+      { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'configurar' },
+      { to: '/app/auditoria', label: 'Auditoria', perm: 'configurar' },
     ],
   },
 ];
+
+// O que a pessoa pode ver: abas sem permissão somem; item macro sem nenhuma aba some.
+function menuFor(user) {
+  return MENU.map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => !t.perm || can(user, t.perm)) } : m))
+    .filter((m) => (m.tabs ? m.tabs.length > 0 : !m.perm || can(user, m.perm)))
+    .map((m) => (m.tabs ? { ...m, to: m.tabs[0].to } : m));
+}
+const inTab = (path, t) => path === t.to || path.startsWith(`${t.to}/`);
+const groupOf = (menu, path) => menu.find((m) => m.tabs?.some((t) => inTab(path, t)));
 
 const readPref = (key, fallback) => {
   try {
@@ -122,22 +124,12 @@ export default function Platform() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readPref('penn-menu-recolhido', false));
-  const [closed, setClosed] = useState(() => readPref('penn-menu-secoes-fechadas', []));
-  // Ao abrir uma tela de uma seção fechada, a seção abre para mostrar onde você está.
-  useEffect(() => {
-    const sec = SECTIONS.find((x) => x.items.some((i) => (i.end ? location.pathname === i.to : location.pathname.startsWith(i.to))));
-    if (sec) setClosed((list) => (list.includes(sec.id) ? list.filter((x) => x !== sec.id) : list));
-  }, [location.pathname]);
+  const menu = menuFor(user);
+  const group = groupOf(menu, location.pathname);
   const toggleCollapsed = () =>
     setCollapsed((c) => {
       savePref('penn-menu-recolhido', !c);
       return !c;
-    });
-  const toggleSection = (id) =>
-    setClosed((list) => {
-      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-      savePref('penn-menu-secoes-fechadas', next);
-      return next;
     });
   const [agents, setAgents] = useState(null);
   const [areas, setAreas] = useState([]);
@@ -251,34 +243,11 @@ export default function Platform() {
           </div>
         </div>
         <nav aria-label="Plataforma" className="side-sections">
-          {SECTIONS.filter((sec) => !sec.perm || can(user, sec.perm)).map((sec) => {
-            const items = sec.items.filter((i) => !i.perm || can(user, i.perm));
-            if (!items.length) return null;
-            const open = collapsed || !closed.includes(sec.id);
-            return (
-              <div key={sec.id} className={`side-group ${open ? 'is-open' : ''}`}>
-                <button
-                  type="button"
-                  className="side-section side-section-btn"
-                  aria-expanded={open}
-                  aria-controls={`sec-${sec.id}`}
-                  onClick={() => toggleSection(sec.id)}
-                >
-                  <span>{sec.label}</span>
-                  <svg className="side-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
-                </button>
-                {open && (
-                  <ul className="side-nav" id={`sec-${sec.id}`}>
-                    {items.map((item) => (
-                      <SideLink key={item.to} item={item} summary={summary} />
-                    ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
+          <ul className="side-nav">
+            {menu.map((item) => (
+              <SideLink key={item.label} item={item} summary={summary} active={item.tabs ? group === item : undefined} />
+            ))}
+          </ul>
         </nav>
         {user.isPlatformAdmin && (
           <NavLink to="/parceiro" className="side-link side-foot">
@@ -318,6 +287,15 @@ export default function Platform() {
               Ativar
             </Link>
           </div>
+        )}
+        {group && group.tabs.length > 1 && (
+          <nav className="subnav" aria-label={group.label}>
+            {group.tabs.map((t) => (
+              <NavLink key={t.to} to={t.to} className={() => `subnav-tab ${inTab(location.pathname, t) ? 'is-active' : ''}`}>
+                {t.label}
+              </NavLink>
+            ))}
+          </nav>
         )}
         <Routes>
           <Route index element={<Inicio {...shared} />} />
@@ -363,10 +341,10 @@ export default function Platform() {
   );
 }
 
-function SideLink({ item: { to, label, Icon, end, badge }, summary }) {
+function SideLink({ item: { to, label, Icon, end, badge }, summary, active }) {
   return (
     <li>
-      <NavLink to={to} end={end} className="side-link" title={label}>
+      <NavLink to={to} end={end} className={({ isActive }) => `side-link ${(active ?? isActive) ? 'active' : ''}`} title={label}>
         <Icon />
         <span>{label}</span>
         {badge === 'pending' && summary?.pending > 0 && (
