@@ -11,7 +11,6 @@ import {
   IconChat,
   IconTeam,
   IconMenu,
-  IconInbox,
   IconClock,
   IconCheckCircle,
   IconBank,
@@ -85,7 +84,6 @@ const SECTIONS = [
     perm: 'configurar',
     items: [
       { to: '/app/agentes', label: 'Gestores', Icon: IconAgent },
-      { to: '/app/conversas', label: 'Conversas', Icon: IconInbox, badge: 'human' },
       { to: '/app/conhecimento', label: 'Contexto da empresa', Icon: IconDoc },
       { to: '/app/integracoes', label: 'Integrações', Icon: IconPlug },
       { to: '/app/agendadas', label: 'Tarefas agendadas', Icon: IconClock },
