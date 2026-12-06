@@ -3098,6 +3098,9 @@
 .chat-agent-row {
   position: relative;
 }
+.chat-agent-row.is-open {
+  z-index: 30;
+}
 .chat-agent-row .chat-agent-item {
   padding-right: 40px;
 }
@@ -3153,4 +3156,15 @@
 .chat-agent-menu a:hover,
 .chat-agent-menu button:hover {
   background: var(--soft);
+}
+
+/* Retrato dos gestores prontos da EC11 */
+.agent-photo {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
 }

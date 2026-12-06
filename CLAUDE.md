@@ -36,7 +36,7 @@ Base: Squad AI (este repositório é uma cópia independente). Idioma do produto
 ## Design system (tema Papel)
 - Montserrat; tinta `#0B0F14` na ação principal; ouro `#C89B2C` só no fio (item ativo, filete). Ouro nunca é texto em fundo claro (use `--accent-text`).
 - Cor de desempenho julga o resultado: verde no ritmo, âmbar até 10 pontos atrás, vermelho além.
-- Sem mascotes nem rostos: cada gestor é um ícone e um nome (`src/components/GestorIcon.jsx`).
+- Gestores prontos da EC11 têm retrato (`public/gestores/`, `src/components/AgentAvatar.jsx`); o PENN e os demais são ícone e nome (`src/components/GestorIcon.jsx`). Sem mascotes.
 
 ## Comandos
 - `npm test` (node:test, banco em memória) · `npm run build` · `npm run build:demo` (gera `dist-demo/penn-app-demo.html`).

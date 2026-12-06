@@ -29,7 +29,7 @@ export default function AgentList({ agents, loadError, reload, openCreate, compa
         return (
           <li key={a.id}>
             <Link to={`/app/agentes/${a.id}`} className="agent">
-              <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} />
+              <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} gestor={a.gestor} />
               <span className="agent-main">
                 <span className="agent-title">
                   <strong>{a.name}</strong>

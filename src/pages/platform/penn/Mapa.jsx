@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../api.js';
 import { can } from '../../../auth.jsx';
-import GestorIcon from '../../../components/GestorIcon.jsx';
+import AgentAvatar from '../../../components/AgentAvatar.jsx';
 import { GESTORES } from '../../../../shared/gestores.js';
 import { AutonomyLevel, Pill } from './ui.jsx';
 
@@ -115,7 +115,7 @@ export function GestoresAutonomia() {
       <ul className="plist">
         {GESTORES.map((g) => (
           <li key={g.id} className="prow">
-            <GestorIcon gestor={g.id} size={32} />
+            <AgentAvatar gestor={g.id} size={32} />
             <div>
               <strong>{g.role}</strong>
               <span className="muted">Nunca: {g.never}</span>

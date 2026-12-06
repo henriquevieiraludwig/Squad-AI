@@ -133,14 +133,14 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
         <span className="chat-agents-title">Gestores</span>
         <ul>
           {agents.map((a) => (
-            <li key={a.id} className={podeTreinar ? 'chat-agent-row' : undefined}>
+            <li key={a.id} className={podeTreinar ? `chat-agent-row ${menuDe === a.id ? 'is-open' : ''}` : undefined}>
               <button
                 type="button"
                 className={`chat-agent-item ${a.id === agentId ? 'is-active' : ''}`}
                 aria-current={a.id === agentId ? 'true' : undefined}
                 onClick={() => setParams({ agente: String(a.id) })}
               >
-                <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} size={36} />
+                <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} gestor={a.gestor} size={36} />
                 <span>
                   <strong>{a.name}</strong>
                   <span className="muted">{a.area}</span>
@@ -194,7 +194,7 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
       <section className="chat-panel" aria-label={`Conversa com ${agent?.name}`}>
         <div className="chat-panel-head">
           <div className="chat-agent">
-            <AgentAvatar avatar={agent?.avatar} name={agent?.name} area={agent?.area} size={40} />
+            <AgentAvatar avatar={agent?.avatar} name={agent?.name} area={agent?.area} gestor={agent?.gestor} size={40} />
             <div>
               <strong>{agent?.name}</strong>
               <span className="muted">{agent?.area}</span>

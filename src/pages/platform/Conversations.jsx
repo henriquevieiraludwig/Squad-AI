@@ -101,7 +101,7 @@ export default function Conversations({ user, agents, notify, refreshSummary, op
               return (
                 <li key={a.id}>
                   <button type="button" className={`chat-agent-item ${active ? 'is-active' : ''}`} aria-current={active ? 'true' : undefined} aria-expanded={active} onClick={() => chooseAgent(a)}>
-                    <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} size={36} />
+                    <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} gestor={a.gestor} size={36} />
                     <span>
                       <strong>{a.name}</strong>
                       <span className="muted">{a.area}</span>

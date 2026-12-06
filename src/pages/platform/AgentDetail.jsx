@@ -141,7 +141,7 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
           </div>
         </div>
         <div className="avatar-edit">
-          <AgentAvatar name={agent.name} area={agent.area} size={64} />
+          <AgentAvatar name={agent.name} area={agent.area} gestor={agent.gestor} size={64} />
           <p className="muted">No PENN App cada gestor é um ícone e um nome, sem rostos. O ícone segue a área do agente.</p>
         </div>
       </section>
