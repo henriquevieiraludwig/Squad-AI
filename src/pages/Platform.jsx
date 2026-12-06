@@ -249,10 +249,6 @@ export default function Platform() {
               <BrandMark size={28} />
             </NavLink>
           </div>
-          <div className="org">
-            <span className="org-label">Empresa</span>
-            <strong>{user.orgName}</strong>
-          </div>
         </div>
         <nav aria-label="Plataforma" className="side-sections">
           {SECTIONS.filter((sec) => !sec.perm || can(user, sec.perm)).map((sec) => {
