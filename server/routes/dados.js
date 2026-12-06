@@ -7,9 +7,11 @@ import { h } from './org.js';
 import { audit } from '../audit.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../../domain/cargas.js';
 import { dePara, toLanc, fonteLiberada, mapaCompleto, leituraFinanceira } from '../dados.js';
-import { ERPS, REGIMES, vhsysParaLancamentos, doPeriodo } from '../../domain/erp.js';
+import { ERPS, REGIMES, erpLiberado } from '../../domain/erp.js';
+
+const liberado = (id) => erpLiberado(id, process.env.PENN_ERPS_LIBERADOS);
 import { encrypt, decrypt } from '../crypto.js';
-import { testarConexao, lerFinanceiro, VhsysError } from '../connectors/vhsys.js';
+import { ADAPTADORES, ehErroErp, erpDaFonte } from '../connectors/erp.js';
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -27,7 +29,7 @@ const hd = (fn) =>
     try {
       await fn(req, res);
     } catch (err) {
-      if (err instanceof CargaError || err instanceof DadosError || err instanceof VhsysError) return res.status(err.status || 400).json({ error: err.message });
+      if (err instanceof CargaError || err instanceof DadosError || ehErroErp(err)) return res.status(err.status || 400).json({ error: err.message });
       throw err;
     }
   });
@@ -97,7 +99,7 @@ const periodoAtual = () => new Date().toISOString().slice(0, 7);
 export function registerDadosRoutes(app) {
   // ---------- modelo, de-para ----------
   app.get('/api/data-model', requireOrg(), (req, res) =>
-    res.json({ portas: PORTAS, categorias: CATEGORIAS, modelo: MODELO_LANCAMENTOS, erps: Object.fromEntries(Object.entries(ERPS).map(([k, v]) => [k, { label: v.label, pronto: v.pronto, motivo: v.motivo || null, campos: v.campos }])), regimes: REGIMES }),
+    res.json({ portas: PORTAS, categorias: CATEGORIAS, modelo: MODELO_LANCAMENTOS, erps: Object.fromEntries(Object.entries(ERPS).map(([k, v]) => [k, { label: v.label, pronto: liberado(k), motivo: liberado(k) ? null : v.motivo || null, campos: v.campos }])), regimes: REGIMES }),
   );
 
   app.get('/api/account-map', requireOrg(), hd(async (req, res) => {
@@ -134,15 +136,17 @@ export function registerDadosRoutes(app) {
     if (port === 'api') {
       const erp = clean(req.body?.erp, 10).toLowerCase();
       const def = ERPS[erp];
-      if (!def) throw new DadosError('Escolha o ERP: VHSYS ou STI3.');
-      if (!def.pronto) throw new DadosError(def.motivo);
-      const cred = { accessToken: clean(req.body?.accessToken, 400), secretToken: clean(req.body?.secretToken, 400) };
-      if (!cred.accessToken || !cred.secretToken) throw new DadosError('Informe o access token e o secret access token gerados no VHSYS.');
+      if (!def) throw new DadosError('Escolha o ERP.');
+      if (!liberado(erp)) throw new DadosError(def.motivo);
+      const cred = Object.fromEntries(def.campos.map((c) => [c.id, clean(req.body?.[c.id], 2000)]));
+      const falta = def.campos.filter((c) => !cred[c.id]).map((c) => c.label.toLowerCase());
+      if (falta.length) throw new DadosError(`Informe ${falta.join(', ')} gerados no ${def.label}.`);
+      if (await db.get("SELECT id FROM data_sources WHERE org_id = $1 AND port = 'api'", [req.user.orgId])) throw new DadosError('A empresa já tem um ERP conectado.', 409);
       const regime = REGIMES[req.body?.regime] ? req.body.regime : 'competencia';
-      await testarConexao(cred);
+      const testada = await ADAPTADORES[erp].testar(cred);
       const r = await db.get(
         'INSERT INTO data_sources (org_id, name, port, system, credentials_enc, regime) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-        [req.user.orgId, name, 'api', def.label, encrypt(cred), regime],
+        [req.user.orgId, name, 'api', def.label, encrypt(testada), regime],
       );
       await audit({ ...actor(req), action: `conectou o ERP ${def.label}`, entity: 'fonte', entityId: r.id, after: { name, regime } });
       return res.status(201).json({ source: sourceView(r) });
@@ -197,10 +201,13 @@ export function registerDadosRoutes(app) {
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
     const period = checarPeriodo(clean(req.body?.period, 7));
-    const cred = decrypt(s.credentials_enc);
-    const lido = await lerFinanceiro(cred);
-    const { lancamentos, ignorados } = vhsysParaLancamentos({ receitas: lido.receitas, despesas: lido.despesas, regime: s.regime });
-    const doMes = doPeriodo(lancamentos, period);
+    const erp = erpDaFonte(s);
+    if (!erp || !ADAPTADORES[erp]) throw new DadosError(`A leitura do ${s.system} ainda não está ligada.`);
+    // Token renovado no meio da leitura é gravado na hora: o ERP pode descartar o anterior.
+    const gravar = (novo) => db.run('UPDATE data_sources SET credentials_enc = $3 WHERE id = $1 AND org_id = $2', [s.id, req.user.orgId, encrypt(novo)]);
+    const lido = await ADAPTADORES[erp].ler(decrypt(s.credentials_enc), { period, regime: s.regime }, gravar);
+    const { ignorados } = lido;
+    const doMes = lido.lancamentos;
     if (!doMes.length) throw new DadosError(`O ${s.system} não tem títulos em ${period} pelo regime de ${REGIMES[s.regime].toLowerCase()}.`);
     // Dado nativo: o total de referência é a soma do próprio ERP; a auditoria confere centros e de-para.
     const total = Math.round(doMes.reduce((t, x) => t + x.valor, 0) * 100) / 100;

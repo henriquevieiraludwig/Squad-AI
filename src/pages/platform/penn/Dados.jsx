@@ -292,6 +292,11 @@ export default function Dados({ user, notify, onChange }) {
   );
 }
 
+const AJUDA_ERP = {
+  vhsys: 'No VHSYS, instale o aplicativo "Integração via API" e gere ali o access token e o secret access token (um par por empresa).',
+  omie: 'No Omie, crie uma integração em Meus aplicativos (com grupo de acesso só de leitura do financeiro). O token e o refresh token aparecem uma vez: cole aqui junto com o código do aplicativo (app_hash). O PENN renova o token sozinho.',
+};
+
 // Porta "dado nativo": ERP da empresa. Os tokens vão direto para o cofre (criptografados) e nunca voltam à tela.
 function ErpPanel({ model, sources, admin, busy, run, notify }) {
   const erps = model.erps || {};
@@ -366,7 +371,7 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
               {def.campos.map((c) => (
                 <label key={c.id} className="field">
                   <span className="field-label">{c.label}</span>
-                  <input className="input" type="password" autoComplete="off" required value={cred[c.id] || ''} onChange={(e) => setCred((x) => ({ ...x, [c.id]: e.target.value }))} />
+                  <input className="input" type={c.secreto === false ? 'text' : 'password'} autoComplete="off" required value={cred[c.id] || ''} onChange={(e) => setCred((x) => ({ ...x, [c.id]: e.target.value }))} />
                 </label>
               ))}
               <label className="field">
@@ -384,7 +389,7 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
               </button>
             </form>
           )}
-          {def?.pronto && <p className="muted">No VHSYS, instale o aplicativo "Integração via API" e gere ali o access token e o secret access token (um par por empresa).</p>}
+          {def?.pronto && AJUDA_ERP[erp] && <p className="muted">{AJUDA_ERP[erp]}</p>}
         </>
       )}
     </section>

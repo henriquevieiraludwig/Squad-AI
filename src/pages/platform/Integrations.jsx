@@ -22,6 +22,10 @@ import logoGoogleCalendar from '../../assets/logos/google-calendar.svg';
 import logoSlack from '../../assets/logos/slack.svg';
 import logoVhsys from '../../assets/logos/vhsys.svg';
 import logoSti3 from '../../assets/logos/sti3.svg';
+import logoOmie from '../../assets/logos/omie.webp';
+import logoSap from '../../assets/logos/sap.webp';
+import logoNetsuite from '../../assets/logos/netsuite.webp';
+import logoTotvs from '../../assets/logos/totvs.webp';
 
 // Cada serviço aparece como um cartão próprio. Por baixo, Microsoft e Google usam um único login por empresa:
 // conectar um cartão da família conecta todos os outros da mesma conta.
@@ -43,7 +47,11 @@ const SERVICE_CARDS = [
 // ERPs (porta "dado nativo"): a conexão fica na Fundação → Dados, porque a leitura vira carga auditada.
 const ERP_CARDS = [
   { id: 'vhsys', name: 'VHSYS', logo: logoVhsys, summary: 'Contas a receber e a pagar lidas direto do ERP, por competência ou caixa. Cada mês vira uma carga auditada.' },
-  { id: 'sti3', name: 'STI3', logo: logoSti3, summary: 'Integração preparada. Liga assim que a documentação da API do STI3 chegar; até lá, use a planilha padronizada.', soon: true },
+  { id: 'omie', name: 'Omie', logo: logoOmie, wide: true, summary: 'Títulos a pagar e a receber do Omie, com o rateio por categoria e departamento.' },
+  { id: 'sti3', name: 'STI3', logo: logoSti3, summary: 'Contas a pagar e a receber do STI3, lidas direto da origem.' },
+  { id: 'sap', name: 'SAP S/4HANA', logo: logoSap, wide: true, summary: 'Lançamentos financeiros do SAP S/4HANA, com centro de custo.' },
+  { id: 'netsuite', name: 'Oracle NetSuite', logo: logoNetsuite, wide: true, summary: 'Contas a pagar e a receber do NetSuite, por subsidiária e departamento.' },
+  { id: 'totvs', name: 'TOTVS Protheus', logo: logoTotvs, wide: true, summary: 'Títulos financeiros do Protheus, com natureza e centro de custo.' },
 ];
 const PROVIDER_LOGOS = { whatsapp: logoWhatsapp, telegram: logoTelegram, slack: logoSlack };
 const FAMILY = {
@@ -64,7 +72,11 @@ export default function Integrations({ user, notify, refreshSummary }) {
   const [warning, setWarning] = useState(null);
   const [params, setParams] = useSearchParams();
   const [erpSources, setErpSources] = useState([]);
+  const [erpProntos, setErpProntos] = useState({ vhsys: true });
   useEffect(() => {
+    api('/data-model')
+      .then((m) => setErpProntos(Object.fromEntries(Object.entries(m.erps || {}).map(([k, v]) => [k, v.pronto]))))
+      .catch(() => {});
     api('/data-sources')
       .then((r) => setErpSources(r.sources.filter((x) => x.port === 'api')))
       .catch(() => setErpSources([]));
@@ -265,19 +277,20 @@ export default function Integrations({ user, notify, refreshSummary }) {
       <h2 className="integration-section-title">ERP (dado nativo)</h2>
       <ul className="integration-grid">
         {ERP_CARDS.map((e) => {
-          const src = erpSources.find((x) => String(x.system || '').toLowerCase() === e.id);
+          const src = erpSources.find((x) => String(x.system || '').toLowerCase() === e.name.toLowerCase());
+          const soon = !src && !erpProntos[e.id];
           return (
             <li key={e.id} className={`integration ${src ? 'is-connected' : ''}`}>
               <div className="integration-head">
-                <img src={e.logo} alt="" className="integration-logo" />
+                <img src={e.logo} alt="" className={`integration-logo ${e.wide ? 'integration-logo-wide' : ''}`} />
                 <div className="integration-title">
                   <h3>{e.name}</h3>
-                  {src ? <span className="pill pill-ok">Conectado</span> : e.soon ? <span className="pill pill-warn">Em breve</span> : <span className="pill pill-neutral">Não conectado</span>}
+                  {src ? <span className="pill pill-ok">Conectado</span> : soon ? <span className="pill pill-warn">Em breve</span> : <span className="pill pill-neutral">Não conectado</span>}
                 </div>
               </div>
               <p className="integration-summary">{e.summary}</p>
               {src?.lastSyncAt && <p className="integration-account">Última leitura em {formatDate(src.lastSyncAt)}</p>}
-              {!e.soon && (
+              {!soon && (
                 <div className="integration-foot">
                   <Link to="/app/fundacao" className={`btn btn-sm ${src ? 'btn-secondary' : 'btn-primary'}`}>
                     {src ? 'Ler um mês' : 'Conectar na Fundação'}
@@ -310,7 +323,7 @@ function IntegrationCard({ p, parent, agents, busy, confirming, onConnect, onAsk
   let status;
   const soon = p.comingSoon && !p.connected;
   if (p.connected) status = <span className="pill pill-ok">Conectado</span>;
-  else if (soon) status = <span className="pill pill-warn">Em andamento</span>;
+  else if (soon) status = <span className="pill pill-warn">Em breve</span>;
   else if (!p.platformReady) status = <span className="pill pill-neutral">Aguardando configuração</span>;
   else status = <span className="pill pill-neutral">Não conectado</span>;
 
@@ -351,7 +364,7 @@ function IntegrationCard({ p, parent, agents, busy, confirming, onConnect, onAsk
 
       <div className="integration-foot">
         <span className="muted tabular">
-          {p.actionCount} {p.actionCount === 1 ? 'ação disponível' : 'ações disponíveis'} para os agentes
+          {soon ? 'Chega em breve' : `${p.actionCount} ${p.actionCount === 1 ? 'ação disponível' : 'ações disponíveis'} para os agentes`}
         </span>
         {p.via ? (
           <span className="muted">Usa a conexão do {parent.name}</span>

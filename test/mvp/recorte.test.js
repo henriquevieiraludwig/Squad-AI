@@ -12,7 +12,8 @@ describe('recorte do MVP', () => {
   it('roda sem a Fase 1', () => assert.equal(FASE1_LIGADA, false));
 
   it('canais do MVP: Google, WhatsApp e Telegram entre as integrações', () => {
-    assert.deepEqual(PROVIDERS.map((p) => p.id), ['google', 'whatsapp', 'telegram']);
+    assert.deepEqual(PROVIDERS.filter((p) => !p.emBreve).map((p) => p.id), ['google', 'whatsapp', 'telegram']);
+    assert.deepEqual(PROVIDERS.filter((p) => p.emBreve).map((p) => p.id), ['microsoft', 'teams'], 'Microsoft só como vitrine');
     assert.ok(ACTIONS.every((a) => ['google', 'whatsapp', 'telegram'].includes(a.provider)));
   });
 
@@ -51,7 +52,13 @@ describe('recorte do MVP (API)', () => {
     assert.equal(fin.status, 201);
     assert.deepEqual((await c.get(`/api/agents/${fin.body.agent.id}`)).body.tools, {}, 'ferramenta da Microsoft (Fase 1) descartada');
     const integ = (await c.get('/api/integrations')).body;
-    assert.deepEqual((await cliente.get('/api/integrations')).body.providers.map((p) => p.id), ['google', 'whatsapp', 'telegram']);
-    assert.deepEqual(integ.providers.map((p) => p.id), ['google', 'whatsapp', 'telegram']);
+    const ativos = (lista) => lista.filter((p) => !p.comingSoon || p.id === 'telegram').map((p) => p.id);
+    assert.deepEqual(ativos((await cliente.get('/api/integrations')).body.providers), ['google', 'whatsapp', 'telegram']);
+    assert.deepEqual(ativos(integ.providers), ['google', 'whatsapp', 'telegram']);
+    // Microsoft volta como vitrine "em breve": aparece, não conecta e não dá ferramenta.
+    const ms = integ.providers.find((p) => p.id === 'microsoft');
+    assert.equal(ms.comingSoon, true);
+    assert.equal(ms.actionCount, 0);
+    assert.equal((await c.post('/api/integrations/microsoft/oauth')).status, 409);
   });
 });

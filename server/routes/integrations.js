@@ -25,7 +25,7 @@ const originOf = (req) => `${req.protocol}://${req.get('host')}`;
 
 // Integrações em andamento aparecem na tela, mas não podem ser conectadas.
 // ENABLE_ALL_INTEGRATIONS=1 libera todas (usado nos testes e para homologar antes do lançamento).
-const isComingSoon = (id) => Boolean(PROVIDER_BY_ID[id]?.comingSoon) && process.env.ENABLE_ALL_INTEGRATIONS !== '1';
+const isComingSoon = (id) => Boolean(PROVIDER_BY_ID[id]?.emBreve) || (Boolean(PROVIDER_BY_ID[id]?.comingSoon) && process.env.ENABLE_ALL_INTEGRATIONS !== '1');
 
 export function registerIntegrationRoutes(app) {
   app.get('/api/integrations', requireOrg(), h(async (req, res) => {

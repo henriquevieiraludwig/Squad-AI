@@ -1,5 +1,5 @@
 // Catálogo de integrações: fonte única usada pelo servidor (execução) e pelo site (telas).
-import { inMvpProvider } from './mvp.js';
+import { inMvpProvider, MVP_EM_BREVE } from './mvp.js';
 // "description" de cada ação é o texto que o modelo lê para decidir quando usá-la.
 
 const ALL_PROVIDERS = [
@@ -521,7 +521,9 @@ const ALL_ACTIONS = [
 ];
 
 // MVP: só os canais do recorte (shared/mvp.js). O restante do catálogo volta na Fase 1.
-export const PROVIDERS = ALL_PROVIDERS.filter((p) => inMvpProvider(p.id));
+export const PROVIDERS = ALL_PROVIDERS.filter((p) => inMvpProvider(p.id) || MVP_EM_BREVE.includes(p.id) || MVP_EM_BREVE.includes(p.via)).map((p) =>
+  inMvpProvider(p.via || p.id) ? p : { ...p, comingSoon: true, emBreve: true },
+);
 export const ACTIONS = ALL_ACTIONS.filter((a) => inMvpProvider(a.provider));
 
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
