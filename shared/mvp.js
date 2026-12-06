@@ -17,9 +17,9 @@ const RECORTE = {
 };
 export const FASE1 = FASE1_LIGADA ? { gestores: [], modulos: [], telas: [], areas: [] } : RECORTE;
 
-// Canais e conectores do MVP: chat do sistema, Telegram e e-mail transacional (o e-mail é do próprio sistema).
-// WhatsApp, Google, Microsoft, Slack, Teams e Google Chat voltam na Fase 1.
-export const MVP_PROVIDERS = FASE1_LIGADA ? null : ['telegram'];
+// Canais e conectores do MVP: chat do sistema, Google (Gmail, Agenda, Drive, Planilhas), WhatsApp, Telegram
+// e e-mail transacional (o e-mail é do próprio sistema). Microsoft, Slack, Teams e Google Chat voltam na Fase 1.
+export const MVP_PROVIDERS = FASE1_LIGADA ? null : ['google', 'whatsapp', 'telegram'];
 export const inMvpProvider = (id) => !MVP_PROVIDERS || MVP_PROVIDERS.includes(id);
 
 export const inMvpTela = (slug) => !FASE1.telas.includes(slug);

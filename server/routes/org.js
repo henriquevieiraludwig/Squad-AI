@@ -688,7 +688,11 @@ export function registerOrgRoutes(app) {
     });
   }));
 
-  app.get('/api/usage/report', requireOrg(), h(async (req, res) => res.json(await usageReport(req.user.orgId, req.query.days))));
+  // Consumo da IA (tokens e custo) é informação da EC11: o cliente não vê.
+  app.get('/api/usage/report', requireOrg(), h(async (req, res) => {
+    if (!FASE1_LIGADA && !req.user.isStudio) return res.status(403).json({ error: 'Seu perfil não tem acesso a esta função.' });
+    res.json(await usageReport(req.user.orgId, req.query.days));
+  }));
   app.get('/api/usage', requireOrg(), h(async (req, res) => res.json(await usageSummary(req.user.orgId))));
 
   // LGPD: o proprietário baixa todos os dados da empresa guardados na plataforma.

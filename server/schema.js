@@ -638,4 +638,14 @@ export const MIGRATIONS = [
           OR EXISTS (SELECT 1 FROM users u WHERE u.org_id = o.id AND u.is_partner_admin));
   UPDATE users SET role = 'owner' WHERE org_id IN (SELECT id FROM organizations WHERE is_studio) AND role <> 'owner';
   `,
+  `
+  -- Porta "dado nativo" (ERP): tokens criptografados por fonte e o regime da leitura (domain/erp.js).
+  ALTER TABLE data_sources ADD COLUMN IF NOT EXISTS credentials_enc TEXT;
+  ALTER TABLE data_sources ADD COLUMN IF NOT EXISTS regime TEXT NOT NULL DEFAULT 'competencia';
+  ALTER TABLE data_sources ADD COLUMN IF NOT EXISTS last_sync_at TIMESTAMPTZ;
+  `,
+  `
+  -- O PENN App usa o próprio símbolo: um logotipo antigo (Squad AI) salvo no parceiro padrão trocava o ícone da aba.
+  UPDATE partners SET brand = brand - 'logo' WHERE is_default AND brand ? 'logo';
+  `,
 ];

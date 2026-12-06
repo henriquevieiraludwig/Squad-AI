@@ -7,6 +7,9 @@ import { h } from './org.js';
 import { audit } from '../audit.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../../domain/cargas.js';
 import { dePara, toLanc, fonteLiberada, mapaCompleto, leituraFinanceira } from '../dados.js';
+import { ERPS, REGIMES, vhsysParaLancamentos, doPeriodo } from '../../domain/erp.js';
+import { encrypt, decrypt } from '../crypto.js';
+import { testarConexao, lerFinanceiro, VhsysError } from '../connectors/vhsys.js';
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -24,12 +27,36 @@ const hd = (fn) =>
     try {
       await fn(req, res);
     } catch (err) {
-      if (err instanceof CargaError || err instanceof DadosError) return res.status(err.status || 400).json({ error: err.message });
+      if (err instanceof CargaError || err instanceof DadosError || err instanceof VhsysError) return res.status(err.status || 400).json({ error: err.message });
       throw err;
     }
   });
 
-const sourceView = (r) => ({ id: r.id, name: r.name, port: r.port, portLabel: PORTAS[r.port]?.label, system: r.system, status: r.status, approvedAt: r.approved_at, createdAt: r.created_at });
+const sourceView = (r) => ({ id: r.id, name: r.name, port: r.port, portLabel: PORTAS[r.port]?.label, system: r.system, status: r.status, approvedAt: r.approved_at, createdAt: r.created_at, regime: r.regime, regimeLabel: REGIMES[r.regime], connected: Boolean(r.credentials_enc), lastSyncAt: r.last_sync_at });
+
+// Grava uma carga já convertida em lançamentos: compara com a última carga aprovada do mesmo período e
+// guarda as pendências. Vale para a planilha e para o ERP; nada substitui o valor antigo sozinho (RN-08).
+async function gravarCarga(req, s, { period, lancamentos, erros, auditoria, fileName, original }) {
+  const validos = lancamentos.filter((x) => x.data.startsWith(period));
+  const prev = await db.get("SELECT id FROM data_loads WHERE org_id = $1 AND source_id = $2 AND period = $3 AND status = 'aprovada' ORDER BY approved_at DESC LIMIT 1", [req.user.orgId, s.id, period]);
+  let pendencias = auditoria.pendencias;
+  if (prev) {
+    const anteriores = (await db.all('SELECT * FROM entries WHERE load_id = $1 AND active', [prev.id])).map(toLanc);
+    pendencias = [...pendencias, ...compararCargas(anteriores, validos)];
+  }
+  const load = await db.tx(async (t) => {
+    const l = await t.get(
+      `INSERT INTO data_loads (org_id, source_id, period, file_name, original, declared_total, computed_total, by_center, row_errors, rows, previous_load_id, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [req.user.orgId, s.id, period, fileName, original, auditoria.totalInformado, auditoria.total, json(auditoria.porCentro), json(erros.slice(0, 200)), json(validos), prev?.id || null, req.user.id],
+    );
+    for (const p of pendencias) {
+      await t.run('INSERT INTO data_pending (org_id, load_id, kind, key, previous_value, new_value, difference, text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [req.user.orgId, l.id, p.tipo, p.chave, p.valorAnterior, p.valorNovo, p.diferenca, p.texto]);
+    }
+    return l;
+  });
+  return { load, pendencias };
+}
 const loadView = (r) => ({
   id: r.id,
   sourceId: r.source_id,
@@ -69,7 +96,9 @@ const periodoAtual = () => new Date().toISOString().slice(0, 7);
 
 export function registerDadosRoutes(app) {
   // ---------- modelo, de-para ----------
-  app.get('/api/data-model', requireOrg(), (req, res) => res.json({ portas: PORTAS, categorias: CATEGORIAS, modelo: MODELO_LANCAMENTOS }));
+  app.get('/api/data-model', requireOrg(), (req, res) =>
+    res.json({ portas: PORTAS, categorias: CATEGORIAS, modelo: MODELO_LANCAMENTOS, erps: Object.fromEntries(Object.entries(ERPS).map(([k, v]) => [k, { label: v.label, pronto: v.pronto, motivo: v.motivo || null, campos: v.campos }])), regimes: REGIMES }),
+  );
 
   app.get('/api/account-map', requireOrg(), hd(async (req, res) => {
     const rows = await db.all('SELECT account, category, label FROM account_map WHERE org_id = $1 ORDER BY account', [req.user.orgId]);
@@ -102,7 +131,22 @@ export function registerDadosRoutes(app) {
     const port = clean(req.body?.port, 10);
     if (!name) throw new DadosError('Dê um nome à fonte de dados.');
     if (!(port in PORTAS)) throw new DadosError('Escolha a porta: API do ERP, planilha padronizada ou PDF.');
-    if (port === 'api') throw new DadosError('A porta API (VHSYS e STI3) chega depois do teste das APIs do ERP (T-002). Use a planilha padronizada.');
+    if (port === 'api') {
+      const erp = clean(req.body?.erp, 10).toLowerCase();
+      const def = ERPS[erp];
+      if (!def) throw new DadosError('Escolha o ERP: VHSYS ou STI3.');
+      if (!def.pronto) throw new DadosError(def.motivo);
+      const cred = { accessToken: clean(req.body?.accessToken, 400), secretToken: clean(req.body?.secretToken, 400) };
+      if (!cred.accessToken || !cred.secretToken) throw new DadosError('Informe o access token e o secret access token gerados no VHSYS.');
+      const regime = REGIMES[req.body?.regime] ? req.body.regime : 'competencia';
+      await testarConexao(cred);
+      const r = await db.get(
+        'INSERT INTO data_sources (org_id, name, port, system, credentials_enc, regime) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+        [req.user.orgId, name, 'api', def.label, encrypt(cred), regime],
+      );
+      await audit({ ...actor(req), action: `conectou o ERP ${def.label}`, entity: 'fonte', entityId: r.id, after: { name, regime } });
+      return res.status(201).json({ source: sourceView(r) });
+    }
     if (port === 'pdf') throw new DadosError('A porta PDF chega com o serviço de leitura (OCR) escolhido na T-003. Use a planilha padronizada.');
     const r = await db.get('INSERT INTO data_sources (org_id, name, port, system) VALUES ($1, $2, $3, $4) RETURNING *', [req.user.orgId, name, port, clean(req.body?.system, 40) || 'Planilha']);
     await audit({ ...actor(req), action: 'cadastrou fonte de dados', entity: 'fonte', entityId: r.id, after: sourceView(r) });
@@ -141,26 +185,32 @@ export function registerDadosRoutes(app) {
     if (content.length > MAX_ARQUIVO) throw new DadosError('O arquivo passa de 2 MB. Divida por período.');
     const { lancamentos, erros } = lerPlanilhaLancamentos(content);
     const auditoria = auditarCarga({ lancamentos, periodo: period, totalInformado: req.body?.declaredTotal, dePara: await dePara(req.user.orgId) });
-    const validos = lancamentos.filter((x) => x.data.startsWith(period));
-    const prev = await db.get("SELECT id FROM data_loads WHERE org_id = $1 AND source_id = $2 AND period = $3 AND status = 'aprovada' ORDER BY approved_at DESC LIMIT 1", [req.user.orgId, s.id, period]);
-    let pendencias = auditoria.pendencias;
-    if (prev) {
-      const anteriores = (await db.all('SELECT * FROM entries WHERE load_id = $1 AND active', [prev.id])).map(toLanc);
-      pendencias = [...pendencias, ...compararCargas(anteriores, validos)];
-    }
-    const load = await db.tx(async (t) => {
-      const l = await t.get(
-        `INSERT INTO data_loads (org_id, source_id, period, file_name, original, declared_total, computed_total, by_center, row_errors, rows, previous_load_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-        [req.user.orgId, s.id, period, clean(req.body?.fileName, 160) || 'planilha.csv', content, auditoria.totalInformado, auditoria.total, json(auditoria.porCentro), json(erros.slice(0, 200)), json(validos), prev?.id || null, req.user.id],
-      );
-      for (const p of pendencias) {
-        await t.run('INSERT INTO data_pending (org_id, load_id, kind, key, previous_value, new_value, difference, text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [req.user.orgId, l.id, p.tipo, p.chave, p.valorAnterior, p.valorNovo, p.diferenca, p.texto]);
-      }
-      return l;
-    });
+    const { load, pendencias } = await gravarCarga(req, s, { period, lancamentos, erros, auditoria, fileName: clean(req.body?.fileName, 160) || 'planilha.csv', original: content });
     await audit({ ...actor(req), action: 'enviou carga', entity: 'carga', entityId: load.id, after: { period, fileName: load.file_name, total: auditoria.total, pendencias: pendencias.length } });
     res.status(201).json({ load: loadView({ ...load, source_name: s.name, port: s.port, pending_open: pendencias.length }), pending: pendencias.length, rowErrors: erros });
+  }));
+
+  // Porta "dado nativo": lê o financeiro do ERP, converte em lançamentos (domain/erp.js) e grava como carga.
+  // A carga passa pela mesma auditoria e espera aprovação, como a planilha.
+  app.post('/api/data-sources/:id/sync', requireOrg('dados'), hd(async (req, res) => {
+    const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    if (!s) throw new DadosError('Fonte não encontrada.', 404);
+    if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
+    const period = checarPeriodo(clean(req.body?.period, 7));
+    const cred = decrypt(s.credentials_enc);
+    const lido = await lerFinanceiro(cred);
+    const { lancamentos, ignorados } = vhsysParaLancamentos({ receitas: lido.receitas, despesas: lido.despesas, regime: s.regime });
+    const doMes = doPeriodo(lancamentos, period);
+    if (!doMes.length) throw new DadosError(`O ${s.system} não tem títulos em ${period} pelo regime de ${REGIMES[s.regime].toLowerCase()}.`);
+    // Dado nativo: o total de referência é a soma do próprio ERP; a auditoria confere centros e de-para.
+    const total = Math.round(doMes.reduce((t, x) => t + x.valor, 0) * 100) / 100;
+    const auditoria = auditarCarga({ lancamentos: doMes, periodo: period, totalInformado: String(total).replace('.', ','), dePara: await dePara(req.user.orgId) });
+    const erros = lido.completo ? [] : [{ linha: 0, erro: 'O ERP tem mais de 20 mil títulos; a leitura parou no limite. Fale com a EC11.' }];
+    const original = JSON.stringify({ erp: s.system, regime: s.regime, periodo: period, titulos: doMes.length, ignorados: ignorados.length });
+    const { load, pendencias } = await gravarCarga(req, s, { period, lancamentos: doMes, erros, auditoria, fileName: `${s.system} ${period}`, original });
+    await db.run('UPDATE data_sources SET last_sync_at = now() WHERE id = $1 AND org_id = $2', [s.id, req.user.orgId]);
+    await audit({ ...actor(req), action: `sincronizou o ${s.system}`, entity: 'carga', entityId: load.id, after: { period, total: auditoria.total, titulos: doMes.length, pendencias: pendencias.length } });
+    res.status(201).json({ load: loadView({ ...load, source_name: s.name, port: s.port, pending_open: pendencias.length }), pending: pendencias.length, titulos: doMes.length });
   }));
 
   // Aprovar a carga: só com as pendências decididas. Libera a trava de fonte e passa a valer no financeiro.

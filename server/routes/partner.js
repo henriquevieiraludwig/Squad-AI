@@ -1,8 +1,9 @@
 import { uniqueSlug, accessUrlFor } from '../orgs.js';
+import { nomeEmUso, MSG_NOME_REPETIDO } from '../empresas.js';
 // Console do parceiro (white label) e console da plataforma (PENN App).
 import { db, json } from '../db.js';
 import { ROLES } from '../auth.js';
-import { mergeBrand, mergeSettings, publicBrand, invalidatePartnerCache, partnerOAuth, encryptOAuth, DEFAULT_LIMITS } from '../brand.js';
+import { mergeBrand, mergeSettings, publicBrand, invalidatePartnerCache, partnerOAuth, DEFAULT_LIMITS } from '../brand.js';
 import { usageSummary } from '../usage.js';
 import { createToken, sendTemplate } from './auth.js';
 import { h } from './org.js';
@@ -11,8 +12,6 @@ import { cleanModules } from '../../shared/planos.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|localhost)$/;
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$/;
-const HEX_RE = /^#[0-9a-f]{6}$/i;
-const URL_RE = /^https:\/\/\S+$/;
 const DAY = 86_400_000;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 
@@ -106,102 +105,8 @@ export function registerPartnerRoutes(app) {
     if (p) res.json({ partner: await partnerView(p) });
   }));
 
-  // Marca e regras do parceiro.
-  app.put('/api/partner/:pid/brand', wrap(async (req, res) => {
-    const p = await targetPartner(req, res);
-    if (!p) return;
-    const b = req.body || {};
-    const brand = mergeBrand(p.brand);
-    const settings = mergeSettings(p.settings);
-    const name = b.name !== undefined ? clean(b.name, 60) : p.name;
-    if (!name) return res.status(400).json({ error: 'Informe o nome da marca.', fields: { name: 'Obrigatório.' } });
-
-    if (b.colors) {
-      for (const k of ['action', 'dark', 'accent']) {
-        if (b.colors[k] !== undefined) {
-          if (!HEX_RE.test(b.colors[k])) return res.status(400).json({ error: 'Use cores no formato #RRGGBB.', fields: { [`color_${k}`]: 'Formato #RRGGBB.' } });
-          brand.colors[k] = b.colors[k];
-        }
-      }
-    }
-    if (b.logo !== undefined) {
-      if (b.logo === null || b.logo === '') brand.logo = null;
-      else {
-        if (!/^data:image\/(png|svg\+xml|webp|jpeg);base64,/.test(b.logo)) return res.status(400).json({ error: 'Envie o logotipo em PNG, SVG, WebP ou JPG.' });
-        if (b.logo.length > 300_000) return res.status(400).json({ error: 'O logotipo precisa ter menos de 200 KB.' });
-        brand.logo = b.logo;
-      }
-    }
-    for (const k of ['termsUrl', 'privacyUrl']) {
-      if (b[k] !== undefined) {
-        const v = clean(b[k], 500);
-        if (v && !URL_RE.test(v)) return res.status(400).json({ error: 'Os links precisam começar com https://', fields: { [k]: 'Use https://' } });
-        brand[k] = v;
-      }
-    }
-    for (const k of ['supportEmail', 'senderEmail']) {
-      if (b[k] !== undefined) {
-        const v = clean(b[k]).toLowerCase();
-        if (v && !EMAIL_RE.test(v)) return res.status(400).json({ error: 'E-mail inválido.', fields: { [k]: 'E-mail inválido.' } });
-        brand[k] = v;
-      }
-    }
-    if (b.senderName !== undefined) brand.senderName = clean(b.senderName, 60);
-    if (b.showPoweredBy !== undefined) brand.showPoweredBy = Boolean(b.showPoweredBy);
-    // Cadastro aberto não existe mais: as empresas nascem pelo console, com convite ao administrador.
-    if (b.defaultLimits) settings.defaultLimits = { ...settings.defaultLimits, ...cleanLimits(b.defaultLimits) };
-
-    await db.run('UPDATE partners SET name = $2, brand = $3, settings = $4 WHERE id = $1', [p.id, name, json(brand), json(settings)]);
-    invalidatePartnerCache();
-    res.json({ partner: await partnerView(await db.get('SELECT * FROM partners WHERE id = $1', [p.id])) });
-  }));
-
-  app.post('/api/partner/:pid/domains', wrap(async (req, res) => {
-    const p = await targetPartner(req, res);
-    if (!p) return;
-    const domain = await addDomain(p.id, req.body?.domain);
-    res.status(201).json({ domain });
-  }));
-
-  app.delete('/api/partner/:pid/domains/:domain', wrap(async (req, res) => {
-    const p = await targetPartner(req, res);
-    if (!p) return;
-    await db.run('DELETE FROM partner_domains WHERE partner_id = $1 AND domain = $2', [p.id, String(req.params.domain).toLowerCase()]);
-    invalidatePartnerCache();
-    res.json({ ok: true });
-  }));
-
-  // Apps OAuth próprios: o cliente vê a marca do parceiro na tela de consentimento.
-  app.put('/api/partner/:pid/oauth/:provider', wrap(async (req, res) => {
-    const p = await targetPartner(req, res);
-    if (!p) return;
-    const { provider } = req.params;
-    if (!['microsoft', 'google', 'slack'].includes(provider)) return res.status(404).json({ error: 'Provedor desconhecido.' });
-    const cfg = partnerOAuth(p);
-    const clientId = clean(req.body?.clientId, 300);
-    const clientSecret = clean(req.body?.clientSecret, 500);
-    if (!clientId) return res.status(400).json({ error: 'Informe o Client ID.', fields: { clientId: 'Obrigatório.' } });
-    if (!clientSecret && !cfg[provider]?.clientSecret) return res.status(400).json({ error: 'Informe o Client Secret.', fields: { clientSecret: 'Obrigatório.' } });
-    cfg[provider] = {
-      clientId,
-      clientSecret: clientSecret || cfg[provider].clientSecret,
-      ...(provider === 'microsoft' ? { tenant: clean(req.body?.tenant, 100) || 'common' } : {}),
-      ...(provider === 'google' ? { restricted: Boolean(req.body?.restricted) } : {}),
-    };
-    await db.run('UPDATE partners SET oauth_enc = $2 WHERE id = $1', [p.id, encryptOAuth(cfg)]);
-    invalidatePartnerCache();
-    res.json({ ok: true });
-  }));
-
-  app.delete('/api/partner/:pid/oauth/:provider', wrap(async (req, res) => {
-    const p = await targetPartner(req, res);
-    if (!p) return;
-    const cfg = partnerOAuth(p);
-    delete cfg[req.params.provider];
-    await db.run('UPDATE partners SET oauth_enc = $2 WHERE id = $1', [p.id, Object.keys(cfg).length ? encryptOAuth(cfg) : null]);
-    invalidatePartnerCache();
-    res.json({ ok: true });
-  }));
+  // Marca, domínios e apps OAuth próprios saíram do console (pedido do dono em 06/12/2026): o PENN App usa a
+  // marca e as credenciais da plataforma (variáveis do Render).
 
   // Administrador da plataforma: cria uma empresa vinculada à própria conta, para usar o painel do cliente.
   app.post('/api/platform/my-company', wrap(async (req, res) => {
@@ -209,6 +114,8 @@ export function registerPartnerRoutes(app) {
     if (req.user.orgId) return res.status(409).json({ error: 'Sua conta já tem uma empresa vinculada.' });
     const name = clean(req.body?.name, 120);
     if (!name) return res.status(400).json({ error: 'Informe o nome da empresa.', fields: { name: 'Obrigatório.' } });
+    const repetida = await nomeEmUso(req.user.partnerId, name);
+    if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { name: 'Empresa já cadastrada.' } });
     await db.tx(async (t) => {
       const org = await t.get('INSERT INTO organizations (partner_id, name, slug) VALUES ($1, $2, $3) RETURNING id', [req.user.partnerId, name, await uniqueSlug(t, req.user.partnerId, name)]);
       await t.run(`UPDATE users SET org_id = $2, role = 'owner' WHERE id = $1`, [req.user.id, org.id]);
@@ -266,6 +173,8 @@ export function registerPartnerRoutes(app) {
     if (!name) fields.name = 'Informe o nome da empresa.';
     if (!EMAIL_RE.test(ownerEmail)) fields.ownerEmail = 'Use um e-mail válido.';
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
+    const repetida = await nomeEmUso(p.id, name);
+    if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { name: 'Empresa já cadastrada.' } });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [p.id, ownerEmail])) {
       return res.status(409).json({ error: 'Este e-mail já tem conta neste parceiro.', fields: { ownerEmail: 'Já tem conta.' } });
     }
@@ -284,6 +193,8 @@ export function registerPartnerRoutes(app) {
     const org = await db.get('SELECT * FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.params.orgId), p.id]);
     if (!org) return res.status(404).json({ error: 'Cliente não encontrado.' });
     const name = req.body?.name !== undefined ? clean(req.body.name, 120) || org.name : org.name;
+    const repetida = name !== org.name ? await nomeEmUso(p.id, name, org.id) : null;
+    if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { name: 'Empresa já cadastrada.' } });
     const status = ['ativa', 'suspensa'].includes(req.body?.status) ? req.body.status : org.status;
     const limits = req.body?.limits ? cleanLimits(req.body.limits) : org.limits;
     await db.run('UPDATE organizations SET name = $2, status = $3, limits = $4 WHERE id = $1', [org.id, name, status, json(limits)]);

@@ -1,0 +1,78 @@
+// Cliente da API v2 do VHSYS (developers.vhsys.com.br/api). Cada empresa gera os próprios tokens no VHSYS;
+// eles ficam criptografados na fonte de dados (data_sources.credentials_enc) e nunca vão para prompt nem log.
+// Autenticação por cabeçalho: access-token, secret-access-token e User-Agent (obrigatório pela documentação).
+// Paginação: limit (máx. 250) e offset; a resposta traz { code, status, paging: { total, ... }, data: [...] }.
+
+const BASE = () => (process.env.VHSYS_API_URL || 'https://api.vhsys.com/v2').replace(/\/$/, '');
+const USER_AGENT = 'PENNApp/1.0';
+const POR_PAGINA = 250;
+const MAX_PAGINAS = 80; // 20 mil registros por recurso: acima disso, a leitura para e avisa
+const TIMEOUT_MS = 20_000;
+
+export class VhsysError extends Error {
+  constructor(message, status = 502) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function chamar(cred, path, query = {}) {
+  const url = new URL(BASE() + path);
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: {
+        'access-token': cred.accessToken,
+        'secret-access-token': cred.secretToken,
+        'User-Agent': USER_AGENT,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+      },
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    throw new VhsysError(err.name === 'AbortError' ? 'O VHSYS demorou demais para responder. Tente de novo.' : 'Não foi possível falar com o VHSYS agora.');
+  } finally {
+    clearTimeout(t);
+  }
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* resposta sem JSON */
+  }
+  if (res.status === 401 || res.status === 403) throw new VhsysError('O VHSYS recusou os tokens. Confira o access token e o secret access token gerados no VHSYS.', 400);
+  if (res.status === 429) throw new VhsysError('O VHSYS limitou as requisições. Tente de novo em alguns minutos.', 429);
+  if (!res.ok) throw new VhsysError(`O VHSYS respondeu com erro (${res.status}).`);
+  return body || {};
+}
+
+// Lê todas as páginas de um recurso de listagem.
+export async function listarTudo(cred, path, query = {}) {
+  const itens = [];
+  let offset = 0;
+  for (let p = 0; p < MAX_PAGINAS; p++) {
+    const r = await chamar(cred, path, { ...query, limit: POR_PAGINA, offset });
+    const data = Array.isArray(r.data) ? r.data : [];
+    itens.push(...data);
+    const total = Number(r.paging?.total ?? r.paging?.total_count ?? NaN);
+    offset += data.length;
+    if (!data.length || data.length < POR_PAGINA || (Number.isFinite(total) && offset >= total)) return { itens, completo: true };
+  }
+  return { itens, completo: false };
+}
+
+// Teste de conexão: uma leitura leve (contas bancárias, 1 registro).
+export async function testarConexao(cred) {
+  await chamar(cred, '/contas-bancarias', { limit: 1, offset: 0 });
+  return true;
+}
+
+// Títulos do financeiro (fora da lixeira). O filtro do mês é feito depois, no domínio.
+export async function lerFinanceiro(cred) {
+  const [rec, pag] = await Promise.all([listarTudo(cred, '/contas-receber', { lixeira: 'Nao' }), listarTudo(cred, '/contas-pagar', { lixeira: 'Nao' })]);
+  return { receitas: rec.itens, despesas: pag.itens, completo: rec.completo && pag.completo };
+}

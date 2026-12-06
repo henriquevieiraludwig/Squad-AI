@@ -271,11 +271,9 @@ describe('plataforma', () => {
     // Cadastro aberto está desligado neste parceiro.
     assert.equal((await P.client('app.acme.test').post('/api/auth/signup', { name: 'X', company: 'Y', email: 'x@y.com', password: 'senhaforte1' })).status, 403);
 
-    // Marca própria.
-    const upd = await acmeAdmin.put('/api/partner/me/brand', { colors: { action: '#FFB703', dark: '#023047', accent: '#219EBC' }, supportEmail: 'suporte@acme.com' });
-    assert.equal(upd.status, 200);
-    assert.equal((await P.client('app.acme.test').get('/api/brand')).body.brand.colors.action, '#FFB703');
-    assert.equal((await acmeAdmin.put('/api/partner/me/brand', { colors: { action: 'laranja' } })).status, 400);
+    // Marca, domínios e apps próprios saíram do console.
+    assert.equal((await acmeAdmin.put('/api/partner/me/brand', { colors: { action: '#FFB703' } })).status, 404);
+    assert.equal((await acmeAdmin.put('/api/partner/me/oauth/google', { clientId: 'x', clientSecret: 'y' })).status, 404);
 
     // O parceiro não acessa outro parceiro nem a plataforma.
     assert.equal((await acmeAdmin.get(`/api/partner/${P.platform.id}`)).status, 403);
@@ -322,10 +320,5 @@ describe('plataforma', () => {
     assert.equal((await joao.get('/api/auth/me')).body.user, null, 'usuários do cliente excluídos');
     assert.equal((await acmeAdmin.get('/api/partner/me/clients')).body.clients.length, 0);
 
-    // App OAuth próprio do parceiro: segredo nunca volta na resposta.
-    assert.equal((await acmeAdmin.put('/api/partner/me/oauth/google', { clientId: 'acme-id', clientSecret: 'acme-secret' })).status, 200);
-    const view = await acmeAdmin.get('/api/partner/me');
-    assert.equal(view.body.partner.oauth.google.configured, true);
-    assert.ok(!JSON.stringify(view.body).includes('acme-secret'));
   });
 });

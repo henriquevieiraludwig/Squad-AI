@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Logo from '../../components/Logo.jsx';
-import { IconBuilding, IconBrush, IconGlobe, IconKey, IconTeam, IconMenu, IconAgent } from '../../components/Icons.jsx';
+import { IconBuilding, IconTeam, IconMenu, IconAgent } from '../../components/Icons.jsx';
 import { useAuth } from '../../auth.jsx';
 import { api } from '../../api.js';
-import { Clients, BrandSettings, Domains, OAuthApps, PartnerTeam } from './PartnerViews.jsx';
+import { Clients, PartnerTeam } from './PartnerViews.jsx';
 import Partners from './Partners.jsx';
 import { Pessoas } from './EstudioViews.jsx';
 import '../platform.css';
@@ -32,9 +32,6 @@ export default function PartnerConsole() {
 
   const nav = [
     { to: base, label: 'Clientes', Icon: IconBuilding, end: true },
-    { to: `${base}/marca`, label: 'Marca', Icon: IconBrush },
-    { to: `${base}/dominios`, label: 'Domínios', Icon: IconGlobe },
-    { to: `${base}/apps`, label: 'Apps próprios', Icon: IconKey },
     { to: `${base}/equipe`, label: 'Equipe', Icon: IconTeam },
   ];
 
@@ -201,9 +198,6 @@ function PartnerRoutes({ pid, notify }) {
   return (
     <Routes>
       <Route index element={<Clients {...props} />} />
-      <Route path="marca" element={<BrandSettings {...props} />} />
-      <Route path="dominios" element={<Domains {...props} />} />
-      <Route path="apps" element={<OAuthApps {...props} />} />
       <Route path="equipe" element={<PartnerTeam {...props} />} />
     </Routes>
   );

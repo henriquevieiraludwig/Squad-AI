@@ -36,7 +36,7 @@ describe('permissões: EC11 acima dos clientes', () => {
     const r = await P.client().post('/api/auth/signup', { name: 'X', company: 'Y', email: 'x@y.com', password: 'senhaforte1' });
     assert.equal(r.status, 403);
     // O console do parceiro não deixa religar.
-    await ec11.put('/api/partner/me/brand', { allowSignup: true });
+    assert.equal((await ec11.put('/api/partner/me/brand', { allowSignup: true })).status, 404);
     const s = await P.db.get('SELECT settings FROM partners WHERE id = $1', [P.platform.id]);
     assert.equal(s.settings.allowSignup, false);
   });

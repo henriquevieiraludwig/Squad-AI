@@ -1,4 +1,5 @@
 import { uniqueSlug } from '../orgs.js';
+import { nomeEmUso, MSG_NOME_REPETIDO } from '../empresas.js';
 // Cadastro, login, recuperação de senha, verificação de e-mail e convites.
 import { db, json } from '../db.js';
 import {
@@ -74,6 +75,8 @@ export function registerAuthRoutes(app) {
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, email])) {
       return res.status(409).json({ error: 'Já existe uma conta com este e-mail.', fields: { email: 'Este e-mail já tem conta. Entre com ele ou use outro.' } });
     }
+    const repetida = await nomeEmUso(req.partner.id, company);
+    if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { company: 'Empresa já cadastrada.' } });
     const passwordHash = await hashPassword(password);
     const user = await db.tx(async (t) => {
       const org = await t.get('INSERT INTO organizations (partner_id, name, slug) VALUES ($1, $2, $3) RETURNING id', [req.partner.id, company, await uniqueSlug(t, req.partner.id, company)]);

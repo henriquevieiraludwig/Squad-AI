@@ -11,9 +11,9 @@ import { AREAS } from '../../shared/areas.js';
 describe('recorte do MVP', () => {
   it('roda sem a Fase 1', () => assert.equal(FASE1_LIGADA, false));
 
-  it('canais do MVP: só o Telegram entre as integrações', () => {
-    assert.deepEqual(PROVIDERS.map((p) => p.id), ['telegram']);
-    assert.ok(ACTIONS.every((a) => a.provider === 'telegram'));
+  it('canais do MVP: Google, WhatsApp e Telegram entre as integrações', () => {
+    assert.deepEqual(PROVIDERS.map((p) => p.id), ['google', 'whatsapp', 'telegram']);
+    assert.ok(ACTIONS.every((a) => ['google', 'whatsapp', 'telegram'].includes(a.provider)));
   });
 
   it('gestores, módulos e áreas da Fase 1 ficam de fora', () => {
@@ -47,11 +47,11 @@ describe('recorte do MVP (API)', () => {
     await c.post('/api/platform/my-company', { name: 'EC11' });
     const mkt = await c.post('/api/agents', { name: 'Mkt', area: 'Marketing' });
     assert.equal(mkt.status, 400);
-    const fin = await c.post('/api/agents', { name: 'Fin', area: 'Financeiro', tools: [{ actionId: 'gmail_send_email', mode: 'approval' }] });
+    const fin = await c.post('/api/agents', { name: 'Fin', area: 'Financeiro', tools: [{ actionId: 'outlook_send_email', mode: 'approval' }] });
     assert.equal(fin.status, 201);
-    assert.deepEqual((await c.get(`/api/agents/${fin.body.agent.id}`)).body.tools, {}, 'ferramenta do Google descartada');
+    assert.deepEqual((await c.get(`/api/agents/${fin.body.agent.id}`)).body.tools, {}, 'ferramenta da Microsoft (Fase 1) descartada');
     const integ = (await c.get('/api/integrations')).body;
-    assert.deepEqual((await cliente.get('/api/integrations')).body.providers.map((p) => p.id), ['telegram']);
-    assert.deepEqual(integ.providers.map((p) => p.id), ['telegram']);
+    assert.deepEqual((await cliente.get('/api/integrations')).body.providers.map((p) => p.id), ['google', 'whatsapp', 'telegram']);
+    assert.deepEqual(integ.providers.map((p) => p.id), ['google', 'whatsapp', 'telegram']);
   });
 });

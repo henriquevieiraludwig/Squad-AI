@@ -48,11 +48,13 @@ describe('acesso pelo endereço da empresa', () => {
     assert.equal((await P.client().get('/api/access/nao-existe')).status, 404);
 
     const b = P.client();
-    await b.post('/api/auth/signup', { name: 'Bia', company: 'Padaria São João', email: 'bia@pao2.com', password: 'senhaforte1' });
-    assert.equal((await b.get('/api/auth/me')).body.user.orgSlug, 'padaria-sao-joao-2', 'nome repetido ganha número');
+    const rep = await b.post('/api/auth/signup', { name: 'Bia', company: 'Padaria Sao Joao', email: 'bia@pao2.com', password: 'senhaforte1' });
+    assert.equal(rep.status, 409, 'empresa com o mesmo nome (sem acento) não é cadastrada de novo');
+    await b.post('/api/auth/signup', { name: 'Bia', company: 'Mercado Boa Vista', email: 'bia@pao2.com', password: 'senhaforte1' });
+    assert.equal((await b.get('/api/auth/me')).body.user.orgSlug, 'mercado-boa-vista');
 
     const fresh = P.client();
-    assert.equal((await fresh.post('/api/auth/login', { email: 'ana@pao.com', password: 'senhaforte1', slug: 'padaria-sao-joao-2' })).status, 403);
+    assert.equal((await fresh.post('/api/auth/login', { email: 'ana@pao.com', password: 'senhaforte1', slug: 'mercado-boa-vista' })).status, 403);
     assert.equal((await fresh.post('/api/auth/login', { email: 'ana@pao.com', password: 'senhaforte1', slug: 'padaria-sao-joao' })).status, 200);
 
     await a.post('/api/team/invites', { email: 'carlos@pao.com', role: 'member' });
