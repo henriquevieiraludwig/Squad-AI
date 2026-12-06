@@ -68,6 +68,7 @@ export default function Dados({ user, notify, onChange }) {
   };
 
   const source = sources.find((s) => s.port === 'planilha');
+  const fonteDe = (l) => sources.find((s) => s.id === l.sourceId);
   const onFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -92,7 +93,7 @@ export default function Dados({ user, notify, onChange }) {
           {source ? <Pill tone={source.status === 'aprovada' ? 'ok' : 'warn'}>{source.status === 'aprovada' ? 'Aprovada' : 'Falta aprovar'}</Pill> : <Pill tone="gold">Não cadastrada</Pill>}
         </div>
         <p className="muted">
-          No MVP, a entrada é a planilha padronizada (dado importado). A API do VHSYS e do STI3 chega depois do teste das APIs (T-002) e o PDF chega com o serviço de leitura escolhido (T-003).
+          Duas entradas: a planilha padronizada (dado importado) e o ERP conectado (dado nativo, abaixo). O PDF chega com o serviço de leitura escolhido (T-003).
         </p>
         <div className="pdados-actions">
           {!source && admin && (
@@ -120,6 +121,8 @@ export default function Dados({ user, notify, onChange }) {
           </ul>
         </details>
       </section>
+
+      <ErpPanel model={model} sources={sources} admin={admin} busy={busy} run={run} notify={notify} />
 
       <section className="panel">
         <div className="panel-head">
@@ -261,7 +264,7 @@ export default function Dados({ user, notify, onChange }) {
                     <td>
                       {l.status === 'pendente' && approver && (
                         <div className="pdados-actions">
-                          <button type="button" className="btn btn-primary btn-sm" disabled={busy || l.pendingOpen > 0 || source?.status !== 'aprovada'} title={source?.status !== 'aprovada' ? 'Aprove a fonte antes' : l.pendingOpen ? 'Decida as pendências antes' : ''} onClick={() => run(() => api(`/data-loads/${l.id}/approve`, { method: 'POST' }), 'Carga aprovada. O painel financeiro já usa estes números.')}>
+                          <button type="button" className="btn btn-primary btn-sm" disabled={busy || l.pendingOpen > 0 || fonteDe(l)?.status !== 'aprovada'} title={fonteDe(l)?.status !== 'aprovada' ? 'Aprove a fonte antes' : l.pendingOpen ? 'Decida as pendências antes' : ''} onClick={() => run(() => api(`/data-loads/${l.id}/approve`, { method: 'POST' }), 'Carga aprovada. O painel financeiro já usa estes números.')}>
                             Aprovar
                           </button>
                           <button
@@ -286,5 +289,104 @@ export default function Dados({ user, notify, onChange }) {
         </section>
       )}
     </div>
+  );
+}
+
+// Porta "dado nativo": ERP da empresa. Os tokens vão direto para o cofre (criptografados) e nunca voltam à tela.
+function ErpPanel({ model, sources, admin, busy, run, notify }) {
+  const erps = model.erps || {};
+  const regimes = model.regimes || {};
+  const fonte = sources.find((s) => s.port === 'api');
+  const [erp, setErp] = useState('vhsys');
+  const [cred, setCred] = useState({ accessToken: '', secretToken: '', regime: 'competencia' });
+  const [period, setPeriod] = useState(mesAnterior());
+  const def = erps[erp];
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>ERP (dado nativo)</h2>
+        {fonte ? <Pill tone={fonte.status === 'aprovada' ? 'ok' : 'warn'}>{`${fonte.system} · ${fonte.status === 'aprovada' ? 'aprovado' : 'falta aprovar'}`}</Pill> : <Pill tone="gold">Não conectado</Pill>}
+      </div>
+      {fonte ? (
+        <>
+          <p className="muted">
+            {fonte.system} conectado · regime {String(fonte.regimeLabel || '').toLowerCase()}
+            {fonte.lastSyncAt ? ` · última leitura em ${formatDate(fonte.lastSyncAt)}` : ' · ainda sem leitura'}. A leitura do mês vira uma carga e passa pela mesma auditoria da planilha.
+          </p>
+          {admin && (
+            <form
+              className="pcarga"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(async () => {
+                  const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: { period } });
+                  notify?.(r.pending ? `${r.titulos} título(s) lidos do ${fonte.system}, com ${r.pending} pendência(s) para decidir.` : `${r.titulos} título(s) lidos do ${fonte.system}, sem pendências. Falta aprovar.`);
+                });
+              }}
+            >
+              <label className="field">
+                <span className="field-label">Mês</span>
+                <input className="input" type="month" required value={period} onChange={(e) => setPeriod(e.target.value)} />
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                Ler o mês do {fonte.system}
+              </button>
+              {fonte.status !== 'aprovada' && (
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api(`/data-sources/${fonte.id}/approve`, { method: 'POST' }), 'Fonte aprovada.')}>
+                  Aprovar a fonte
+                </button>
+              )}
+            </form>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="muted">Conecte o ERP da empresa para ler contas a receber e a pagar direto da origem. Os tokens ficam guardados criptografados e não aparecem de novo.</p>
+          <div className="pdados-actions" role="radiogroup" aria-label="ERP">
+            {Object.entries(erps).map(([id, e]) => (
+              <button key={id} type="button" role="radio" aria-checked={erp === id} className={`btn btn-sm ${erp === id ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setErp(id)}>
+                {e.label}
+                {!e.pronto ? ' (em breve)' : ''}
+              </button>
+            ))}
+          </div>
+          {def && !def.pronto && <p className="muted">{def.motivo}</p>}
+          {def?.pronto && admin && (
+            <form
+              className="pcarga"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(async () => {
+                  await api('/data-sources', { method: 'POST', body: { name: def.label, port: 'api', erp, ...cred } });
+                  setCred((c) => ({ ...c, accessToken: '', secretToken: '' }));
+                }, `${def.label} conectado. Leia o primeiro mês.`);
+              }}
+            >
+              {def.campos.map((c) => (
+                <label key={c.id} className="field">
+                  <span className="field-label">{c.label}</span>
+                  <input className="input" type="password" autoComplete="off" required value={cred[c.id] || ''} onChange={(e) => setCred((x) => ({ ...x, [c.id]: e.target.value }))} />
+                </label>
+              ))}
+              <label className="field">
+                <span className="field-label">Regime</span>
+                <select className="input" value={cred.regime} onChange={(e) => setCred((x) => ({ ...x, regime: e.target.value }))}>
+                  {Object.entries(regimes).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                Testar e conectar
+              </button>
+            </form>
+          )}
+          {def?.pronto && <p className="muted">No VHSYS, instale o aplicativo "Integração via API" e gere ali o access token e o secret access token (um par por empresa).</p>}
+        </>
+      )}
+    </section>
   );
 }

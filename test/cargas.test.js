@@ -92,7 +92,7 @@ describe('cargas (API, com isolamento)', async () => {
     await b.post('/api/auth/signup', { name: 'Beto', company: 'Empresa B', email: 'beto@b.com', password: 'senhaforte1' });
 
     assert.equal((await a.get('/api/finance/kpis?period=2026-11')).body.status, 'sem_fonte', 'trava de fonte (RN-14)');
-    assert.equal((await a.post('/api/data-sources', { name: 'ERP', port: 'api' })).status, 400, 'porta API chega depois da T-002');
+    assert.equal((await a.post('/api/data-sources', { name: 'ERP', port: 'api' })).status, 400, 'porta API exige escolher o ERP e os tokens');
     const src = (await a.post('/api/data-sources', { name: 'Planilha mensal', port: 'planilha' })).body.source;
     await a.put('/api/account-map', { map: [{ account: '3.1', category: 'faturamento' }, { account: '4.1', category: 'cmv' }] });
 

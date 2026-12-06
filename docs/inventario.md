@@ -23,9 +23,9 @@ Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documenta
 | Notificações e celular instalável | 1 | Parcial | manifesto e ícones; falta notificação push e resumo por e-mail |
 | Custo por empresa | 1 | Parcial | tokens por empresa e agente; faltam mensagens por canal, OCR, áudio e armazenamento |
 | Testes de comportamento e versionamento | 1 | Falta | regras testadas em código; faltam testes de comportamento dos agentes e versão de prompt por resposta |
-| Fundação, travas e três portas | 2 | Parcial | trava de fonte real, planilha padronizada com auditoria da carga, de-para, pendências (RN-08) e comparação entre cargas (`domain/cargas.js`, `test/cargas.test.js`). Portas API (T-002) e PDF/OCR (T-003) recusadas até a decisão; falta a triagem de 17 perguntas (conteúdo EC11) |
+| Fundação, travas e três portas | 2 | Parcial | trava de fonte real, planilha padronizada com auditoria da carga, de-para, pendências (RN-08) e comparação entre cargas (`domain/cargas.js`, `test/cargas.test.js`). Porta API (dado nativo) ligada ao VHSYS; PDF/OCR (T-003) recusada até a decisão; falta a triagem de 17 perguntas (conteúdo EC11) |
 | Pré-Diagnóstico e Banco de Críticas | 2 | Fora do MVP | tirado por ora (Fase 1); contato do site em `/contato` |
-| VHSYS e STI3 | 2 | Falta | depende do teste das APIs (P2) |
+| VHSYS e STI3 | 2 | Parcial | VHSYS (API v2): tokens por empresa criptografados, leitura de contas a receber/pagar, regime competência ou caixa, leitura do mês como carga auditada (`domain/erp.js`, `server/connectors/vhsys.js`, `test/mvp/erp.test.js`); falta validar com token real. STI3 aguarda a documentação da API |
 | Cálculo financeiro, painel, DRE, tesouraria | 3 | Parcial | leitura do mês a partir das cargas aprovadas (`domain/financeiro.js`): faturamento, CMV, custo fixo, margem de contribuição, ponto de equilíbrio, resultado e DRE, cada número com fórmula e origem; ferramenta `ler_financeiro` e barreira RN-01 no gestor (`domain/numeros.js`). Falta a lista GF-01..26 da EC11 e tesouraria |
 | Notas e despesas por OCR, XML, PDF, áudio | 3 | Falta | anexos no chat existem |
 | PDCA de 9 campos, GUT, 5W2H, Ishikawa | 4 | Parcial | GUT em `domain/formulas.js`; 5W2H na tarefa; processos existem sem os 9 campos |
@@ -54,7 +54,7 @@ Clientes → Acessos: gestores liberados + matriz de permissões. No log do clie
 consumo de tokens e o console ficam só com a EC11.
 
 ## Bloqueado por decisão ou conteúdo externo
-- T-002: API do VHSYS e do STI3 (porta "dado nativo").
+- T-002: API do VHSYS e do STI3 (porta "dado nativo"). VHSYS pronto para o teste com token real; STI3 aguarda documentação.
 - T-003: provedor de leitura de PDF/OCR (porta "dado extraído").
 - Conteúdo EC11: lista GF-01..26, triagem de 17 perguntas, modelos de planilha por família, 9 campos do PDCA, trilhas de onboarding.
 - Bot do Telegram: token no cofre do Render.
