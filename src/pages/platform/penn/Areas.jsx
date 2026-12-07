@@ -196,7 +196,9 @@ function AbaPessoas({ area, shared }) {
         )}
       </section>
       {gestores.length > 0 ? (
-        <TestChat {...shared} agents={gestores} title={`Gestores de ${area.label}`} lede="Converse com os gestores desta área. Toda ação de escrita passa por aprovação." />
+        <div className="area-chat">
+          <TestChat {...shared} agents={gestores} title={`Gestores de ${area.label}`} lede="Converse com os gestores desta área. Toda ação de escrita passa por aprovação." />
+        </div>
       ) : (
         <p className="muted">Nenhum gestor desta área está ativo na empresa.</p>
       )}
