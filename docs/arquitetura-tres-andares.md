@@ -244,4 +244,4 @@ instrução nexialista do PENN com teste de comportamento.
 - **BI, camada livre com fonte:** cada indicador próprio pode apontar uma categoria das cargas aprovadas (Financeiro).
 - Testes: `test/mvp/habilidades.test.js`.
 
-Ainda bloqueado por decisão do dono: Conselho Consultivo, Comercial e Marketing (Fase 1).
+Áreas liberadas (pedido do dono, 07/12/2026): todas as áreas abrem para todas as empresas; só o Financeiro segue o plano contratado. Conselho Consultivo segue bloqueado.

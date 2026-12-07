@@ -44,13 +44,15 @@ describe('áreas: domínio de acesso', () => {
     assert.equal(indicador({ id: 'x', label: 'X', kpi: { valor: 10 } }).estado, 'aguardando_fonte');
     assert.equal(indicador({ id: 'x', label: 'X', kpi: { valor: 10, origem: { rotulo: 'Dado nativo' } } }).valor, 10);
   });
-  it('área de texto livre vira id do catálogo; sem módulo, bloqueada', () => {
+  it('área de texto livre vira id do catálogo; só o Financeiro segue o plano', () => {
     assert.equal(areaIdDe('Operação'), 'operacoes');
     assert.equal(areaIdDe('RH'), 'pessoas');
     assert.equal(areaIdDe('Finanças'), 'financeiro');
     assert.equal(areaIdDe('xpto'), null);
-    assert.equal(areaContratada(AREAS_PENN.find((a) => a.id === 'juridico'), ['financeiro']), false);
+    assert.equal(areaContratada(AREAS_PENN.find((a) => a.id === 'juridico'), ['financeiro']), true);
+    assert.equal(areaContratada(AREAS_PENN.find((a) => a.id === 'comercial'), ['financeiro']), true);
     assert.equal(areaContratada(AREAS_PENN.find((a) => a.id === 'financeiro'), ['financeiro']), true);
+    assert.equal(areaContratada(AREAS_PENN.find((a) => a.id === 'financeiro'), ['conselho_fiscal']), false);
   });
 });
 
@@ -77,13 +79,15 @@ describe('áreas: API', () => {
     await P.stop();
   });
 
-  it('lista as áreas com Financeiro primeiro e as não contratadas bloqueadas', async () => {
+  it('lista as áreas com Financeiro primeiro e todas liberadas', async () => {
     const r = await dono.get('/api/areas');
     assert.equal(r.status, 200);
     assert.equal(r.body.areas[0].id, 'financeiro');
     assert.equal(r.body.areas[0].contratada, true);
-    assert.equal(r.body.areas.find((a) => a.id === 'juridico').contratada, false);
-    assert.ok(r.body.areas.find((a) => a.id === 'juridico').valor);
+    assert.ok(r.body.areas.every((a) => a.contratada));
+    const bi = await dono.get('/api/areas/juridico/bi');
+    assert.equal(bi.body.contratada, true);
+    assert.ok(bi.body.indicadores.every((i) => i.estado === 'aguardando_fonte'));
   });
 
   it('BI sem carga aprovada mostra "Aguardando fonte", nunca número', async () => {

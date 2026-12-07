@@ -3,7 +3,7 @@
 // Área não contratada não some do menu: aparece bloqueada, mostrando o que entregaria.
 // "piso": indicadores obrigatórios do BI, definidos pela EC11 (o cliente não remove; só acrescenta).
 // "afeta": de quais áreas o responsável desta consulta indicadores (nunca registros).
-import { hasModule } from './planos.js';
+import { hasModule, MODULE_IDS } from './planos.js';
 
 export const AREAS_PENN = [
   {
@@ -124,5 +124,7 @@ export function areaIdDe(texto) {
   return direto?.id || ALIAS[k] || null;
 }
 
-// Contratada = o módulo da área está no plano da empresa. Área sem módulo ainda: sempre bloqueada.
-export const areaContratada = (area, modules) => Boolean(area?.modulo && hasModule(modules, area.modulo));
+// Liberada = a área não depende de módulo vendido à parte, ou o módulo está no plano da empresa.
+// Áreas sem módulo (e Comercial/Marketing, cujos módulos ainda não estão à venda) ficam liberadas para todos
+// (pedido do dono em 07/12/2026). Só o Financeiro segue o plano contratado.
+export const areaContratada = (area, modules) => Boolean(area) && (!area.modulo || !MODULE_IDS.includes(area.modulo) || hasModule(modules, area.modulo));

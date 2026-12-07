@@ -67,7 +67,7 @@ export function AreasLista() {
   const visiveis = d.areas.filter((a) => !a.contratada || a.acesso !== 'nada');
   return (
     <>
-      <PageHead title="Áreas" lede="Cada área tem a mesma tela: indicadores, ações, planos, pessoas e agentes, configurações. As que ainda não foram contratadas mostram o que entregariam." />
+      <PageHead title="Áreas" lede='Cada área tem a mesma tela: indicadores, ações, planos, pessoas e agentes, configurações. Indicador sem fonte de dados aparece como "Aguardando fonte".' />
       <ul className="area-grid">
         {visiveis.map((a) => (
           <AreaCard key={a.id} a={a} />
