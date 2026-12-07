@@ -231,3 +231,17 @@ Implementado:
 
 Próximo ciclo: Habilidades com prova/versão/curadoria, Conselho Consultivo, camada livre do BI com fonte,
 instrução nexialista do PENN com teste de comportamento.
+
+## Ciclo 2 (07/12/2026)
+
+- **Habilidades = processos com ciclo de vida** (`domain/habilidades.js`): rascunho → em curadoria → aprovada → aposentada.
+  O gestor do estúdio propõe com `propor_habilidade` (nome, etapas e prova); nasce em curadoria e não entra no
+  conhecimento. Só pessoa decide; quem enviou não aprova (RN-05). Editar uma aprovada gera nova versão (auditada).
+  Processos escritos por uma pessoa da EC11 nascem aprovados por ela. Só habilidade aprovada e ativa vai para o prompt.
+  Cópia de cliente não propõe (não há curadoria no cliente).
+- **PENN nexialista** (`server/agent/pennNexialista.js`): entra no prompt fixo de todo interlocutor, com o catálogo de
+  áreas e as regras (número só com fonte ou "Aguardando fonte", aprovação humana, quem executa não valida).
+- **BI, camada livre com fonte:** cada indicador próprio pode apontar uma categoria das cargas aprovadas (Financeiro).
+- Testes: `test/mvp/habilidades.test.js`.
+
+Ainda bloqueado por decisão do dono: Conselho Consultivo, Comercial e Marketing (Fase 1).

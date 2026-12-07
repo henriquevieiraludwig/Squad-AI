@@ -1545,3 +1545,6 @@
 @media (max-width: 720px) { .rkpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .area-card-head { flex-wrap: wrap; }
 .area-tabs + .page-head h1 { font-size: 22px; line-height: 28px; }
+.area-livres { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+.area-livre { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .area-livre { grid-template-columns: 1fr; } }

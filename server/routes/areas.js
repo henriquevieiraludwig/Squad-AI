@@ -7,6 +7,7 @@ import { h } from './org.js';
 import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
 import { leituraFinanceira } from '../dados.js';
+import { CATEGORIAS } from '../../domain/cargas.js';
 import { AREAS_PENN, AREA_BY_ID, AREA_IDS, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
 import { escopo, pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
@@ -24,7 +25,12 @@ export async function escopoDe(user) {
 // Configuração da área: só campos conhecidos (o piso de indicadores é da EC11 e não está aqui).
 const RIGOR = ['padrao', 'reforcado'];
 function limparConfig(b = {}) {
-  const livres = Array.isArray(b.freeKpis) ? b.freeKpis.map((k) => String(k || '').trim().slice(0, 60)).filter(Boolean).slice(0, 12) : [];
+  // Indicador livre: nome e, se houver, a categoria de lançamento que é a fonte dele (só a área Financeiro tem cargas).
+  const livres = (Array.isArray(b.freeKpis) ? b.freeKpis : [])
+    .map((k) => (typeof k === 'string' ? { label: k } : k || {}))
+    .map((k) => ({ label: String(k.label || '').trim().slice(0, 60), fonte: CATEGORIAS[k.fonte] ? k.fonte : null }))
+    .filter((k) => k.label)
+    .slice(0, 12);
   return {
     rigor: RIGOR.includes(b.rigor) ? b.rigor : 'padrao',
     evidenceRequired: Boolean(b.evidenceRequired),
@@ -70,18 +76,24 @@ export function registerAreaRoutes(app) {
     const periodo = /^\d{4}-\d{2}$/.test(String(req.query.period || '')) ? req.query.period : mesAtual();
     let kpis = {};
     let avisos = [];
+    let leitura = null;
     if (c.area.id === 'financeiro' && can(req.user, 'financeiro')) {
-      const l = await leituraFinanceira(req.user.orgId, periodo);
-      kpis = l.kpis || {};
-      avisos = l.avisos || [];
+      leitura = await leituraFinanceira(req.user.orgId, periodo);
+      kpis = leitura.kpis || {};
+      avisos = leitura.avisos || [];
     }
+    // Indicador livre com fonte: soma da categoria nas cargas aprovadas do mês, com a mesma origem da leitura.
+    const kpiLivre = (k) => {
+      const v = k.fonte && leitura?.status === 'ok' ? leitura.categorias?.[k.fonte] : null;
+      return v === null || v === undefined ? null : { valor: v, origem: { ...leitura.origem, rotulo: leitura.origem?.rotulo || 'Carga aprovada' }, formula: `soma das contas de ${CATEGORIAS[k.fonte]}` };
+    };
     const cfg = await db.get('SELECT settings FROM area_settings WHERE org_id = $1 AND area = $2', [req.user.orgId, c.area.id]);
     res.json({
       area: c.area.id,
       contratada: true,
       periodo,
       indicadores: c.area.piso.map((p) => indicador({ id: p.id, label: p.label, kpi: kpis[p.id] })),
-      livres: (cfg?.settings?.freeKpis || []).map((label, i) => indicador({ id: `livre-${i}`, label, kpi: null })),
+      livres: limparConfig(cfg?.settings || {}).freeKpis.map((k, i) => indicador({ id: `livre-${i}`, label: k.label, kpi: kpiLivre(k) })),
       avisos,
     });
   }));
@@ -128,7 +140,7 @@ export function registerAreaRoutes(app) {
     if (!c) return;
     if (!pode(c.esc, c.area.id, 'agir')) return res.status(404).json({ error: 'Área não encontrada.' });
     const row = await db.get('SELECT settings, updated_at FROM area_settings WHERE org_id = $1 AND area = $2', [req.user.orgId, c.area.id]);
-    res.json({ area: c.area.id, piso: c.area.piso, settings: limparConfig(row?.settings || {}), updatedAt: row?.updated_at || null });
+    res.json({ area: c.area.id, piso: c.area.piso, settings: limparConfig(row?.settings || {}), fontes: c.area.id === 'financeiro' ? CATEGORIAS : {}, updatedAt: row?.updated_at || null });
   }));
 
   app.put('/api/areas/:id/config', requireOrg(), h(async (req, res) => {

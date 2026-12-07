@@ -679,4 +679,18 @@ export const MIGRATIONS = [
     PRIMARY KEY (org_id, area)
   );
   `,
+  `
+  -- Habilidades = processos (três andares): ciclo de vida com prova, versão e curadoria humana.
+  -- Os processos que já existem foram escritos pela equipe e seguem valendo (aprovada).
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'aprovada';
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS version INT NOT NULL DEFAULT 1;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS proof TEXT NOT NULL DEFAULT '';
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS curation_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS proposed_by_agent INT REFERENCES agents(id) ON DELETE SET NULL;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS submitted_by INT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS approved_by INT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;
+  ALTER TABLE processes DROP CONSTRAINT IF EXISTS processes_status_check;
+  ALTER TABLE processes ADD CONSTRAINT processes_status_check CHECK (status IN ('rascunho', 'em_curadoria', 'aprovada', 'aposentada'));
+  `,
 ];

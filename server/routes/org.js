@@ -13,6 +13,8 @@ import { usageReport, usageSummary, assertCanAddAgent, assertCanAddMember, asser
 import { createToken, sendTemplate } from './auth.js';
 
 import { AREAS } from '../../shared/areas.js';
+import { audit } from '../audit.js';
+import { HabilidadeError, ESTADOS_HABILIDADE, decidir, enviar, novaVersao, aposentar } from '../../domain/habilidades.js';
 import { cleanDiagram, DiagramError, stepsFromDiagram } from '../../shared/fluxograma.js';
 import { accessUrlFor } from '../orgs.js';
 import { saveMemory, deleteMemory, MEMORY_MAX_CHARS } from '../agent/memory.js';
@@ -401,6 +403,14 @@ export function registerOrgRoutes(app) {
     active: p.active,
     diagram: p.diagram || null,
     updatedAt: p.updated_at,
+    // Habilidade: ciclo de vida, versão, prova e curadoria (domain/habilidades.js).
+    status: p.status || 'aprovada',
+    statusLabel: ESTADOS_HABILIDADE[p.status || 'aprovada']?.label,
+    version: p.version || 1,
+    proof: p.proof || '',
+    curationNote: p.curation_note || '',
+    proposedByAgent: p.proposed_by_agent || null,
+    approvedAt: p.approved_at || null,
   });
 
   async function validateProcess(req) {
@@ -423,7 +433,7 @@ export function registerOrgRoutes(app) {
       if (id && !orgAgents.has(id)) fields.steps = 'Uma das etapas está com um agente que não existe.';
       stepAgents.push(id || null);
     });
-    return { fields, data: { title, steps, stepAgents: stepAgents.slice(0, 40), agentId, trigger: clean(b.trigger, 400), rules: clean(b.rules, 2000), active: b.active !== false } };
+    return { fields, data: { title, steps, stepAgents: stepAgents.slice(0, 40), agentId, trigger: clean(b.trigger, 400), rules: clean(b.rules, 2000), proof: clean(b.proof, 2000), active: b.active !== false } };
   }
 
   app.get('/api/processes', requireOrg(), h(async (req, res) => {
@@ -438,21 +448,31 @@ export function registerOrgRoutes(app) {
     const { fields, data } = await validateProcess(req);
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
     const p = await db.get(
-      `INSERT INTO processes (org_id, agent_id, title, trigger, steps, rules, active, created_by, step_agents) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-      [req.user.orgId, data.agentId, data.title, data.trigger, json(data.steps), data.rules, data.active, req.user.id, json(data.stepAgents)],
+      `INSERT INTO processes (org_id, agent_id, title, trigger, steps, rules, active, created_by, step_agents, proof, status, approved_by, approved_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'aprovada', $8, now()) RETURNING *`,
+      [req.user.orgId, data.agentId, data.title, data.trigger, json(data.steps), data.rules, data.active, req.user.id, json(data.stepAgents), data.proof],
     );
+    // Escrita por uma pessoa da EC11 = aprovada por ela na criação (fica no log).
+    await audit({ orgId: req.user.orgId, actorId: req.user.id, actorLabel: req.user.name, action: 'habilidade_criada', entity: 'process', entityId: p.id, after: { title: p.title, version: 1, status: 'aprovada' } });
     res.status(201).json({ process: processView(p) });
   }));
 
   app.put('/api/processes/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     const { fields, data } = await validateProcess(req);
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
+    const antes = await db.get('SELECT * FROM processes WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    if (!antes) return res.status(404).json({ error: 'Processo não encontrado.' });
+    const version = novaVersao(antes, data);
+    // Habilidade em curadoria ou aposentada não volta a valer por edição; só pela curadoria.
+    const active = antes.status === 'aprovada' ? data.active : false;
     const p = await db.get(
-      `UPDATE processes SET agent_id = $3, title = $4, trigger = $5, steps = $6, rules = $7, active = $8, step_agents = $9, updated_at = now()
+      `UPDATE processes SET agent_id = $3, title = $4, trigger = $5, steps = $6, rules = $7, active = $8, step_agents = $9, proof = $10, version = $11, updated_at = now()
         WHERE id = $1 AND org_id = $2 RETURNING *`,
-      [Number(req.params.id), req.user.orgId, data.agentId, data.title, data.trigger, json(data.steps), data.rules, data.active, json(data.stepAgents)],
+      [antes.id, req.user.orgId, data.agentId, data.title, data.trigger, json(data.steps), data.rules, active, json(data.stepAgents), data.proof, version],
     );
-    if (!p) return res.status(404).json({ error: 'Processo não encontrado.' });
+    if (version !== antes.version) {
+      await audit({ orgId: req.user.orgId, actorId: req.user.id, actorLabel: req.user.name, action: 'habilidade_nova_versao', entity: 'process', entityId: p.id, before: { version: antes.version, steps: antes.steps, rules: antes.rules }, after: { version, steps: data.steps, rules: data.rules } });
+    }
     res.json({ process: processView(p) });
   }));
 
@@ -488,6 +508,32 @@ export function registerOrgRoutes(app) {
     const row = await db.get('SELECT p.*, a.name AS agent_name FROM processes p LEFT JOIN agents a ON a.id = p.agent_id WHERE p.id = $1', [proc.id]);
     res.json({ diagram, process: processView(row) });
   }));
+
+  // Ciclo de vida da habilidade: enviar para curadoria, decidir (aprovar/devolver) e aposentar.
+  const habilidade = async (req) => db.get('SELECT * FROM processes WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+  const ciclo = (acao, regra) =>
+    h(async (req, res) => {
+      const p = await habilidade(req);
+      if (!p) return res.status(404).json({ error: 'Processo não encontrado.' });
+      let mud;
+      try {
+        mud = regra({ status: p.status, steps: p.steps, proof: p.proof, submittedBy: p.submitted_by }, req);
+      } catch (err) {
+        if (err instanceof HabilidadeError) return res.status(400).json({ error: err.message });
+        throw err;
+      }
+      const row = await db.get(
+        `UPDATE processes SET status = $3, active = COALESCE($4, active), submitted_by = COALESCE($5, submitted_by), approved_by = COALESCE($6, approved_by),
+                approved_at = CASE WHEN $6::int IS NULL THEN approved_at ELSE now() END, curation_note = COALESCE($7, curation_note), updated_at = now()
+          WHERE id = $1 AND org_id = $2 RETURNING *`,
+        [p.id, req.user.orgId, mud.status, mud.active ?? null, mud.submittedBy ?? null, mud.approvedBy ?? null, mud.note ?? (mud.status === 'aprovada' ? '' : null)],
+      );
+      await audit({ orgId: req.user.orgId, actorId: req.user.id, actorLabel: req.user.name, action: acao, entity: 'process', entityId: p.id, before: { status: p.status }, after: { status: mud.status, version: p.version, nota: mud.note } });
+      res.json({ process: processView(row) });
+    });
+  app.post('/api/processes/:id/enviar', requireOrg('configurar'), requireStudio, ciclo('habilidade_enviada', (p, req) => enviar(p, { quem: { userId: req.user.id } })));
+  app.post('/api/processes/:id/curadoria', requireOrg('configurar'), requireStudio, ciclo('habilidade_curadoria', (p, req) => decidir(p, { decisao: req.body?.decisao, nota: req.body?.nota, quem: { userId: req.user.id } })));
+  app.post('/api/processes/:id/aposentar', requireOrg('configurar'), requireStudio, ciclo('habilidade_aposentada', (p) => aposentar(p)));
 
   app.delete('/api/processes/:id', requireOrg('configurar'), requireStudio, h(async (req, res) => {
     await db.run('DELETE FROM processes WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);

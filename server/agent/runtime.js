@@ -6,7 +6,7 @@ import { ACTIONS, ACTION_BY_ID, connectionFor } from '../../shared/catalog.js';
 import { executeAction, validateInput, credentialsFor, connectors, featuresFor } from '../connectors/index.js';
 import { partnerById } from '../brand.js';
 import { knowledgeFor } from '../knowledge.js';
-import { fonteDoGestor, skillsDe } from '../estudio.js';
+import { fonteDoGestor, skillsDe, isStudioOrg } from '../estudio.js';
 import { assertCanRunAgent, recordUsage } from '../usage.js';
 import { enqueue } from '../jobs.js';
 import { MEMORY_TOOLS, runMemoryTool, memoriesFor, memoryPromptBlock, contactKeyFor } from './memory.js';
@@ -36,6 +36,8 @@ async function runFinanceTool(ctx, block) {
 
 const RESPOSTA_BARRADA = 'Não consigo confirmar com uma fonte alguns números desta resposta, então prefiro não passar valores sem origem. Posso consultar a fonte de dados aprovada, se você quiser.';
 import { TASK_TOOL, runTaskTool } from './taskTool.js';
+import { HABILIDADE_TOOL, runHabilidadeTool } from './habilidadeTool.js';
+import { instrucaoPenn } from './pennNexialista.js';
 import { audit } from '../audit.js';
 import { directivesForPrompt } from '../../domain/penn.js';
 import { descreverHorario } from '../../domain/cadencia.js';
@@ -106,7 +108,7 @@ function systemPrompt({ agent, orgName, channel, knowledge, memories, person }) 
   const stable = `Você é ${agent.name}, agente de IA da empresa ${orgName}, atuando na área de ${agent.area}.
 
 Sua função, nas palavras da equipe: ${agent.role_description || 'ainda não descrita. Ajude dentro da sua área.'}
-
+${agent.area === 'Interlocutor' ? `\n${instrucaoPenn()}\n` : ''}
 Responda sempre em português do Brasil, de forma direta e cordial.
 ${
   knowledge
@@ -346,6 +348,8 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   if (agent.status === 'retirado') throw new AgentError('Este gestor não está liberado para a empresa. Fale com a EC11.', 403);
   // Gestor liberado pela EC11: instruções, contexto, processos, ferramentas e skills vêm do modelo.
   const fonte = await fonteDoGestor(agent);
+  // Habilidade só é proposta onde há curadoria: no estúdio da EC11 (o cliente não treina gestores).
+  const podeProporHabilidade = fonte.knowledgeOrgId === orgId && (await isStudioOrg(orgId));
   await assertCanRunAgent(orgId);
   const org = await db.get('SELECT name, partner_id FROM organizations WHERE id = $1', [orgId]);
   const partner = await partnerById(org.partner_id);
@@ -371,6 +375,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     ...(FASE1.telas.includes('dashboards') ? [] : [DASHBOARD_TOOL]),
     TASK_TOOL,
     FINANCE_TOOL,
+    ...(podeProporHabilidade ? [HABILIDADE_TOOL] : []),
     ...(skills.length ? [skillTool(skills)] : []),
     ...(others.length ? [handoffTool(others)] : []),
     // Agendar tarefas: só para alguém da equipe conversando pela plataforma.
@@ -491,6 +496,12 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
       if (block.name === 'usar_skill') {
         const k = skills.find((x) => x.name.toLowerCase() === String(block.input?.nome || '').trim().toLowerCase());
         results.push({ type: 'tool_result', tool_use_id: block.id, ...(k ? { content: `Skill "${k.name}" (versão ${k.version}):\n\n${k.instructions}` } : { is_error: true, content: `Não há skill com esse nome. Disponíveis: ${skills.map((x) => x.name).join(', ')}.` }) });
+        continue;
+      }
+      if (block.name === 'propor_habilidade') {
+        const r = await runHabilidadeTool(ctx, block);
+        results.push(r.result);
+        if (r.run) runs.push(r.run);
         continue;
       }
       if (block.name === 'criar_tarefa') {

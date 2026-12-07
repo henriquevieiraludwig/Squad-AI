@@ -34,7 +34,7 @@ export function KpiCard({ k }) {
   return (
     <div className={`rkpi ${sem ? 'tone-none' : ''}`}>
       <span>{k.label}</span>
-      <b>{sem ? '—' : Number(k.valor).toLocaleString('pt-BR')}</b>
+      <b>{sem ? '—' : Number(k.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b>
       <small>{sem ? 'Aguardando fonte' : k.origem?.rotulo || 'Fonte registrada'}</small>
     </div>
   );
@@ -206,25 +206,29 @@ function AbaPessoas({ area, shared }) {
 
 function AbaConfig({ area, notify }) {
   const [s, setS] = useState(null);
-  const [livres, setLivres] = useState('');
+  const [fontes, setFontes] = useState({});
+  const [livres, setLivres] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     api(`/areas/${area.id}/config`)
       .then((r) => {
         setS(r.settings);
-        setLivres(r.settings.freeKpis.join('\n'));
+        setFontes(r.fontes || {});
+        setLivres(r.settings.freeKpis);
       })
       .catch((e) => setError(e.message));
   }, [area.id]);
   if (error) return <ErrorState message={error} />;
   if (!s) return <LoadingRows rows={2} />;
+  const muda = (i, campo, v) => setLivres((l) => l.map((k, j) => (j === i ? { ...k, [campo]: v } : k)));
   async function salvar(e) {
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await api(`/areas/${area.id}/config`, { method: 'PUT', body: { ...s, freeKpis: livres.split('\n') } });
+      const r = await api(`/areas/${area.id}/config`, { method: 'PUT', body: { ...s, freeKpis: livres } });
       setS(r.settings);
+      setLivres(r.settings.freeKpis);
       notify?.('Configuração da área salva.');
     } catch (err) {
       notify?.(err.message, 'error');
@@ -232,6 +236,7 @@ function AbaConfig({ area, notify }) {
       setSaving(false);
     }
   }
+  const temFontes = Object.keys(fontes).length > 0;
   return (
     <form className="panel area-config" onSubmit={salvar}>
       <label className="field">
@@ -247,11 +252,35 @@ function AbaConfig({ area, notify }) {
       <label className="check">
         <input type="checkbox" checked={s.alerts} onChange={(e) => setS({ ...s, alerts: e.target.checked })} /> Alertas da área
       </label>
-      <label className="field">
-        <span className="field-label">Indicadores próprios da empresa (um por linha)</span>
-        <textarea className="input" rows={4} value={livres} onChange={(e) => setLivres(e.target.value)} />
-        <small className="muted">Os obrigatórios da EC11 ({area.piso.map((p) => p.label).join(', ')}) não podem ser removidos. Os próprios aparecem como "Aguardando fonte" até haver dado.</small>
-      </label>
+      <fieldset className="field area-livres">
+        <legend className="field-label">Indicadores próprios da empresa</legend>
+        <small className="muted">
+          Os obrigatórios da EC11 ({area.piso.map((p) => p.label).join(', ')}) não podem ser removidos. Um indicador próprio sem fonte aparece como "Aguardando fonte".
+        </small>
+        {livres.map((k, i) => (
+          <div key={i} className="area-livre">
+            <input className="input" aria-label="Nome do indicador" value={k.label} maxLength={60} onChange={(e) => muda(i, 'label', e.target.value)} />
+            {temFontes && (
+              <select className="input" aria-label="Fonte do indicador" value={k.fonte || ''} onChange={(e) => muda(i, 'fonte', e.target.value || null)}>
+                <option value="">Sem fonte ainda</option>
+                {Object.entries(fontes).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    Soma de {label}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLivres((l) => l.filter((_, j) => j !== i))}>
+              Remover
+            </button>
+          </div>
+        ))}
+        {livres.length < 12 && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLivres((l) => [...l, { label: '', fonte: null }])}>
+            Adicionar indicador
+          </button>
+        )}
+      </fieldset>
       <button className="btn btn-primary" disabled={saving}>
         {saving ? 'Salvando…' : 'Salvar'}
       </button>

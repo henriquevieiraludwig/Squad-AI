@@ -29,8 +29,21 @@ const EMPTY = {
   steps: [""],
   stepAgents: [""],
   rules: "",
+  proof: "",
   active: true,
 };
+
+// Habilidade: selo do ciclo de vida (domain/habilidades.js).
+function StatusPill({ p }) {
+  if (p.status === "em_curadoria") return <span className="pill pill-warn">Em curadoria</span>;
+  if (p.status === "rascunho") return <span className="pill pill-neutral">Rascunho</span>;
+  if (p.status === "aposentada") return <span className="pill pill-neutral">Aposentada</span>;
+  return (
+    <span className={`pill ${p.active ? "pill-ok" : "pill-neutral"}`}>
+      {p.active ? "Ativo" : "Pausado"} · v{p.version || 1}
+    </span>
+  );
+}
 
 export default function Processes({ user, agents, notify }) {
   const [list, setList] = useState(null);
@@ -59,7 +72,8 @@ export default function Processes({ user, agents, notify }) {
   const q = query.trim().toLowerCase();
   const shown = list?.filter(
     (p) =>
-      (filter === "todos" || (filter === "ativos" ? p.active : !p.active)) &&
+      (filter === "todos" ||
+        (filter === "curadoria" ? p.status === "em_curadoria" : filter === "ativos" ? p.active : !p.active && p.status !== "em_curadoria")) &&
       (!q || `${p.title} ${p.trigger}`.toLowerCase().includes(q)),
   );
 
@@ -98,9 +112,14 @@ export default function Processes({ user, agents, notify }) {
                 count: list.filter((p) => p.active).length,
               },
               {
+                value: "curadoria",
+                label: "Em curadoria",
+                count: list.filter((p) => p.status === "em_curadoria").length,
+              },
+              {
                 value: "pausados",
                 label: "Pausados",
-                count: list.filter((p) => !p.active).length,
+                count: list.filter((p) => !p.active && p.status !== "em_curadoria").length,
               },
             ]}
           />
@@ -147,11 +166,7 @@ export default function Processes({ user, agents, notify }) {
                     , atualizado em {formatDate(p.updatedAt)}
                   </p>
                 </div>
-                <span
-                  className={`pill ${p.active ? "pill-ok" : "pill-neutral"}`}
-                >
-                  {p.active ? "Ativo" : "Pausado"}
-                </span>
+                <StatusPill p={p} />
               </div>
               {p.trigger && (
                 <p className="process-trigger">Quando usar: {p.trigger}</p>
@@ -180,6 +195,10 @@ export default function Processes({ user, agents, notify }) {
                 })}
               </ol>
               {p.rules && <p className="process-rules">Regras: {p.rules}</p>}
+              {p.proof && <p className="process-rules">Prova: {p.proof}</p>}
+              {p.curationNote && p.status === "rascunho" && (
+                <p className="process-rules">Devolvida pela curadoria: {p.curationNote}</p>
+              )}
               {p.diagram && (
                 <DiagramThumb diagram={p.diagram} onOpen={() => setBoard(p)} />
               )}
@@ -202,6 +221,7 @@ export default function Processes({ user, agents, notify }) {
                     Detalhes
                   </button>
                 )}
+                {editable && <Curadoria p={p} onDone={load} notify={notify} />}
               </div>
             </li>
           ))}
@@ -677,6 +697,16 @@ function ProcessDialog({ initial, agents, onClose, onSaved, notify }) {
               placeholder="Ex.: Nunca prometer reembolso acima de R$ 300 sem aprovação da diretoria."
             />
           </div>
+          <div className="field">
+            <label htmlFor="p-proof">Prova (onde e como funcionou)</label>
+            <textarea
+              id="p-proof"
+              className="input"
+              value={v.proof || ""}
+              onChange={(e) => set("proof", e.target.value)}
+              placeholder="Ex.: Usado no fechamento de novembro; o caixa bateu com o extrato (carga aprovada em 02/12)."
+            />
+          </div>
           <label className="check-line">
             <input
               type="checkbox"
@@ -716,4 +746,52 @@ function ProcessDialog({ initial, agents, onClose, onSaved, notify }) {
       </form>
     </dialog>
   );
+}
+
+// Curadoria da habilidade: quem propôs não aprova (o servidor confere); devolver exige dizer o que falta.
+function Curadoria({ p, onDone, notify }) {
+  const [busy, setBusy] = useState(false);
+  async function go(path, body, msg) {
+    setBusy(true);
+    try {
+      await api(`/processes/${p.id}/${path}`, { method: "POST", body });
+      notify(msg);
+      onDone();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (p.status === "em_curadoria")
+    return (
+      <>
+        <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => go("curadoria", { decisao: "aprovar" }, "Habilidade aprovada. Os gestores já seguem estas etapas.")}>
+          Aprovar
+        </button>
+        <button
+          className="btn btn-ghost btn-sm"
+          disabled={busy}
+          onClick={() => {
+            const nota = window.prompt("O que falta para aprovar esta habilidade?");
+            if (nota) go("curadoria", { decisao: "devolver", nota }, "Habilidade devolvida.");
+          }}
+        >
+          Devolver
+        </button>
+      </>
+    );
+  if (p.status === "rascunho")
+    return (
+      <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => go("enviar", {}, "Enviada para a curadoria.")}>
+        Enviar para curadoria
+      </button>
+    );
+  if (p.status === "aprovada")
+    return (
+      <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => go("aposentar", {}, "Habilidade aposentada.")}>
+        Aposentar
+      </button>
+    );
+  return null;
 }
