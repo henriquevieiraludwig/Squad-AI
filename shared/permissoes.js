@@ -18,26 +18,35 @@ export const CAPACIDADES = [
 ];
 export const IDS = CAPACIDADES.map((c) => c.id);
 
-// Colunas da matriz: os perfis do cliente. O administrador principal (owner) segue a coluna Administrador.
+// Perfis do cliente por posição na empresa (arquitetura dos três andares, 07/12/2026):
+// Dono (owner) vê e decide tudo; Superior age nas áreas abaixo dele; Responsável age na própria área e consulta
+// só indicadores das outras; Colaborador age nas próprias tarefas. O Dono segue a coluna Superior na matriz.
 export const PERFIS_CLIENTE = [
-  { id: 'admin', label: 'Administrador' },
-  { id: 'approver', label: 'Aprovador' },
-  { id: 'member', label: 'Membro' },
+  { id: 'superior', label: 'Superior' },
+  { id: 'responsavel', label: 'Responsável de área' },
+  { id: 'colaborador', label: 'Colaborador' },
 ];
+export const PERFIS = ['owner', ...PERFIS_CLIENTE.map((p) => p.id)];
+
+// Nomes antigos (antes de 07/12/2026) continuam aceitos: convites já enviados e matrizes gravadas.
+const ANTIGOS = { admin: 'superior', approver: 'responsavel', member: 'colaborador' };
+export const normalizarPerfil = (role) => ANTIGOS[role] || role;
 
 export const PADRAO = {
-  admin: [...IDS],
-  approver: ['conversar', 'aprovar', 'tarefas', 'financeiro', 'atender'],
-  member: ['conversar'],
+  superior: [...IDS],
+  responsavel: ['conversar', 'aprovar', 'tarefas', 'financeiro', 'atender'],
+  colaborador: ['conversar'],
 };
 
-export const colunaDo = (role) => (role === 'owner' ? 'admin' : role);
+export const colunaDo = (role) => (role === 'owner' ? 'superior' : normalizarPerfil(role));
 
 // Normaliza a matriz recebida: só perfis e capacidades conhecidos.
 export function limparMatriz(m) {
   const out = {};
+  const velho = Object.fromEntries(Object.entries(ANTIGOS).map(([a, n]) => [n, a]));
   for (const { id } of PERFIS_CLIENTE) {
-    const lista = Array.isArray(m?.[id]) ? m[id] : PADRAO[id];
+    const gravada = m?.[id] ?? m?.[velho[id]];
+    const lista = Array.isArray(gravada) ? gravada : PADRAO[id];
     out[id] = IDS.filter((c) => lista.includes(c));
   }
   return out;
@@ -47,8 +56,9 @@ export function matrizEfetiva(gravada) {
   return gravada ? limparMatriz(gravada) : limparMatriz(PADRAO);
 }
 
-// Rótulos dos perfis: na EC11 só há proprietários; no cliente, o dono aparece como administrador principal.
+// Rótulos dos perfis: na EC11 só há proprietários; no cliente, o owner é o Dono.
+const ROTULOS = { owner: 'Dono', superior: 'Superior', responsavel: 'Responsável de área', colaborador: 'Colaborador' };
 export function rotuloPerfil(role, isStudio) {
-  if (isStudio) return { owner: 'Proprietário', admin: 'Administrador', approver: 'Aprovador', member: 'Membro' }[role];
-  return { owner: 'Administrador principal', admin: 'Administrador', approver: 'Aprovador', member: 'Membro' }[role];
+  if (isStudio && role === 'owner') return 'Proprietário';
+  return ROTULOS[normalizarPerfil(role)];
 }

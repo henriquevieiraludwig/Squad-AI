@@ -209,3 +209,25 @@ Ciclo de vida (Ciclo 2), em `domain/habilidades.js`:
 ## 4. Implementação
 
 Começa pelo Ciclo 1, item 1, depois da validação de S2 a S6 e S9. A estrutura de arquivos e as migrações estão acima.
+
+
+## Decisões do dono (07/12/2026) e o que já está no ar (Ciclo 1)
+
+- **Perfis: trocados** (não somados). Dono, Superior, Responsável de área, Colaborador. Ids antigos
+  (admin, approver, member) são migrados no banco e ainda aceitos na API (`normalizarPerfil`).
+- **Comercial, Marketing e Conselho Consultivo** aparecem bloqueados, com o que entregariam.
+- **Chat dividido:** PENN na Sala do Dono (`/app/sala/penn`), gestores da área na aba Pessoas e Agentes,
+  colaborador pelo Início (`/app/chat`).
+- **Habilidade = Processos** (tabela existente); `agent_skills` ficam como instruções do agente, só na EC11.
+
+Implementado:
+- `shared/catalogoAreas.js` (catálogo, piso de indicadores, "afeta", texto livre → id) e `domain/acesso.js`
+  (`escopo`, `pode`, `indicador`), com testes em `test/mvp/areas.test.js`. (`shared/areas.js` continua sendo a
+  lista de áreas de atuação dos agentes.)
+- Migração: `tasks.area`, `tasks.requested_by_area`, tabela `area_settings` (org_id).
+- `server/routes/areas.js`: `/api/areas`, `/api/areas/:id/bi|acoes|pessoas|config` (404 sem acesso; config auditada).
+- Menu: Início (Hoje, Aprovações, Meu ToDo, Plano de ação), Sala do Dono, Áreas, Conselhos, Empresa, Clientes (EC11),
+  Configurações. `/app/financeiro` redireciona para `/app/area/financeiro/bi`.
+
+Próximo ciclo: Habilidades com prova/versão/curadoria, Conselho Consultivo, camada livre do BI com fonte,
+instrução nexialista do PENN com teste de comportamento.

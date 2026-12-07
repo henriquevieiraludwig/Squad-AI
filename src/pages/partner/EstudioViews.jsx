@@ -75,10 +75,10 @@ export function AcessosDialog({ client, onClose, onDone }) {
           <p>
             {ac?.administrador ? (
               <>
-                Administrador: <b>{ac.administrador.name}</b> · {ac.administrador.email}.{' '}
+                Dono: <b>{ac.administrador.name}</b> · {ac.administrador.email}.{' '}
               </>
             ) : client.ownerEmail ? (
-              <>Administrador convidado: {client.ownerEmail}. </>
+              <>Dono convidado: {client.ownerEmail}. </>
             ) : null}
             Ele controla a empresa dele dentro do que a EC11 liberar aqui.
           </p>
@@ -114,7 +114,7 @@ export function AcessosDialog({ client, onClose, onDone }) {
               <fieldset className="plan-picker">
                 <legend className="label">Permissões por perfil</legend>
                 <p className="muted acessos-help">
-                  O administrador principal segue a coluna Administrador. {ac.personalizada ? 'Esta empresa tem permissões próprias.' : 'Esta empresa usa o padrão.'}
+                  O Dono segue a coluna Superior. {ac.personalizada ? 'Esta empresa tem permissões próprias.' : 'Esta empresa usa o padrão.'}
                 </p>
                 <div className="table-wrap">
                   <table className="data-table matriz-table">
@@ -167,9 +167,9 @@ export function AcessosDialog({ client, onClose, onDone }) {
 }
 
 const PAPEIS = [
-  ['admin', 'Administrador'],
-  ['approver', 'Aprovador'],
-  ['member', 'Membro'],
+  ['superior', 'Superior'],
+  ['responsavel', 'Responsável de área'],
+  ['colaborador', 'Colaborador'],
 ];
 
 export function Pessoas({ notify }) {
@@ -201,7 +201,7 @@ export function Pessoas({ notify }) {
     if (!d.orgId) return notify('Escolha a empresa de destino.', 'error');
     setBusy(u.id);
     try {
-      const r = await api(`/platform/users/${u.id}/move`, { method: 'POST', body: { orgId: Number(d.orgId), role: d.role || 'admin' } });
+      const r = await api(`/platform/users/${u.id}/move`, { method: 'POST', body: { orgId: Number(d.orgId), role: d.role || 'superior' } });
       const nome = orgs.find((o) => o.id === Number(d.orgId))?.name;
       notify(`${u.name} agora está na ${nome}. Ele precisa entrar de novo.${r.origemVazia ? ` A empresa "${r.origemVazia.name}" ficou sem ninguém; você pode excluí-la em Clientes.` : ''}`);
       setUsers((await api(`/platform/users?q=${encodeURIComponent(q)}`)).users);
@@ -261,7 +261,7 @@ export function Pessoas({ notify }) {
                         {orgs.find((o) => o.id === Number(d.orgId))?.isStudio ? (
                           <span className="muted cell-sub">Entra como proprietário da EC11</span>
                         ) : (
-                          <select className="input" aria-label={`Perfil de ${u.name}`} value={d.role || 'admin'} onChange={(e) => set({ role: e.target.value })} style={{ marginTop: 6 }}>
+                          <select className="input" aria-label={`Perfil de ${u.name}`} value={d.role || 'superior'} onChange={(e) => set({ role: e.target.value })} style={{ marginTop: 6 }}>
                             {PAPEIS.map(([v, l]) => (
                               <option key={v} value={v}>
                                 {l}

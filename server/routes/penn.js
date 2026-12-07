@@ -1,3 +1,4 @@
+import { AREA_BY_ID } from '../../shared/catalogoAreas.js';
 import { garantirGestores } from '../agent/gestoresProntos.js';
 import { interlocutorModelo } from '../estudio.js';
 // PENN App, onda 1: mapa de responsáveis, plano de ação (ToDo de 6 estados), diretrizes do dono,
@@ -150,9 +151,9 @@ export function registerPennRoutes(app) {
       }
       const s = schedule(t);
       const row = await db.get(
-        `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', $11) RETURNING id`,
-        [req.user.orgId, s.what, s.why, s.where, s.how, s.howMuch, s.responsibleId, s.level, s.state, s.dueDate, req.user.id],
+        `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area, requested_by_area)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', $11, $12, $13) RETURNING id`,
+        [req.user.orgId, s.what, s.why, s.where, s.how, s.howMuch, s.responsibleId, s.level, s.state, s.dueDate, req.user.id, AREA_BY_ID[b.area] ? b.area : null, AREA_BY_ID[b.requestedByArea] ? b.requestedByArea : null],
       );
       await audit({ ...actor(req), action: 'tarefa_criada', entity: 'task', entityId: row.id, after: s });
       res.status(201).json({ id: row.id });

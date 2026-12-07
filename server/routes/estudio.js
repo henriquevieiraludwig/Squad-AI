@@ -5,11 +5,11 @@ import { requireOrg, destroyUserSessions } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { requireStudio, modelos, liberados, definirLiberados, isStudioOrg, studioOrgIds } from '../estudio.js';
-import { CAPACIDADES, PERFIS_CLIENTE, matrizEfetiva, limparMatriz } from '../../shared/permissoes.js';
+import { CAPACIDADES, PERFIS_CLIENTE, matrizEfetiva, limparMatriz, normalizarPerfil } from '../../shared/permissoes.js';
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
-const ROLES_OK = ['owner', 'admin', 'approver', 'member'];
+const ROLES_OK = ['owner', 'superior', 'responsavel', 'colaborador'];
 
 function requirePlatform(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Sua sessão expirou. Entre novamente.' });
@@ -181,7 +181,8 @@ export function registerEstudioRoutes(app) {
     if (u.org_id === dest.id) return res.status(400).json({ error: `${u.name} já está na ${dest.name}.` });
     const destStudio = await isStudioOrg(dest.id);
     // Na EC11 todos são proprietários; no cliente, o perfil escolhido (padrão: administrador).
-    const role = destStudio ? 'owner' : ROLES_OK.includes(req.body?.role) ? req.body.role : 'admin';
+    const pedido = normalizarPerfil(req.body?.role);
+    const role = destStudio ? 'owner' : ROLES_OK.includes(pedido) ? pedido : 'superior';
     const origem = u.org_id ? await db.get('SELECT id, name FROM organizations WHERE id = $1', [u.org_id]) : null;
     // A empresa de origem não pode ficar sem dono se ainda tiver outras pessoas.
     if (origem && u.role === 'owner') {

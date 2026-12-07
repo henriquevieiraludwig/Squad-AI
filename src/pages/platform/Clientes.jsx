@@ -44,7 +44,7 @@ export default function Clientes({ notify }) {
 
   return (
     <>
-      <PageHead title="Clientes" lede="As empresas que usam o PENN. A EC11 decide os gestores e o que cada perfil pode fazer; o administrador cuida da empresa dentro disso.">
+      <PageHead title="Clientes" lede="As empresas que usam o PENN. A EC11 decide os gestores e o que cada perfil pode fazer; o dono cuida da empresa dentro disso.">
         <button className="btn btn-primary" onClick={() => setDialog({ mode: 'novo' })} disabled={!defaults}>
           Novo cliente
         </button>
@@ -56,7 +56,7 @@ export default function Clientes({ notify }) {
         <LoadingRows rows={4} />
       ) : lista.length === 0 ? (
         <section className="panel">
-          <EmptyState title="Nenhum cliente ainda" text="Crie o cliente e convide o administrador dele por e-mail.">
+          <EmptyState title="Nenhum cliente ainda" text="Crie o cliente e convide o dono por e-mail.">
             <button className="btn btn-secondary" onClick={() => setDialog({ mode: 'novo' })}>
               Novo cliente
             </button>
@@ -65,7 +65,7 @@ export default function Clientes({ notify }) {
       ) : (
         <>
         <div className="toolbar">
-          <SearchInput id="clientes-q" value={q} onChange={setQ} placeholder="Empresa, administrador ou e-mail" label="Procurar cliente" />
+          <SearchInput id="clientes-q" value={q} onChange={setQ} placeholder="Empresa, dono ou e-mail" label="Procurar cliente" />
         </div>
         <section className="panel panel-flush">
           <div className="table-wrap">
@@ -73,7 +73,7 @@ export default function Clientes({ notify }) {
               <thead>
                 <tr>
                   <th scope="col">Empresa</th>
-                  <th scope="col">Administrador</th>
+                  <th scope="col">Dono</th>
                   <th scope="col">Gestores liberados</th>
                   <th scope="col">Permissões</th>
                   <th scope="col">Status</th>

@@ -6,7 +6,7 @@ import AgentAvatar from '../../../components/AgentAvatar.jsx';
 import { GESTORES } from '../../../../shared/gestores.js';
 import { AutonomyLevel, Pill } from './ui.jsx';
 
-const ROLE = { owner: 'Dono(a), aprovador(a)', admin: 'Administrador(a)', approver: 'Aprovador(a)', member: 'Colaborador(a)' };
+const ROLE = { owner: 'Dono', superior: 'Superior', responsavel: 'Responsável de área', colaborador: 'Colaborador' };
 
 export function MapaResponsaveis({ user, notify }) {
   const [people, setPeople] = useState(null);

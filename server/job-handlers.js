@@ -74,7 +74,7 @@ export function registerJobHandlers() {
     if (!run || run.status !== 'pendente') return;
     const { count } = await db.get(`SELECT COUNT(*)::int AS count FROM action_runs WHERE org_id = $1 AND status = 'pendente'`, [run.org_id]);
     const people = await db.all(
-      `SELECT email FROM users WHERE org_id = $1 AND role IN ('owner', 'admin', 'approver') AND email_verified_at IS NOT NULL`,
+      `SELECT email FROM users WHERE org_id = $1 AND role IN ('owner', 'superior', 'responsavel') AND email_verified_at IS NOT NULL`,
       [run.org_id],
     );
     const args = [{ orgName: run.org_name, agentName: run.agent_name || 'Um agente', label: ACTION_BY_ID[run.action_id]?.label || run.action_id, count }];

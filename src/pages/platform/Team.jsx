@@ -5,17 +5,17 @@ import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
 import { MapaResponsaveis } from './penn/Mapa.jsx';
 
 const ROLE_HELP = {
-  owner: 'Responsável pela empresa, inclusive transferir a responsabilidade.',
-  admin: 'Cuida da empresa: equipe, diretrizes, dados e aprovações.',
-  approver: 'Aprova ou recusa pedidos dos gestores e valida tarefas.',
-  member: 'Conversa com os gestores e acompanha.',
+  owner: 'Dono: vê a empresa inteira, decide, aprova e responde pelos conselhos.',
+  superior: 'Age nas áreas abaixo dele e vê o consolidado delas.',
+  responsavel: 'Age na própria área e vê só os indicadores das áreas que afetam a sua.',
+  colaborador: 'Age nas próprias tarefas.',
 };
 
 export default function Team({ user, notify }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('member');
+  const [role, setRole] = useState('colaborador');
   const [fields, setFields] = useState({});
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(null);
@@ -85,7 +85,7 @@ export default function Team({ user, notify }) {
             <div className="field">
               <label htmlFor="invite-role">Papel</label>
               <select id="invite-role" className="input" value={data?.studio ? 'owner' : role} onChange={(e) => setRole(e.target.value)} disabled={data?.studio}>
-                {(data?.inviteRoles || ['member', 'approver', 'admin']).map((k) => (
+                {(data?.inviteRoles || ['colaborador', 'responsavel', 'superior']).map((k) => (
                   <option key={k} value={k}>
                     {data?.roles?.[k] || k}
                   </option>

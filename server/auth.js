@@ -1,5 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
-import { IDS, matrizEfetiva, colunaDo, rotuloPerfil } from '../shared/permissoes.js';
+import { IDS, matrizEfetiva, colunaDo, rotuloPerfil, normalizarPerfil } from '../shared/permissoes.js';
 import { promisify } from 'node:util';
 import { db } from './db.js';
 
@@ -55,10 +55,10 @@ export async function destroyUserSessions(userId) {
 // ---------- Papéis e permissões ----------
 
 export const ROLES = {
-  owner: 'Proprietário',
-  admin: 'Administrador',
-  approver: 'Aprovador',
-  member: 'Membro',
+  owner: 'Dono',
+  superior: 'Superior',
+  responsavel: 'Responsável de área',
+  colaborador: 'Colaborador',
 };
 
 // Permissões: na EC11 (estúdio) o proprietário pode tudo. No cliente, valem a matriz que a EC11 definiu para
@@ -68,7 +68,7 @@ export function permissionsFor(role, matriz = null, isStudio = false) {
   if (!role) return [];
   if (isStudio) return [...IDS, 'configurar'];
   const lista = matrizEfetiva(matriz)[colunaDo(role)] || [];
-  return ['owner', 'admin'].includes(role) ? [...lista, 'configurar'] : lista;
+  return ['owner', 'superior'].includes(normalizarPerfil(role)) ? [...lista, 'configurar'] : lista;
 }
 export const can = (user, perm) => Boolean(user?.orgId) && (user.permissions || []).includes(perm);
 
@@ -92,7 +92,7 @@ function shapeUser(row) {
     // Estúdio: a empresa da EC11, onde os gestores são criados e treinados.
     isStudio: studio,
     emailVerified: Boolean(row.email_verified_at),
-    twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'admin'].includes(row.role)) },
+    twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'superior'].includes(row.role)) },
     permissions: row.org_id ? permissionsFor(row.role, row.org_permissions, studio) : [],
   };
 }

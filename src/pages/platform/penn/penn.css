@@ -1509,3 +1509,39 @@
   resize: vertical;
   font-family: inherit;
 }
+
+/* Áreas (três andares): grade de cartões; área não contratada aparece bloqueada, com o que entregaria. */
+.area-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.area-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.area-card:hover { border-color: var(--line-strong); }
+.area-card.is-locked { background: transparent; border-style: dashed; }
+.area-card.is-locked strong { color: var(--ink-soft); }
+.area-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.area-card-head .ppill svg { width: 12px; height: 12px; vertical-align: -1px; }
+.area-card span.muted { font-size: 13.5px; line-height: 1.45; }
+.area-entregas { text-align: left; margin: 8px auto; display: inline-block; }
+.area-people { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.area-config { display: grid; gap: 14px; max-width: 560px; }
+.area-config .check { display: flex; gap: 8px; align-items: center; }
+.content .rkpis + .rkpis { margin-top: 12px; }
+@media (max-width: 720px) { .rkpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.area-card-head { flex-wrap: wrap; }
+.area-tabs + .page-head h1 { font-size: 22px; line-height: 28px; }

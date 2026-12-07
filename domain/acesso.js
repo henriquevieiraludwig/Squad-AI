@@ -1,0 +1,63 @@
+// Acesso entre áreas (arquitetura dos três andares): indicador × registro.
+// - Colaborador: age só nas próprias tarefas; não consulta nada de outras áreas.
+// - Responsável de área: age na própria área; consulta só INDICADORES das áreas que afetam a sua.
+// - Superior: age nas áreas abaixo dele (árvore do mapa de responsáveis) e vê o consolidado delas.
+// - Dono: tudo.
+// Indicador é agregado com origem; registro é a linha (tarefa, lançamento, pessoa). Sem dependência de server/.
+
+export const NIVEIS = ['nada', 'indicadores', 'registros', 'agir'];
+const ordem = (n) => NIVEIS.indexOf(n);
+
+// pessoas: [{ id, superiorId, areaId }] · afeta: { areaId: [areaIds] } · todas: lista de ids de área.
+export function escopo({ user, pessoas = [], afeta = {}, todas = [] }) {
+  const nivel = Object.fromEntries(todas.map((a) => [a, 'nada']));
+  const sobe = (a, n) => {
+    if (a && a in nivel && ordem(n) > ordem(nivel[a])) nivel[a] = n;
+  };
+  const role = user.role;
+  if (role === 'owner' || user.isStudio) {
+    for (const a of todas) nivel[a] = 'agir';
+    return { posicao: 'dono', nivel, consolidado: [...todas], soPropriasTarefas: false };
+  }
+  if (role === 'superior') {
+    const abaixo = descendentes(user.id, pessoas);
+    const areas = new Set([user.areaId, ...pessoas.filter((p) => abaixo.has(p.id)).map((p) => p.areaId)].filter(Boolean));
+    for (const a of areas) sobe(a, 'agir');
+    for (const a of areas) for (const b of afeta[a] || []) sobe(b, 'indicadores');
+    return { posicao: 'superior', nivel, consolidado: [...areas], soPropriasTarefas: false };
+  }
+  if (role === 'responsavel') {
+    sobe(user.areaId, 'agir');
+    for (const b of afeta[user.areaId] || []) sobe(b, 'indicadores');
+    return { posicao: 'responsavel', nivel, consolidado: [], soPropriasTarefas: false };
+  }
+  // Colaborador: só as próprias tarefas, dentro da própria área.
+  sobe(user.areaId, 'registros');
+  return { posicao: 'colaborador', nivel, consolidado: [], soPropriasTarefas: true };
+}
+
+export const pode = (esc, areaId, precisa) => ordem(esc.nivel[areaId] || 'nada') >= ordem(precisa);
+
+function descendentes(id, pessoas) {
+  const filhos = new Map();
+  for (const p of pessoas) {
+    if (!p.superiorId) continue;
+    if (!filhos.has(p.superiorId)) filhos.set(p.superiorId, []);
+    filhos.get(p.superiorId).push(p.id);
+  }
+  const vistos = new Set();
+  const fila = [...(filhos.get(id) || [])];
+  while (fila.length) {
+    const x = fila.shift();
+    if (vistos.has(x) || x === id) continue;
+    vistos.add(x);
+    fila.push(...(filhos.get(x) || []));
+  }
+  return vistos;
+}
+
+// Indicador sem origem não é exibido como número: vira "Aguardando fonte" (zero número sem fonte).
+export function indicador({ id, label, kpi }) {
+  if (!kpi || kpi.valor === null || kpi.valor === undefined || !kpi.origem) return { id, label, valor: null, estado: 'aguardando_fonte', texto: 'Aguardando fonte' };
+  return { id, label, valor: kpi.valor, percentual: kpi.percentual ?? null, origem: kpi.origem, estado: 'ok' };
+}

@@ -653,4 +653,30 @@ export const MIGRATIONS = [
   -- (Administrador principal da própria empresa), nunca na EC11.
   UPDATE partners SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{allowSignup}', 'true'::jsonb) WHERE is_default;
   `,
+  `
+  -- Perfis por posição (arquitetura dos três andares, 07/12/2026): Dono, Superior, Responsável de área, Colaborador.
+  ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+  UPDATE users SET role = CASE role WHEN 'admin' THEN 'superior' WHEN 'approver' THEN 'responsavel' WHEN 'member' THEN 'colaborador' ELSE role END;
+  ALTER TABLE users ALTER COLUMN role SET DEFAULT 'colaborador';
+  ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner', 'superior', 'responsavel', 'colaborador'));
+  UPDATE tokens SET role = CASE role WHEN 'admin' THEN 'superior' WHEN 'approver' THEN 'responsavel' WHEN 'member' THEN 'colaborador' ELSE role END WHERE kind = 'convite' AND used_at IS NULL;
+  UPDATE organizations SET permissions = jsonb_strip_nulls(jsonb_build_object(
+    'superior', permissions->'admin', 'responsavel', permissions->'approver', 'colaborador', permissions->'member'))
+    WHERE permissions IS NOT NULL AND permissions ? 'admin';
+  `,
+  `
+  -- Arquitetura dos três andares: tarefa pertence a uma área (e pode ter sido pedida por outra) e cada área
+  -- guarda a própria configuração (rigor de prova, alertas, indicadores livres) sem mexer no piso da EC11.
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS area TEXT;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS requested_by_area TEXT;
+  CREATE INDEX IF NOT EXISTS tasks_org_area ON tasks (org_id, area);
+  CREATE TABLE IF NOT EXISTS area_settings (
+    org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    area TEXT NOT NULL,
+    settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, area)
+  );
+  `,
 ];

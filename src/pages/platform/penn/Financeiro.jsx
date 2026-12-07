@@ -29,7 +29,7 @@ function Origem({ origem }) {
   return <SourceTag kind={PORTA_KIND[origem.porta] || 'importado'} detail={detail} />;
 }
 
-export default function Financeiro() {
+export default function Financeiro({ embedded = false }) {
   const [periods, setPeriods] = useState(null);
   const [period, setPeriod] = useState('');
   const [d, setD] = useState(null);
@@ -57,7 +57,7 @@ export default function Financeiro() {
 
   return (
     <>
-      <PageHead title="Painel financeiro" lede="Faturamento, margem, ponto de equilíbrio e resultado do mês, calculados pelas fórmulas oficiais a partir das cargas aprovadas.">
+      <PageHead title={embedded ? 'Indicadores do mês' : 'Painel financeiro'} lede={embedded ? 'Calculados pelas fórmulas oficiais a partir das cargas aprovadas.' : 'Faturamento, margem, ponto de equilíbrio e resultado do mês, calculados pelas fórmulas oficiais a partir das cargas aprovadas.'}>
         {periods.length > 1 && (
           <label className="field fin-period">
             <span className="field-label">Mês</span>

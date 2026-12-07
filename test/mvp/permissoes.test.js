@@ -46,7 +46,7 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal(me.isStudio, false);
     assert.equal(me.isPlatformAdmin, false);
     assert.equal(me.isPartnerAdmin, false);
-    assert.equal(me.roleLabel, 'Administrador principal');
+    assert.equal(me.roleLabel, 'Dono');
     assert.ok(me.permissions.includes('equipe'));
     // Não cria gestor, não treina, não vê o console nem a matriz.
     assert.equal((await adm.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
@@ -54,7 +54,7 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal((await adm.get('/api/partner/me/clients')).status, 403);
     // Na equipe dele, só os perfis do cliente.
     const team = (await adm.get('/api/team')).body;
-    assert.deepEqual(team.inviteRoles.sort(), ['admin', 'approver', 'member']);
+    assert.deepEqual(team.inviteRoles.sort(), ['colaborador', 'responsavel', 'superior']);
     assert.equal((await adm.post('/api/team/invites', { email: 'dono2@teste.com', role: 'owner' })).status, 400);
   });
 
@@ -62,11 +62,11 @@ describe('permissões: EC11 acima dos clientes', () => {
     const ac = (await ec11.get(`/api/platform/orgs/${orgId}/acessos`)).body;
     assert.equal(ac.administrador.name, 'Testador');
     assert.equal(ac.personalizada, false);
-    assert.ok(ac.matriz.approver.includes('financeiro'));
+    assert.ok(ac.matriz.responsavel.includes('financeiro'));
     assert.equal((await aprov.get('/api/finance/periods')).status, 200);
 
     // A EC11 tira o financeiro do aprovador e a equipe do administrador.
-    const matriz = { ...ac.matriz, approver: ac.matriz.approver.filter((c) => c !== 'financeiro'), admin: ac.matriz.admin.filter((c) => c !== 'equipe') };
+    const matriz = { ...ac.matriz, responsavel: ac.matriz.responsavel.filter((c) => c !== 'financeiro'), superior: ac.matriz.superior.filter((c) => c !== 'equipe') };
     const r = await ec11.put(`/api/platform/orgs/${orgId}/acessos`, { matriz });
     assert.equal(r.status, 200);
     assert.equal(r.body.personalizada, true);

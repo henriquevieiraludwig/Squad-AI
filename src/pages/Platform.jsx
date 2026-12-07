@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Logo, { BrandMark } from '../components/Logo.jsx';
 import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
 import {
@@ -7,7 +7,6 @@ import {
   IconAgent,
   IconChat,
   IconMenu,
-  IconCheckCircle,
   IconBank,
   IconListCheck,
   IconScale,
@@ -26,7 +25,7 @@ import Fundacao from './platform/penn/Fundacao.jsx';
 import Auditoria from './platform/penn/Auditoria.jsx';
 import Conselho from './platform/penn/Conselho.jsx';
 import Conta from './platform/penn/Conta.jsx';
-import Financeiro from './platform/penn/Financeiro.jsx';
+import { AreasLista, AreaPage, SalaDoDono, SalaPenn, ConselhoConsultivo } from './platform/penn/Areas.jsx';
 import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
 import AgentDetail from './platform/AgentDetail.jsx';
@@ -45,24 +44,34 @@ import './platform.css';
 // Menu do PENN App: poucos itens macro, sem rolagem. As telas menos usadas ficam como abas dentro
 // do item macro (ex.: Empresa > Equipe, PENN, Fundação, Contexto). A barra pode ser recolhida (só ícones).
 const MENU = [
-  { to: '/app', label: 'Início', Icon: IconHome, end: true },
-  { to: '/app/chat', label: 'Chat', Icon: IconChat },
-  { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle, badge: 'pending', perm: 'aprovar' },
-  { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
   {
-    label: 'Financeiro',
-    Icon: IconBank,
+    label: 'Início',
+    Icon: IconHome,
+    badge: 'pending',
     tabs: [
-      { to: '/app/financeiro', label: 'Números do mês', perm: 'financeiro' },
-      { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'conselho' },
+      { to: '/app', label: 'Hoje', end: true },
+      { to: '/app/aprovacoes', label: 'Aprovações', perm: 'aprovar' },
+      { to: '/app/todo', label: 'Meu ToDo' },
+      { to: '/app/plano', label: 'Plano de ação' },
     ],
   },
   {
-    label: 'Plano de ação',
+    // Sala do Dono: consolidado das áreas e a conversa com o PENN.
+    label: 'Sala do Dono',
+    Icon: IconChat,
+    dono: true,
+    tabs: [
+      { to: '/app/sala', label: 'Visão geral', end: true },
+      { to: '/app/sala/penn', label: 'Conversa com o PENN' },
+    ],
+  },
+  { to: '/app/areas', label: 'Áreas', Icon: IconBank, match: ['/app/areas', '/app/area/'] },
+  {
+    label: 'Conselhos',
     Icon: IconScale,
     tabs: [
-      { to: '/app/plano', label: 'Plano de ação' },
-      { to: '/app/processos', label: 'Processos', studio: true },
+      { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'conselho' },
+      { to: '/app/conselho-consultivo', label: 'Conselho Consultivo' },
     ],
   },
   {
@@ -90,6 +99,7 @@ const MENU = [
     Icon: IconSliders,
     tabs: [
       { to: '/app/agentes', label: 'Gestores', perm: 'conversar' },
+      { to: '/app/processos', label: 'Processos', studio: true },
       { to: '/app/integracoes', label: 'Integrações', perm: 'integracoes' },
       { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'agendadas' },
       { to: '/app/auditoria', label: 'Auditoria', perm: 'auditoria' },
@@ -100,11 +110,12 @@ const MENU = [
 // O que a pessoa pode ver: abas sem permissão somem; item macro sem nenhuma aba some.
 function menuFor(user) {
   // Treino (processos, contexto) é da EC11: só aparece no estúdio.
-  return MENU.map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio) && (!t.ec11 || (user.isStudio && user.isPlatformAdmin))) } : m))
+  const dono = user.role === 'owner' || user.isStudio;
+  return MENU.filter((m) => !m.dono || dono).map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio) && (!t.ec11 || (user.isStudio && user.isPlatformAdmin))) } : m))
     .filter((m) => (m.tabs ? m.tabs.length > 0 : !m.perm || can(user, m.perm)))
     .map((m) => (m.tabs ? { ...m, to: m.tabs[0].to } : m));
 }
-const inTab = (path, t) => path === t.to || path.startsWith(`${t.to}/`);
+const inTab = (path, t) => path === t.to || (!t.end && path.startsWith(`${t.to}/`));
 const groupOf = (menu, path) => menu.find((m) => m.tabs?.some((t) => inTab(path, t)));
 
 const readPref = (key, fallback) => {
@@ -123,11 +134,12 @@ const savePref = (key, value) => {
   }
 };
 
-// Celular: o chat é a tela principal; barra inferior com Chat, Início e Meu ToDo.
+// Celular: barra inferior com Início, Meu ToDo, Áreas e Chat (o colaborador conversa pelo Início).
 const tabs = [
-  { to: '/app/chat', label: 'Chat', Icon: IconChat },
   { to: '/app', label: 'Início', Icon: IconHome, end: true },
   { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
+  { to: '/app/areas', label: 'Áreas', Icon: IconBank },
+  { to: '/app/chat', label: 'Chat', Icon: IconChat },
 ];
 
 
@@ -259,7 +271,7 @@ export default function Platform() {
         <nav aria-label="Plataforma" className="side-sections">
           <ul className="side-nav">
             {menu.map((item) => (
-              <SideLink key={item.label} item={item} summary={summary} active={item.tabs ? group === item : undefined} />
+              <SideLink key={item.label} item={item} summary={summary} active={item.tabs ? group === item : item.match ? item.match.some((m) => location.pathname.startsWith(m)) : undefined} />
             ))}
           </ul>
         </nav>
@@ -311,7 +323,13 @@ export default function Platform() {
           <Route path="diretrizes" element={<PennPage {...shared} />} />
           <Route path="fundacao" element={<Fundacao {...shared} />} />
           <Route path="auditoria" element={<Auditoria {...shared} />} />
-          <Route path="financeiro" element={<Financeiro />} />
+          <Route path="financeiro" element={<Navigate to="/app/area/financeiro/bi" replace />} />
+          <Route path="areas" element={<AreasLista {...shared} />} />
+          <Route path="area/:areaId" element={<AreaPage {...shared} />} />
+          <Route path="area/:areaId/:aba" element={<AreaPage {...shared} />} />
+          <Route path="sala" element={user.role === 'owner' || user.isStudio ? <SalaDoDono {...shared} /> : <Navigate to="/app" replace />} />
+          <Route path="sala/penn" element={user.role === 'owner' || user.isStudio ? <SalaPenn {...shared} /> : <Navigate to="/app/chat" replace />} />
+          <Route path="conselho-consultivo" element={<ConselhoConsultivo />} />
           <Route path="conselho" element={<Conselho {...shared} />} />
           <Route path="conta" element={<Conta {...shared} />} />
           <Route path="agentes" element={<Agents {...shared} />} />

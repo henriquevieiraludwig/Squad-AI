@@ -1,0 +1,128 @@
+// Catálogo das áreas (arquitetura dos três andares, docs/arquitetura-tres-andares.md).
+// Toda área usa a mesma tela de 5 abas (BI, Ações, Planos, Pessoas e Agentes, Configurações); só os dados mudam.
+// Área não contratada não some do menu: aparece bloqueada, mostrando o que entregaria.
+// "piso": indicadores obrigatórios do BI, definidos pela EC11 (o cliente não remove; só acrescenta).
+// "afeta": de quais áreas o responsável desta consulta indicadores (nunca registros).
+import { hasModule } from './planos.js';
+
+export const AREAS_PENN = [
+  {
+    id: 'financeiro',
+    label: 'Financeiro',
+    modulo: 'financeiro',
+    gestores: ['financeiro', 'notas'],
+    piso: [
+      { id: 'faturamento', label: 'Faturamento' },
+      { id: 'margemContribuicao', label: 'Margem de contribuição' },
+      { id: 'pontoEquilibrio', label: 'Ponto de equilíbrio' },
+      { id: 'resultado', label: 'Resultado' },
+      { id: 'custoFixo', label: 'Custo fixo' },
+    ],
+    afeta: ['comercial', 'pessoas', 'estoque', 'fiscal'],
+    valor: 'DRE, margem, ponto de equilíbrio e resultado do mês, com a origem de cada número e o Conselho Fiscal.',
+    entregas: ['Leitura do mês com fonte aprovada', 'DRE e margem de contribuição', 'Alertas de caixa e ponto de equilíbrio'],
+  },
+  {
+    id: 'comercial',
+    label: 'Comercial',
+    modulo: 'comercial',
+    gestores: ['comercial', 'atendimento'],
+    piso: [
+      { id: 'vendas', label: 'Vendas do mês' },
+      { id: 'ticketMedio', label: 'Ticket médio' },
+      { id: 'conversao', label: 'Conversão do funil' },
+    ],
+    afeta: ['financeiro', 'marketing', 'estoque'],
+    valor: 'Funil, conversão e ticket médio, com os interessados atendidos e registrados.',
+    entregas: ['Atendimento de interessados', 'Funil e conversão', 'Preço e mix com aprovação'],
+  },
+  {
+    id: 'marketing',
+    label: 'Marketing',
+    modulo: 'marketing',
+    gestores: ['marketing', 'social', 'site'],
+    piso: [
+      { id: 'leads', label: 'Interessados gerados' },
+      { id: 'custoPorLead', label: 'Custo por interessado' },
+      { id: 'publicacoes', label: 'Publicações no calendário' },
+    ],
+    afeta: ['comercial', 'financeiro'],
+    valor: 'Estratégia, calendário e conteúdo, com publicação só depois da aprovação.',
+    entregas: ['Calendário de conteúdo', 'Campanhas com verba aprovada', 'Páginas e site'],
+  },
+  {
+    id: 'operacoes',
+    label: 'Operações',
+    modulo: null,
+    gestores: [],
+    piso: [
+      { id: 'entregasNoPrazo', label: 'Entregas no prazo' },
+      { id: 'retrabalho', label: 'Retrabalho' },
+    ],
+    afeta: ['estoque', 'comercial'],
+    valor: 'Processos da operação com prazo, prova de conclusão e indicadores de qualidade.',
+    entregas: ['Processos com prova', 'Prazo e retrabalho medidos'],
+  },
+  {
+    id: 'pessoas',
+    label: 'Pessoas',
+    modulo: null,
+    gestores: [],
+    piso: [
+      { id: 'gastoPessoal', label: 'Gasto total com pessoal' },
+      { id: 'rotatividade', label: 'Rotatividade' },
+    ],
+    afeta: ['financeiro'],
+    valor: 'Equipe, onboarding e gasto com pessoal, com dados individuais protegidos (LGPD).',
+    entregas: ['Onboarding por papel', 'Gasto com pessoal consolidado'],
+  },
+  {
+    id: 'estoque',
+    label: 'Estoque',
+    modulo: null,
+    gestores: [],
+    piso: [
+      { id: 'giro', label: 'Giro de estoque' },
+      { id: 'ruptura', label: 'Ruptura' },
+    ],
+    afeta: ['financeiro', 'comercial'],
+    valor: 'Giro, ruptura e compras ligados à venda e ao caixa.',
+    entregas: ['Giro e ruptura', 'Compras com aprovação'],
+  },
+  {
+    id: 'fiscal',
+    label: 'Fiscal',
+    modulo: null,
+    gestores: [],
+    piso: [{ id: 'cargaTributaria', label: 'Carga tributária' }],
+    afeta: ['financeiro'],
+    valor: 'Obrigações e carga tributária acompanhadas, com prazo e prova.',
+    entregas: ['Calendário de obrigações', 'Carga tributária do mês'],
+  },
+  {
+    id: 'juridico',
+    label: 'Jurídico',
+    modulo: null,
+    gestores: [],
+    piso: [{ id: 'contratosVencendo', label: 'Contratos a vencer' }],
+    afeta: [],
+    valor: 'Contratos, prazos e pendências jurídicas, com responsável e evidência.',
+    entregas: ['Contratos e prazos', 'Pendências com responsável'],
+  },
+];
+
+export const AREA_BY_ID = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a]));
+export const AREA_IDS = AREAS_PENN.map((a) => a.id);
+
+// Mapa de responsáveis grava a área como texto livre ("Operação", "RH"…): traduz para o id do catálogo.
+const ALIAS = { operacao: 'operacoes', operacional: 'operacoes', producao: 'operacoes', rh: 'pessoas', 'recursos humanos': 'pessoas', vendas: 'comercial', financas: 'financeiro', contabil: 'fiscal', contabilidade: 'fiscal', compras: 'estoque', legal: 'juridico' };
+const chave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+export function areaIdDe(texto) {
+  const k = chave(texto);
+  if (!k) return null;
+  const direto = AREAS_PENN.find((a) => a.id === k || chave(a.label) === k);
+  return direto?.id || ALIAS[k] || null;
+}
+
+// Contratada = o módulo da área está no plano da empresa. Área sem módulo ainda: sempre bloqueada.
+export const areaContratada = (area, modules) => Boolean(area?.modulo && hasModule(modules, area.modulo));

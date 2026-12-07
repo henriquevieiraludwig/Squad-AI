@@ -4,7 +4,7 @@ import { requireStudio, fonteDoGestor } from '../estudio.js';
 // Rotas da empresa cliente: agentes, equipe, contexto, processos, conversas, aprovações e uso.
 import { db, json } from '../db.js';
 import { requireOrg, rateLimit, ROLES, can } from '../auth.js';
-import { rotuloPerfil } from '../../shared/permissoes.js';
+import { rotuloPerfil, normalizarPerfil, PERFIS } from '../../shared/permissoes.js';
 import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { runAgent, findOrCreateConversation, decideRun, agentToolModes, appendMessage, AgentError } from '../agent/runtime.js';
 import { connectors, credentialsFor, ConnectorError } from '../connectors/index.js';
@@ -282,17 +282,17 @@ export function registerOrgRoutes(app) {
       members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, roleLabel: rotulos[m.role], verified: Boolean(m.email_verified_at), createdAt: m.created_at })),
       invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, roleLabel: rotulos[i.role], createdAt: i.created_at, expiresAt: i.expires_at })),
       roles: st ? { owner: rotulos.owner } : rotulos,
-      // Na EC11 só se convida proprietário; no cliente, administrador, aprovador ou membro.
-      inviteRoles: st ? ['owner'] : ['member', 'approver', 'admin'],
+      // Na EC11 só se convida proprietário; no cliente, colaborador, responsável de área ou superior.
+      inviteRoles: st ? ['owner'] : ['colaborador', 'responsavel', 'superior'],
       studio: st,
     });
   }));
 
   app.post('/api/team/invites', requireOrg('equipe'), h(async (req, res) => {
     const email = clean(req.body.email).toLowerCase();
-    const role = req.user.isStudio ? 'owner' : req.body.role;
+    const role = req.user.isStudio ? 'owner' : normalizarPerfil(req.body.role);
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Use um e-mail válido.', fields: { email: 'E-mail inválido.' } });
-    if (!(req.user.isStudio || ['admin', 'approver', 'member'].includes(role))) return res.status(400).json({ error: 'Escolha o papel da pessoa.', fields: { role: 'Papel inválido.' } });
+    if (!(req.user.isStudio || ['superior', 'responsavel', 'colaborador'].includes(role))) return res.status(400).json({ error: 'Escolha o perfil da pessoa.', fields: { role: 'Papel inválido.' } });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, email])) {
       return res.status(409).json({ error: 'Este e-mail já tem conta na plataforma.', fields: { email: 'Já tem conta.' } });
     }
@@ -313,14 +313,14 @@ export function registerOrgRoutes(app) {
   app.put('/api/team/members/:id', requireOrg('equipe'), h(async (req, res) => {
     const target = await db.get('SELECT id, role FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
-    const role = req.body.role;
-    if (!['owner', 'admin', 'approver', 'member'].includes(role)) return res.status(400).json({ error: 'Papel inválido.' });
+    const role = normalizarPerfil(req.body.role);
+    if (!PERFIS.includes(role)) return res.status(400).json({ error: 'Perfil inválido.' });
     if (req.user.isStudio && role !== 'owner') return res.status(400).json({ error: 'Na EC11 todos são proprietários.' });
     if ((target.role === 'owner' || role === 'owner') && req.user.role !== 'owner') return res.status(403).json({ error: 'Só o proprietário pode transferir ou mudar a propriedade.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode mudar o próprio papel. Peça para outro administrador.' });
     await db.tx(async (t) => {
-      // Transferir a propriedade: o proprietário atual vira administrador.
-      if (role === 'owner') await t.run(`UPDATE users SET role = 'admin' WHERE org_id = $1 AND role = 'owner'`, [req.user.orgId]);
+      // Transferir a propriedade: o dono atual vira superior.
+      if (role === 'owner') await t.run(`UPDATE users SET role = 'superior' WHERE org_id = $1 AND role = 'owner'`, [req.user.orgId]);
       await t.run('UPDATE users SET role = $1 WHERE id = $2', [role, target.id]);
     });
     res.json({ ok: true });

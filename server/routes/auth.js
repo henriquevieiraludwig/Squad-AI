@@ -1,3 +1,4 @@
+import { normalizarPerfil } from '../../shared/permissoes.js';
 import { uniqueSlug } from '../orgs.js';
 import { nomeEmUso, MSG_NOME_REPETIDO } from '../empresas.js';
 // Cadastro, login, recuperação de senha, verificação de e-mail e convites.
@@ -203,7 +204,7 @@ export function registerAuthRoutes(app) {
     res.json({
       email: token.email,
       orgName: org?.name || null,
-      roleLabel: token.org_id ? ROLES[token.role] : 'Equipe do parceiro',
+      roleLabel: token.org_id ? ROLES[normalizarPerfil(token.role)] : 'Equipe do parceiro',
       partnerName: req.partner.name,
       name: token.data?.name || '',
       hasAccount: Boolean(exists),
@@ -228,7 +229,7 @@ export function registerAuthRoutes(app) {
       const u = await t.get(
         `INSERT INTO users (partner_id, org_id, name, email, password_hash, role, is_partner_admin, email_verified_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING id`,
-        [req.partner.id, token.org_id, name, token.email, await hashPassword(req.body.password), isPartnerAdmin ? 'member' : token.role, isPartnerAdmin],
+        [req.partner.id, token.org_id, name, token.email, await hashPassword(req.body.password), isPartnerAdmin ? 'colaborador' : normalizarPerfil(token.role), isPartnerAdmin],
       );
       await t.run('UPDATE tokens SET used_at = now() WHERE id = $1', [token.id]);
       return u;
