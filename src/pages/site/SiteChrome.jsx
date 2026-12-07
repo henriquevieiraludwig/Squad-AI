@@ -11,8 +11,8 @@ const NAV = [
   ['Dúvidas', '/duvidas'],
 ];
 
-// Chamada principal do site: não há cadastro aberto. A empresa fala com a EC11, que cria a conta e convida o administrador.
-export const PRE_DIAGNOSTICO = '/contato';
+// Chamada principal do site: criar a conta da empresa (cliente). O Pré-Diagnóstico volta na Fase 1.
+export const PRE_DIAGNOSTICO = '/criar-conta';
 export const CONTATO = '/contato';
 export const VER_APP = '/#dia-a-dia';
 
@@ -45,11 +45,11 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="ss-actions">
-          <Link to="/contato" className="ss-link-quiet">
-            Falar com a EC11
-          </Link>
-          <Link to="/entrar" className="ss-btn ss-btn-ink ss-btn-sm btn">
+          <Link to="/entrar" className="ss-link-quiet">
             Entrar
+          </Link>
+          <Link to="/criar-conta" className="ss-btn ss-btn-ink ss-btn-sm btn">
+            Criar conta
           </Link>
         </div>
       </div>
@@ -62,9 +62,9 @@ export function SiteCta() {
     <section className="ss-cta">
       <div className="ss-wrap ss-cta-inner rv">
         <h2>Descubra o que a sua gestão ainda não está vendo.</h2>
-        <p>Fale com a EC11: nós criamos o acesso da sua empresa e começamos pela Fundação.</p>
+        <p>Crie a conta da empresa e comece pela Fundação.</p>
         <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-          Falar com a EC11
+          Criar conta
         </Link>
       </div>
     </section>
@@ -95,7 +95,7 @@ export function SiteFooter() {
             </div>
             <div>
               <span>Empresa</span>
-              <Link to={`${PRE_DIAGNOSTICO}#contato`}>Contato</Link>
+              <Link to={CONTATO}>Contato</Link>
               <Link to="/entrar">Entrar</Link>
             </div>
           </div>

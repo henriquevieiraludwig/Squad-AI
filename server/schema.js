@@ -648,4 +648,9 @@ export const MIGRATIONS = [
   -- O PENN App usa o próprio símbolo: um logotipo antigo (Squad AI) salvo no parceiro padrão trocava o ícone da aba.
   UPDATE partners SET brand = brand - 'logo' WHERE is_default AND brand ? 'logo';
   `,
+  `
+  -- Cadastro aberto no site volta (pedido do dono em 07/12/2026): quem cria conta nasce como cliente
+  -- (Administrador principal da própria empresa), nunca na EC11.
+  UPDATE partners SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{allowSignup}', 'true'::jsonb) WHERE is_default;
+  `,
 ];

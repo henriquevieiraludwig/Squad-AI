@@ -1,4 +1,5 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import Signup from './pages/Signup.jsx';
 import { GuestOnly, RequireAuth, RequirePartner } from './auth.jsx';
 import Home from './pages/site/Home.jsx';
 import Gestores from './pages/site/Gestores.jsx';
@@ -50,8 +51,7 @@ export default function App() {
         <Route path="/entrar" element={guest(<Login />)} />
         <Route path="/acesso/:slug" element={guest(<Login />)} />
         <Route path="/d/:token" element={<PublicDashboard />} />
-        {/* Sem cadastro aberto: endereço antigo leva ao login. */}
-        <Route path="/criar-conta" element={<Navigate to="/entrar" replace />} />
+        <Route path="/criar-conta" element={guest(<Signup />)} />
         <Route path="/esqueci-senha" element={guest(<ForgotPassword />)} />
         <Route path="/redefinir-senha" element={<ResetPassword />} />
         <Route path="/confirmar-email" element={<VerifyEmail />} />

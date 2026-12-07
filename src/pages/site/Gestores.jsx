@@ -27,7 +27,7 @@ export default function Gestores() {
       <SiteHero eyebrow="Gestores" title="Uma equipe de gestão que não para." lede="Cada gestor de IA cuida de uma frente da empresa, com limites claros. Você conversa com um só, o PENN, e decide o que sai.">
         <div className="ss-hero-ctas a-up d2">
           <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-            Falar com a EC11
+            Criar conta
           </Link>
           <Link to={VER_APP} className="ss-btn ss-btn-outline-light btn">
             Ver o app funcionando
