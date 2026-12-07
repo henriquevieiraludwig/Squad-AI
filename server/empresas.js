@@ -16,4 +16,4 @@ export async function nomeEmUso(partnerId, nome, excetoId = null, q = db) {
   return rows.find((o) => o.id !== excetoId && chaveNome(o.name) === alvo) || null;
 }
 
-export const MSG_NOME_REPETIDO = (nome) => `Já existe uma empresa cadastrada com o nome "${nome}". Use o cadastro que já existe ou um nome diferente.`;
+export const MSG_NOME_REPETIDO = (nome) => `Já existe uma empresa cadastrada com o nome "${nome}". Para entrar nela, peça um convite a quem administra a empresa (Empresa → Equipe → Convidar). Se for outra empresa, use um nome diferente.`;
