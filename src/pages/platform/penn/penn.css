@@ -1549,8 +1549,17 @@
 .area-livre { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .area-livre { grid-template-columns: 1fr; } }
 
-/* Chat dos gestores dentro da aba Pessoas e Agentes: a página rola e o chat mantém a altura da tela de Chat. */
-.content:has(.area-chat) { display: block; overflow-y: auto; }
-.area-chat { margin-top: 20px; }
-.area-chat .page-head h1 { font-size: 22px; line-height: 28px; }
-.area-chat .chat-layout { height: calc(100vh - 120px); height: calc(100dvh - 120px); min-height: 560px; }
+/* Chat dos gestores na aba Pessoas e Agentes: como na tela de Chat, a página não rola e o chat ocupa
+   o espaço que sobra abaixo das abas (só a lista de mensagens rola; o campo de digitar fica sempre à vista). */
+.content:has(.area-chat) > .area-chat {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.area-chat > .chat-layout { flex: 1 1 auto; min-height: 0; }
+.content:has(.area-chat) .page-head { margin-bottom: 12px; }
+.content:has(.area-chat) .page-head p { display: none; }
+.content:has(.area-chat) .area-tabs { margin-bottom: 12px; }
+.area-people-line { margin: 0 0 12px; font-size: 14px; color: var(--ink-soft); }
+.area-people-line strong { color: var(--ink); font-weight: 600; }

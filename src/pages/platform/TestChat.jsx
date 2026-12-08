@@ -7,7 +7,7 @@ import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 
-export default function TestChat({ user, agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side }) {
+export default function TestChat({ user, agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
   const [params, setParams] = useSearchParams();
   // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
   if (fixedAgent) agents = [fixedAgent];
@@ -124,8 +124,7 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
 
   return (
     <>
-      <PageHead title={title} lede={lede || 'As ações que pedem aprovação vão para a fila de aprovações, como aconteceria de verdade.'}>
-      </PageHead>
+      {!hideHead && <PageHead title={title} lede={lede || 'As ações que pedem aprovação vão para a fila de aprovações, como aconteceria de verdade.'} />}
 
       <div className={`chat-layout ${fixedAgent ? 'chat-layout-penn' : ''}`}>
       {!fixedAgent && (

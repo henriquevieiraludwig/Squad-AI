@@ -177,31 +177,33 @@ function AbaPessoas({ area, shared }) {
   if (error) return <ErrorState message={error} />;
   if (!d) return <LoadingRows rows={3} />;
   const gestores = (shared.agents || []).filter((a) => d.agents.some((x) => x.id === a.id));
+  const pessoas = d.people.length ? (
+    <p className="area-people-line">
+      Pessoas da área:{' '}
+      {d.people.map((p, i) => (
+        <span key={p.id}>
+          {i > 0 && ', '}
+          <strong>{p.name}</strong>
+          {p.jobTitle ? ` (${p.jobTitle})` : ''}
+        </span>
+      ))}
+    </p>
+  ) : (
+    <p className="area-people-line">Ninguém marcado nesta área ainda. Defina a área de cada pessoa em Empresa → PENN (mapa de responsáveis).</p>
+  );
+  if (!gestores.length)
+    return (
+      <>
+        {pessoas}
+        <p className="muted">Nenhum gestor desta área está ativo na empresa.</p>
+      </>
+    );
   return (
     <>
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Pessoas</h2>
-        </div>
-        {d.people.length ? (
-          <ul className="area-people">
-            {d.people.map((p) => (
-              <li key={p.id}>
-                <strong>{p.name}</strong> <span className="muted">{p.jobTitle || ''}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Ninguém marcado nesta área ainda. Defina a área de cada pessoa em Empresa → PENN (mapa de responsáveis).</p>
-        )}
-      </section>
-      {gestores.length > 0 ? (
-        <div className="area-chat">
-          <TestChat {...shared} agents={gestores} title={`Gestores de ${area.label}`} lede="Converse com os gestores desta área. Toda ação de escrita passa por aprovação." />
-        </div>
-      ) : (
-        <p className="muted">Nenhum gestor desta área está ativo na empresa.</p>
-      )}
+      {pessoas}
+      <div className="area-chat">
+        <TestChat {...shared} agents={gestores} hideHead />
+      </div>
     </>
   );
 }
