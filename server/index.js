@@ -15,6 +15,7 @@ import { registerPennRoutes } from './routes/penn.js';
 import { registerDadosRoutes } from './routes/dados.js';
 import { registerAreaRoutes } from './routes/areas.js';
 import { registerOrganizacaoRoutes } from './routes/organizacao.js';
+import { registerArquiteturaRoutes } from './routes/arquitetura.js';
 import { registerConselhoRoutes } from './routes/conselho.js';
 import { registerCadenciaRoutes } from './routes/cadencia.js';
 import { registerSegurancaRoutes } from './routes/seguranca.js';
@@ -84,6 +85,7 @@ export function createApp() {
   registerConselhoRoutes(app);
   registerAreaRoutes(app);
   registerOrganizacaoRoutes(app);
+  registerArquiteturaRoutes(app);
   registerCadenciaRoutes(app);
   registerSegurancaRoutes(app);
   registerEstudioRoutes(app);

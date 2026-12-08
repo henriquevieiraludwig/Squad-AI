@@ -27,6 +27,7 @@ import Conselho from './platform/penn/Conselho.jsx';
 import Conta from './platform/penn/Conta.jsx';
 import { AreasLista, AreaPage, SalaDoDono, SalaPenn } from './platform/penn/Areas.jsx';
 import { Estrategia, Departamentos } from './platform/penn/Organizacao.jsx';
+import Arquitetura, { BaseCompartilhada } from './platform/penn/Arquitetura.jsx';
 import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
 import AgentDetail from './platform/AgentDetail.jsx';
@@ -101,7 +102,9 @@ const MENU = [
     label: 'Configurações',
     Icon: IconSliders,
     tabs: [
+      { to: '/app/arquitetura', label: 'Como o PENN trabalha' },
       { to: '/app/agentes', label: 'Gestores', perm: 'conversar' },
+      { to: '/app/base', label: 'Base compartilhada' },
       { to: '/app/processos', label: 'Processos', studio: true },
       { to: '/app/integracoes', label: 'Integrações', perm: 'integracoes' },
       { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'agendadas' },
@@ -337,6 +340,8 @@ export default function Platform() {
           <Route path="conselho-consultivo" element={<Conselho {...shared} kind="consultivo" key="consultivo" />} />
           <Route path="conselho" element={<Conselho {...shared} key="fiscal" />} />
           <Route path="conta" element={<Conta {...shared} />} />
+          <Route path="arquitetura" element={<Arquitetura {...shared} />} />
+          <Route path="base" element={<BaseCompartilhada {...shared} />} />
           <Route path="agentes" element={<Agents {...shared} />} />
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
           <Route path="integracoes" element={<Integrations {...shared} />} />

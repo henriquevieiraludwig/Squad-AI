@@ -38,6 +38,7 @@ const RESPOSTA_BARRADA = 'Não consigo confirmar com uma fonte alguns números d
 import { TASK_TOOL, runTaskTool } from './taskTool.js';
 import { HABILIDADE_TOOL, runHabilidadeTool } from './habilidadeTool.js';
 import { instrucaoPenn } from './pennNexialista.js';
+import { CONSULTA_TOOL, DIRETRIZ_TOOL, BASE_TOOL, runConsulta, runDiretrizTool, runBaseTool, temBaseConsultavel, constituicaoParaPrompt } from './orquestrador.js';
 import { audit } from '../audit.js';
 import { directivesForPrompt } from '../../domain/penn.js';
 import { descreverHorario } from '../../domain/cadencia.js';
@@ -103,12 +104,16 @@ const CHANNEL_NOTES = {
 // Instruções em duas partes. A fixa vai no "system" e não muda entre as mensagens (o raciocínio guardado
 // do modelo só vale com o mesmo "system"). A que muda (memória, canal e data) entra como mensagem de sistema
 // no meio da conversa, só quando muda, e fica gravada no histórico para ele ser sempre o mesmo ao reenviar.
-function systemPrompt({ agent, orgName, channel, knowledge, memories, person }) {
+function systemPrompt({ agent, orgName, channel, knowledge, memories, person, constituicao = '', disponiveis = null }) {
   const today = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full', timeZone: TZ }).format(new Date());
   const stable = `Você é ${agent.name}, agente de IA da empresa ${orgName}, atuando na área de ${agent.area}.
 
 Sua função, nas palavras da equipe: ${agent.role_description || 'ainda não descrita. Ajude dentro da sua área.'}
-${agent.area === 'Interlocutor' ? `\n${instrucaoPenn()}\n` : ''}
+${agent.area === 'Interlocutor' ? `\n${instrucaoPenn(disponiveis)}\n` : ''}${
+  constituicao
+    ? `\nConstituição da EC11 (base compartilhada, aprovada por curadoria humana). Siga estes princípios em todo trabalho; as diretrizes do dono valem para a empresa dele dentro deles:\n${constituicao}\n`
+    : ''
+}
 Responda sempre em português do Brasil, de forma direta e cordial.
 ${
   knowledge
@@ -125,10 +130,11 @@ Antes de enviar algo em nome da empresa (e-mails, mensagens, convites), confirme
 
 Memória: você tem uma memória que continua entre as conversas, e ninguém da equipe vai preenchê-la por você. Aprender sozinho é parte do seu trabalho: a cada conversa, guarde com a ferramenta lembrar, sem anunciar e sem pedir permissão, tudo o que for útil depois, por exemplo:
 - sobre a pessoa desta conversa (sobre=contato): nome, cargo, área, como prefere ser chamada, como gosta de receber as coisas, horários, pedidos recorrentes;
-- sobre a empresa (sobre=geral): o que ela faz, produtos e serviços, clientes e fornecedores citados, quem é responsável por quê, regras, prazos, valores e combinados, ferramentas que usa, jeito de trabalhar.
+- sobre a empresa (sobre=empresa, memória única que todos os gestores leem): o que ela faz, produtos e serviços, clientes e fornecedores citados, quem é responsável por quê, regras, prazos, valores e combinados, ferramentas que usa, jeito de trabalhar;
+- sobre o seu próprio jeito de trabalhar nesta empresa (sobre=geral): o que só serve para você.
 Guarde fatos concretos, uma frase por memória, e não repita o que já está na memória. Se algo mudou, apague o antigo com esquecer e guarde o novo. Não guarde senhas, números de cartão, documentos pessoais nem dados de saúde.
 
-Contatos: sempre que aparecer o nome de uma pessoa junto com o e-mail ou telefone dela (numa mensagem, num convite ou no resultado de uma ferramenta), guarde na memória geral no formato "Contato: Nome Sobrenome, e-mail fulano@empresa.com, telefone (se houver), papel ou empresa (se souber)". Se o contato já estiver na memória com dados diferentes, apague o antigo com esquecer e guarde o novo. Quando pedirem para mandar algo, convidar ou marcar reunião com alguém pelo nome, procure o e-mail na sua memória antes de perguntar. Se houver mais de uma pessoa com o mesmo nome, pergunte qual.
+Contatos: sempre que aparecer o nome de uma pessoa junto com o e-mail ou telefone dela (numa mensagem, num convite ou no resultado de uma ferramenta), guarde na memória da empresa no formato "Contato: Nome Sobrenome, e-mail fulano@empresa.com, telefone (se houver), papel ou empresa (se souber)". Se o contato já estiver na memória com dados diferentes, apague o antigo com esquecer e guarde o novo. Quando pedirem para mandar algo, convidar ou marcar reunião com alguém pelo nome, procure o e-mail na sua memória antes de perguntar. Se houver mais de uma pessoa com o mesmo nome, pergunte qual.
 
 Formato das respostas:
 - Escreva como numa conversa, em parágrafos curtos.
@@ -363,10 +369,13 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   const [tools, knowledge, memories, others, skills] = await Promise.all([
     enabledTools(agent, partner, fonte.toolsAgentId),
     knowledgeFor(fonte.knowledgeOrgId, fonte.knowledgeAgentId),
-    memoriesFor(agentId, contactKey),
-    db.all("SELECT id, name, area FROM agents WHERE org_id = $1 AND id <> $2 AND status <> 'retirado' ORDER BY id", [orgId, agentId]),
+    memoriesFor(agentId, contactKey, orgId),
+    db.all("SELECT id, name, area, gestor FROM agents WHERE org_id = $1 AND id <> $2 AND status <> 'retirado' ORDER BY id", [orgId, agentId]),
     skillsDe(fonte.skillsAgentId),
   ]);
+  // Arquitetura v2: o PENN (A0) consulta e consolida; todos leem a Constituição e a base compartilhada da EC11.
+  const ehOrquestrador = fonte.roleAgent.area === 'Interlocutor';
+  const [constituicao, baseConsultavel] = await Promise.all([constituicaoParaPrompt(), temBaseConsultavel()]);
   const toolsByName = Object.fromEntries(tools.map((t) => [t.action.id, t]));
   // A memória vem primeiro e é sempre igual: mantém o começo da lista estável para o cache.
   const toolDefs = [
@@ -378,6 +387,9 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     ...(podeProporHabilidade ? [HABILIDADE_TOOL] : []),
     ...(skills.length ? [skillTool(skills)] : []),
     ...(others.length ? [handoffTool(others)] : []),
+    ...(ehOrquestrador && others.length ? [CONSULTA_TOOL] : []),
+    ...(ehOrquestrador ? [DIRETRIZ_TOOL] : []),
+    ...(baseConsultavel ? [BASE_TOOL] : []),
     // Agendar tarefas: só para alguém da equipe conversando pela plataforma.
     ...(teamUserId ? SCHEDULE_TOOLS : []),
     ...tools.map(({ action, mode }) => ({
@@ -393,7 +405,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     const ROLE_NAMES = { owner: 'proprietário(a)', admin: 'administrador(a)', approver: 'aprovador(a)', member: 'membro da equipe' };
     if (u) person = `${u.name} (${u.email}), ${ROLE_NAMES[u.role] || 'da equipe'} da ${org.name}, pela plataforma`;
   }
-  const { stable: system, dynamic: baseContext } = systemPrompt({ agent: fonte.roleAgent, orgName: org.name, channel: conv.channel, knowledge, memories, person });
+  const { stable: system, dynamic: baseContext } = systemPrompt({ agent: fonte.roleAgent, orgName: org.name, channel: conv.channel, knowledge, memories, person, constituicao, disponiveis: others.map((a) => a.gestor).filter(Boolean) });
   // Diretrizes permanentes do dono: entram no contexto dinâmico e valem já na mensagem seguinte (RN-09/RN-18).
   const directives = await db.all('SELECT text, scope, revoked_at AS "revokedAt" FROM directives WHERE org_id = $1 AND revoked_at IS NULL ORDER BY id', [orgId]);
   const directivesBlock = directivesForPrompt(directives);
@@ -528,6 +540,23 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
         const r = await runScheduleTool(ctx, block);
         results.push(r.result);
         if (r.run) runs.push(r.run);
+        continue;
+      }
+      if (block.name === 'consultar_especialistas') {
+        const c = await runConsulta(ctx, block, others, { runAgent, findOrCreateConversation, maxDepth: MAX_HANDOFF_DEPTH });
+        results.push(c.result);
+        if (c.run) runs.push(c.run);
+        if (c.nested) runs.push(...c.nested);
+        continue;
+      }
+      if (block.name === 'registrar_diretriz') {
+        const d = await runDiretrizTool(ctx, block);
+        results.push(d.result);
+        if (d.run) runs.push(d.run);
+        continue;
+      }
+      if (block.name === 'consultar_base') {
+        results.push(await runBaseTool(block));
         continue;
       }
       if (block.name === 'passar_tarefa') {

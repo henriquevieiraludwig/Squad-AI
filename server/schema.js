@@ -745,4 +745,35 @@ export const MIGRATIONS = [
   CREATE UNIQUE INDEX IF NOT EXISTS councils_org_kind_month ON councils (org_id, kind, month);
   ALTER TABLE councils ADD COLUMN IF NOT EXISTS analysis JSONB NOT NULL DEFAULT '{}'::jsonb;
   `,
+  // Arquitetura v2 (08/12/2026): memória única da empresa (lida e escrita por todos os agentes, RN "uma voz")
+  // e base compartilhada da EC11 (Constituição, Banco de Críticas, Biblioteca): só leitura para os clientes,
+  // com curadoria humana. org_id da base = empresa do estúdio que a mantém.
+  `
+  CREATE TABLE IF NOT EXISTS company_memories (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    source_agent_id INT REFERENCES agents(id) ON DELETE SET NULL,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS company_memories_org ON company_memories (org_id, id);
+  ALTER TABLE company_memories ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS shared_base (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('constituicao', 'criticas', 'biblioteca')),
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'aprovada', 'aposentada')),
+    version INT NOT NULL DEFAULT 1,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    approved_by INT REFERENCES users(id) ON DELETE SET NULL,
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS shared_base_status ON shared_base (status, kind);
+  ALTER TABLE shared_base ENABLE ROW LEVEL SECURITY;
+  `,
 ];

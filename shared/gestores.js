@@ -15,11 +15,11 @@ const TODOS_GESTORES = [
   { id: 'financeiro', role: 'Gestor Financeiro', summary: 'Leitura do mês, DRE, margem, ponto de equilíbrio e alertas. Nunca lança nem paga.', maxLevel: 2, never: 'lançar, pagar ou cobrar' },
   { id: 'projetos', role: 'Gerente de Projetos', summary: 'PDCA, 5W2H, causa raiz e acompanhamento do plano. Confere a evidência.', maxLevel: 3, never: 'validar sem evidência; validar o próprio trabalho; criar tarefa sem responsável' },
   { id: 'secretaria', role: 'Secretária Executiva', summary: 'ToDo, cadência, lembretes, relatório do dia e escalonamento; comunica as áreas.', maxLevel: 4, levelNote: 'só na régua', transversal: true, never: 'validar; mudar a agenda do dono sem confirmação' },
-  { id: 'notas', role: 'Notas e Despesas', summary: 'Captura o documento e envia para aprovação.', maxLevel: 2, never: 'lançar sem aprovação' },
-  { id: 'ensino', role: 'Ensino', summary: 'Onboarding por papel. Ensina antes da cobrança.', maxLevel: 3, never: 'responder pela área; publicar sem aprovação' },
-  { id: 'marketing', role: 'Gerente de Marketing', summary: 'Estratégia, tom de voz e calendário.', maxLevel: null, never: 'publicar sem aprovação; inventar dado de mercado' },
-  { id: 'social', role: 'Social Media', summary: 'Cria e publica conteúdo após aprovação.', maxLevel: null, never: 'publicar sem aprovação' },
-  { id: 'site', role: 'Site e Páginas', summary: 'Site e páginas de campanha.', maxLevel: null, never: 'gastar verba sem aprovação' },
+  { id: 'notas', role: 'Notas e Despesas', summary: 'A4 · Captura o documento no dia e envia para aprovação.', maxLevel: 2, never: 'lançar sem aprovação' },
+  { id: 'ensino', role: 'Ensino', summary: 'A15 · Onboarding e adoção por papel. Ensina antes da cobrança.', maxLevel: 2, never: 'responder pela área; publicar sem aprovação' },
+  { id: 'marketing', role: 'Gerente de Marketing', summary: 'A20 · Estratégia, tom de voz e calendário; coordena Social Media e Site.', maxLevel: 2, never: 'publicar sem aprovação; inventar dado de mercado' },
+  { id: 'social', role: 'Social Media', summary: 'A5 · Cria o conteúdo das redes; publica só depois da aprovação.', maxLevel: 2, never: 'publicar sem aprovação' },
+  { id: 'site', role: 'Site e Páginas', summary: 'A8 · Textos e estrutura do site e das páginas de campanha, como rascunho para aprovar.', maxLevel: 2, never: 'gastar verba sem aprovação' },
   // Especialistas das áreas (três andares): ainda sem retrato.
   { id: 'especialista_marketing', role: 'Especialista de Marketing', summary: 'Calendário, conteúdo e campanhas como rascunho para aprovar.', maxLevel: 2, never: 'publicar ou gastar verba sem aprovação; inventar dado de mercado' },
   { id: 'pessoas', role: 'Especialista de Pessoas', summary: 'Onboarding por papel, mapa de responsáveis e gasto com pessoal.', maxLevel: 2, never: 'expor dado pessoal (LGPD); decidir contratação, demissão ou aumento' },
@@ -30,7 +30,7 @@ const TODOS_GESTORES = [
   { id: 'processos', role: 'Especialista em Processos', summary: 'Ajuda cada área a documentar e padronizar processos, com quem executa, decide e aprova.', maxLevel: 2, transversal: true, never: 'aprovar processo; mudar processo de uma área sem o responsável dela' },
   { id: 'compliance', role: 'Compliance', summary: 'Confere se atividades e decisões seguem as diretrizes e os valores da empresa.', maxLevel: 1, transversal: true, never: 'bloquear ou aprovar sozinho; acusar sem citar a diretriz e o fato' },
   { id: 'comunicacao', role: 'Comunicação e Integração', summary: 'Envia e-mails, mensagens e planilhas pelas ferramentas conectadas, sempre com aprovação.', maxLevel: 2, transversal: true, never: 'enviar sem aprovação; usar ferramenta não conectada' },
-  { id: 'atendimento', role: 'Atendimento de Interessados', summary: 'Responde interessados e registra no CRM.', maxLevel: null, never: 'dar preço fora da tabela; tratar reclamação grave sozinho' },
+  { id: 'atendimento', role: 'Atendimento de Interessados', summary: 'Responde interessados e registra cada um para o Comercial.', maxLevel: 2, never: 'dar preço fora da tabela; tratar reclamação grave sozinho' },
 ];
 
 // MVP: os gestores de Marketing e Atendimento voltam na Fase 1 (shared/mvp.js).

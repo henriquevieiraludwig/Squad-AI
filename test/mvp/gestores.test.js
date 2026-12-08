@@ -7,7 +7,7 @@ import { GESTORES } from '../../shared/gestores.js';
 
 describe('gestores prontos (catálogo)', () => {
   it('cada um tem papel, teto de autonomia e as regras que não se quebram', () => {
-    assert.deepEqual(GESTORES_PRONTOS.map((g) => g.gestor), ['comercial', 'financeiro', 'projetos', 'secretaria', 'especialista_marketing', 'pessoas', 'estoque', 'fiscal', 'juridico', 'processos', 'compliance', 'comunicacao']);
+    assert.deepEqual(GESTORES_PRONTOS.map((g) => g.gestor), ['comercial', 'financeiro', 'projetos', 'secretaria', 'especialista_marketing', 'pessoas', 'estoque', 'fiscal', 'juridico', 'processos', 'compliance', 'comunicacao', 'notas', 'ensino', 'marketing', 'social', 'site', 'atendimento']);
     for (const g of GESTORES_PRONTOS) {
       const p = promptOf(g);
       assert.match(p, /teto de autonomia é \d/, g.gestor);

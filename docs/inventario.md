@@ -15,9 +15,9 @@ Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documenta
 | LGPD: exportar e excluir | 1 | Existe | `/api/lgpd/me` (titular), `/api/lgpd/export` (empresa, sem segredos), anonimização de pessoa, pedido de exclusão com prazo de 15 dias executado pela EC11 (`lgpd_requests`). Falta: nomear o DPO e o acordo de tratamento (jurídico) |
 | Cofre de credenciais | 1 | Parcial | credenciais criptografadas por empresa; falta credencial própria por agente |
 | Chat, anexos, voz, assumir conversa | 1 | Existe | Chat com o PENN (`/app/chat`), conversas |
-| Orquestração (interlocutor único) | 1 | Parcial | agente PENN criado por empresa, encaminha com `passar_tarefa`; falta consolidador com divergência estruturada (RN-19) e roteamento automático |
+| Orquestração (interlocutor único) | 1 | Existe | Arquitetura v2 (`domain/orquestracao.js`, `docs/arquitetura-v2.md`): PENN = A0, `consultar_especialistas` com roteamento por tema e consolidação com divergência estruturada (RN-19), `registrar_diretriz` só do dono (RN-18), `test/mvp/arquitetura.test.js` |
 | Diretrizes do dono | 1 | Existe | `directives`, entram no contexto na mensagem seguinte (teste) |
-| Memória única da empresa (3 camadas) | 1 | Parcial | memória por agente + contexto da empresa + PENN informal; falta base geral compartilhada curada |
+| Memória única da empresa (3 camadas) | 1 | Existe | memória da empresa única (`company_memories`, lida e escrita por todos os agentes), memória por agente, contexto e PENN informal; base compartilhada da EC11 (`shared_base`: Constituição, Banco de Críticas, Biblioteca) com curadoria humana, só leitura para clientes |
 | PENN informal (9 capítulos) | 1 | Parcial | fragmentos e completude; falta captura automática pelas conversas e os nomes dos capítulos |
 | Fila de aprovações | 1 | Existe | lote, motivo obrigatório na recusa (volta ao agente), níveis de autonomia com limite |
 | Notificações e celular instalável | 1 | Parcial | manifesto e ícones; falta notificação push e resumo por e-mail |
@@ -34,7 +34,7 @@ Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documenta
 | Conselho Fiscal e atas | 4 | Existe | `councils`, `/api/councils`, tela Conselho Fiscal: números do mês com origem, decisões viram tarefas agendadas (RN-06), ata fechada não muda (`test/conselho.test.js`) |
 | Horário comercial e cadência (T-407) | 4 | Existe | horário por empresa (fuso de Brasília), diretriz "nada no domingo" fecha o dia; tarefa agendada fora do horário espera a próxima abertura; gestor recebe o horário no contexto (`domain/cadencia.js`, `test/cadencia.test.js`) |
 | Gestores prontos e estúdio EC11 | 1 | Existe | Comercial e Marketing, Financeiro, Gerente de Projetos e Secretária Executiva (`server/agent/gestoresProntos.js`) nascem na empresa da EC11 (o estúdio), que treina: instruções, contexto, processos e skills com versão (`agent_skills`, ferramenta `usar_skill`). O cliente só recebe os gestores liberados no console (`agents.template_id`), usa sempre a versão mais nova e não vê nem edita o treino (`server/estudio.js`, `test/mvp/estudio.test.js`) |
-| Marketing, publicação, CRM, site | 5 | Fora do MVP | gestores, telas e ferramentas escondidos por `shared/mvp.js`; `PENN_FASE1=1` liga de novo |
+| Marketing, publicação, CRM, site | 5 | Parcial | agentes A20, A5, A8 e Atendimento voltaram com a arquitetura v2 (rascunho para aprovação); telas de CRM/interessados e publicação automática continuam desligadas em `shared/mvp.js` |
 
 ## Decisões que travam o avanço (da Documentação Técnica)
 P1 ambiente e custo por cliente · P2 o que VHSYS e STI3 permitem · P3 onde fica a memória · propriedade do código ·

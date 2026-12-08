@@ -6,14 +6,14 @@ const env = typeof process !== 'undefined' && process.env ? process.env : {};
 export const FASE1_LIGADA = env.PENN_FASE1 === '1';
 
 const RECORTE = {
-  // Gestores que voltam com Marketing e CRM.
-  gestores: ['marketing', 'social', 'site', 'atendimento'],
+  // Arquitetura v2 (08/12/2026, acordada pelos sócios): os agentes do bloco Marketing voltaram (A20, A5, A8, Atendimento).
+  gestores: [],
   // Módulos e conselhos do plano fora do MVP.
   modulos: ['marketing', 'comercial', 'conselho_consultivo'],
   // Telas fora do MVP (/app/...). Dashboards livres saem porque todo número do MVP vem de skill de cálculo (RN-01).
   telas: ['marketing', 'interessados', 'metas', 'dashboards'],
-  // Áreas de agente que pertencem a esses gestores.
-  areas: ['Atendimento', 'Vendas', 'Marketing', 'Suporte técnico'],
+  // Áreas de agente: voltaram junto com os agentes do bloco Marketing.
+  areas: [],
 };
 export const FASE1 = FASE1_LIGADA ? { gestores: [], modulos: [], telas: [], areas: [] } : RECORTE;
 

@@ -67,7 +67,7 @@ export const AREAS_PENN = [
     id: 'pessoas',
     label: 'Pessoas',
     modulo: null,
-    gestores: ['pessoas'],
+    gestores: ['pessoas', 'ensino'],
     piso: [
       { id: 'gastoPessoal', label: 'Gasto total com pessoal' },
       { id: 'rotatividade', label: 'Rotatividade' },
