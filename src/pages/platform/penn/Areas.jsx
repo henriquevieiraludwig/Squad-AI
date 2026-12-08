@@ -1,5 +1,5 @@
-// Arquitetura dos três andares: lista de áreas, a tela única de área (5 abas), a Sala do Dono e o
-// Conselho Consultivo (bloqueado nesta fase). Indicador sem fonte aparece como "Aguardando fonte".
+// Arquitetura dos três andares: lista de áreas, a tela única de área (6 abas) e a Sala do Dono
+// (painel em Organizacao.jsx). Indicador sem fonte aparece como "Aguardando fonte".
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import { api } from '../../../api.js';
@@ -9,11 +9,13 @@ import { Pill } from './ui.jsx';
 import Financeiro from './Financeiro.jsx';
 import Plano from './Plano.jsx';
 import TestChat from '../TestChat.jsx';
+import { Estrategia, ProcessosArea, AtencaoArea, PainelDono } from './Organizacao.jsx';
 
 const ABAS = [
   { id: 'bi', label: 'BI' },
   { id: 'acoes', label: 'Ações' },
   { id: 'planos', label: 'Planos' },
+  { id: 'processos', label: 'Processos' },
   { id: 'pessoas', label: 'Pessoas e Agentes' },
   { id: 'config', label: 'Configurações', agir: true },
 ];
@@ -49,6 +51,8 @@ function AreaCard({ a }) {
           <strong>{a.label}</strong>
           {bloqueada ? (
             <Pill tone="neutral">Bloqueada</Pill>
+          ) : a.ativa === false ? (
+            <Pill tone="neutral">Desativada</Pill>
           ) : (
             <Pill tone="ok">Ativa</Pill>
           )}
@@ -115,6 +119,7 @@ function AbaBI({ area }) {
           </div>
         </section>
       )}
+      {area.acesso !== 'indicadores' && <AtencaoArea area={area} />}
       {d.livres.length > 0 && (
         <section className="panel">
           <div className="panel-head">
@@ -321,72 +326,25 @@ export function AreaPage(shared) {
       </nav>
       {atual === 'bi' && <AbaBI area={area} />}
       {atual === 'acoes' && <AbaAcoes area={area} />}
-      {atual === 'planos' && <Plano user={shared.user} notify={shared.notify} />}
+      {atual === 'planos' && (
+        <>
+          <Estrategia area={area} notify={shared.notify} embedded />
+          <Plano user={shared.user} notify={shared.notify} />
+        </>
+      )}
+      {atual === 'processos' && <ProcessosArea area={area} notify={shared.notify} />}
       {atual === 'pessoas' && <AbaPessoas area={area} shared={shared} />}
       {atual === 'config' && <AbaConfig area={area} notify={shared.notify} />}
     </>
   );
 }
 
-// Sala do Dono: o consolidado das áreas e a conversa com o PENN (o interlocutor).
+// Sala do Dono: painel do dono (Organizacao.jsx) e a conversa com o PENN (o interlocutor).
 export function SalaDoDono(shared) {
-  const { d, error } = useAreas();
-  if (error) return <ErrorState message={error} onRetry={() => window.location.reload()} />;
-  if (!d) return <LoadingRows rows={4} />;
-  const ativas = d.areas.filter((a) => a.contratada);
-  return (
-    <>
-      <PageHead title="Sala do Dono" lede="Visão consolidada das áreas, os Conselhos e a conversa com o PENN.">
-        <Link to="/app/sala/penn" className="btn btn-primary">
-          Conversar com o PENN
-        </Link>
-      </PageHead>
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Áreas ativas</h2>
-          <Link to="/app/areas" className="btn btn-ghost btn-sm">
-            Ver todas
-          </Link>
-        </div>
-        <ul className="area-grid">
-          {ativas.map((a) => (
-            <AreaCard key={a.id} a={a} />
-          ))}
-        </ul>
-      </section>
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Conselhos</h2>
-        </div>
-        <ul className="area-grid">
-          <li>
-            <Link to="/app/conselho" className="area-card">
-              <strong>Conselho Fiscal</strong>
-              <span className="muted">Fechamento do mês com os números conferidos contra a fonte e ata que vira tarefa.</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/app/conselho-consultivo" className="area-card is-locked">
-              <strong>Conselho Consultivo</strong>
-              <span className="muted">Estratégia com SWOT e PESTEL. Chega numa próxima fase.</span>
-            </Link>
-          </li>
-        </ul>
-      </section>
-    </>
-  );
+  return <PainelDono notify={shared.notify} />;
 }
 
 export function SalaPenn(shared) {
   const penn = (shared.agents || []).find((a) => a.area === 'Interlocutor');
   return <TestChat {...shared} fixedAgent={penn || undefined} title="PENN" lede="O PENN conversa sobre a empresa toda e encaminha cada assunto para a área certa. Nenhum número sai sem fonte." />;
-}
-
-export function ConselhoConsultivo() {
-  return (
-    <>
-      <PageHead title="Conselho Consultivo" />
-      <EmptyState title="Ainda não disponível" text="Estratégia com SWOT e PESTEL, com cada número conferido contra a fonte. Chega numa próxima fase do PENN App." icon={<IconLock />} />
-    </>
-  );
 }

@@ -15,6 +15,7 @@ const TODAS_AREAS = [
   'Operações',
   'Dados e relatórios',
   'Jurídico',
+  'Transversal',
   'Outra',
 ];
 

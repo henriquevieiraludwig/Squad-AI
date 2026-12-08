@@ -14,7 +14,7 @@ const TODOS_GESTORES = [
   { id: 'comercial', role: 'Gestor Comercial e Marketing', summary: 'Vendas, preço, mix, campanhas e calendário. Prepara; o dono aprova.', maxLevel: 2, never: 'publicar ou mandar mensagem a cliente sem aprovação; inventar dado de mercado; dar preço fora da tabela' },
   { id: 'financeiro', role: 'Gestor Financeiro', summary: 'Leitura do mês, DRE, margem, ponto de equilíbrio e alertas. Nunca lança nem paga.', maxLevel: 2, never: 'lançar, pagar ou cobrar' },
   { id: 'projetos', role: 'Gerente de Projetos', summary: 'PDCA, 5W2H, causa raiz e acompanhamento do plano. Confere a evidência.', maxLevel: 3, never: 'validar sem evidência; validar o próprio trabalho; criar tarefa sem responsável' },
-  { id: 'secretaria', role: 'Secretária Executiva', summary: 'ToDo, cadência, lembretes e escalonamento.', maxLevel: 4, levelNote: 'só na régua', never: 'validar; mudar a agenda do dono sem confirmação' },
+  { id: 'secretaria', role: 'Secretária Executiva', summary: 'ToDo, cadência, lembretes, relatório do dia e escalonamento; comunica as áreas.', maxLevel: 4, levelNote: 'só na régua', transversal: true, never: 'validar; mudar a agenda do dono sem confirmação' },
   { id: 'notas', role: 'Notas e Despesas', summary: 'Captura o documento e envia para aprovação.', maxLevel: 2, never: 'lançar sem aprovação' },
   { id: 'ensino', role: 'Ensino', summary: 'Onboarding por papel. Ensina antes da cobrança.', maxLevel: 3, never: 'responder pela área; publicar sem aprovação' },
   { id: 'marketing', role: 'Gerente de Marketing', summary: 'Estratégia, tom de voz e calendário.', maxLevel: null, never: 'publicar sem aprovação; inventar dado de mercado' },
@@ -26,11 +26,20 @@ const TODOS_GESTORES = [
   { id: 'estoque', role: 'Especialista de Estoque', summary: 'Giro, ruptura, inventário e compras ligados à venda e ao caixa.', maxLevel: 2, never: 'comprar sem aprovação; ajustar saldo sozinho' },
   { id: 'fiscal', role: 'Especialista Fiscal', summary: 'Calendário de obrigações, carga tributária e contabilidade.', maxLevel: 2, never: 'emitir, pagar ou transmitir guia; dar parecer como definitivo' },
   { id: 'juridico', role: 'Especialista Jurídico', summary: 'Contratos, prazos e pendências jurídicas com evidência.', maxLevel: 1, never: 'assinar ou enviar contrato; dar parecer como definitivo' },
+  // Agentes transversais: atendem todas as áreas, configurados no estúdio da EC11 (sem retrato por enquanto).
+  { id: 'processos', role: 'Especialista em Processos', summary: 'Ajuda cada área a documentar e padronizar processos, com quem executa, decide e aprova.', maxLevel: 2, transversal: true, never: 'aprovar processo; mudar processo de uma área sem o responsável dela' },
+  { id: 'compliance', role: 'Compliance', summary: 'Confere se atividades e decisões seguem as diretrizes e os valores da empresa.', maxLevel: 1, transversal: true, never: 'bloquear ou aprovar sozinho; acusar sem citar a diretriz e o fato' },
+  { id: 'comunicacao', role: 'Comunicação e Integração', summary: 'Envia e-mails, mensagens e planilhas pelas ferramentas conectadas, sempre com aprovação.', maxLevel: 2, transversal: true, never: 'enviar sem aprovação; usar ferramenta não conectada' },
   { id: 'atendimento', role: 'Atendimento de Interessados', summary: 'Responde interessados e registra no CRM.', maxLevel: null, never: 'dar preço fora da tabela; tratar reclamação grave sozinho' },
 ];
 
 // MVP: os gestores de Marketing e Atendimento voltam na Fase 1 (shared/mvp.js).
 export const GESTORES = TODOS_GESTORES.filter((g) => !FASE1.gestores.includes(g.id));
+
+// Agentes transversais: não pertencem a nenhuma área, não aparecem como departamento nem na lista de conversa
+// do dia a dia dos clientes; o PENN e os gestores os acionam (passar_tarefa). A Secretária executiva é um deles.
+export const TRANSVERSAIS = ['secretaria', 'processos', 'compliance', 'comunicacao'];
+export const ehTransversal = (agent) => TRANSVERSAIS.includes(agent?.gestor);
 
 export const AUTONOMY_LEVELS = [
   { level: 1, label: 'Recomendar' },

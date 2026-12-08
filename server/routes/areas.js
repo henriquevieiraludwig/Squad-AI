@@ -11,15 +11,22 @@ import { CATEGORIAS } from '../../domain/cargas.js';
 import { AREAS_PENN, AREA_BY_ID, AREA_IDS, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
 import { escopo, pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
+import { TRANSVERSAIS } from '../../shared/gestores.js';
 
 const AFETA = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a.afeta]));
 const mesAtual = () => new Date().toISOString().slice(0, 7);
 
 export async function escopoDe(user) {
-  const rows = await db.all('SELECT id, area, superior_id FROM users WHERE org_id = $1', [user.orgId]);
+  const [rows, cfg] = await Promise.all([
+    db.all('SELECT id, area, superior_id FROM users WHERE org_id = $1', [user.orgId]),
+    db.all('SELECT area, active, responsavel_id FROM area_settings WHERE org_id = $1', [user.orgId]),
+  ]);
   const pessoas = rows.map((r) => ({ id: r.id, superiorId: r.superior_id, areaId: areaIdDe(r.area) }));
   const eu = pessoas.find((p) => p.id === user.id);
-  return escopo({ user: { id: user.id, role: normalizarPerfil(user.role), isStudio: user.isStudio, areaId: eu?.areaId || null }, pessoas, afeta: AFETA, todas: AREA_IDS });
+  // Departamentos configurados pelo dono: responsável nomeado age na área; área desativada some para os outros.
+  const responsavelDe = cfg.filter((c) => c.responsavel_id === user.id && c.active !== false).map((c) => c.area);
+  const inativas = cfg.filter((c) => c.active === false).map((c) => c.area);
+  return escopo({ user: { id: user.id, role: normalizarPerfil(user.role), isStudio: user.isStudio, areaId: eu?.areaId || null }, pessoas, afeta: AFETA, todas: AREA_IDS, responsavelDe, inativas });
 }
 
 // Configuração da área: só campos conhecidos (o piso de indicadores é da EC11 e não está aqui).
@@ -51,11 +58,14 @@ export function registerAreaRoutes(app) {
   };
 
   app.get('/api/areas', requireOrg(), h(async (req, res) => {
-    const [esc, limits] = await Promise.all([escopoDe(req.user), limitsFor(req.user.orgId)]);
+    const [esc, limits, cfg] = await Promise.all([escopoDe(req.user), limitsFor(req.user.orgId), db.all('SELECT area, active FROM area_settings WHERE org_id = $1', [req.user.orgId])]);
+    const inativa = (id) => cfg.some((c) => c.area === id && c.active === false);
     res.json({
       posicao: esc.posicao,
       consolidado: esc.consolidado,
-      areas: AREAS_PENN.map((a) => ({
+      // Área desativada pelo dono só aparece para ele (marcada como desativada).
+      areas: AREAS_PENN.filter((a) => esc.posicao === 'dono' || !inativa(a.id)).map((a) => ({
+        ativa: !inativa(a.id),
         id: a.id,
         label: a.label,
         contratada: areaContratada(a, limits.modules),
@@ -131,7 +141,7 @@ export function registerAreaRoutes(app) {
       area: c.area.id,
       gestores: c.area.gestores,
       people: users.filter((u) => areaIdDe(u.area) === c.area.id).map((u) => ({ id: u.id, name: u.name, role: normalizarPerfil(u.role), jobTitle: u.job_title })),
-      agents: agents.filter((a) => c.area.gestores.includes(a.gestor) || areaIdDe(a.area) === c.area.id).map((a) => ({ id: a.id, name: a.name, gestor: a.gestor })),
+      agents: agents.filter((a) => !TRANSVERSAIS.includes(a.gestor) && (c.area.gestores.includes(a.gestor) || areaIdDe(a.area) === c.area.id)).map((a) => ({ id: a.id, name: a.name, gestor: a.gestor })),
     });
   }));
 
@@ -146,7 +156,7 @@ export function registerAreaRoutes(app) {
   app.put('/api/areas/:id/config', requireOrg(), h(async (req, res) => {
     const c = await contexto(req, res);
     if (!c) return;
-    if (!pode(c.esc, c.area.id, 'agir') || c.esc.posicao === 'colaborador') return res.status(404).json({ error: 'Área não encontrada.' });
+    if (!pode(c.esc, c.area.id, 'agir')) return res.status(404).json({ error: 'Área não encontrada.' });
     const before = await db.get('SELECT settings FROM area_settings WHERE org_id = $1 AND area = $2', [req.user.orgId, c.area.id]);
     const settings = limparConfig(req.body || {});
     await db.run(

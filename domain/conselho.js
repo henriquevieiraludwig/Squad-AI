@@ -27,6 +27,8 @@ export function limparRascunho({ participantes = [], pauta = '', notas = '', dec
       responsibleId: Number(d.responsibleId) || null,
       dueDate: d.dueDate ? clean(d.dueDate, 10) : null,
       level: d.level || 'importante',
+      // Conselho Consultivo: a decisão também vira objetivo da empresa no planejamento estratégico.
+      virarObjetivo: Boolean(d.virarObjetivo),
     })),
   };
 }
@@ -47,4 +49,40 @@ export function fecharAta({ status, participantes, decisoes }, { equipe = [] } =
       throw e;
     }
   });
+}
+
+// Conselho Fiscal (números do mês) e Conselho Consultivo (estratégia: SWOT e PESTEL).
+export const TIPOS_CONSELHO = {
+  fiscal: { id: 'fiscal', label: 'Conselho Fiscal' },
+  consultivo: { id: 'consultivo', label: 'Conselho Consultivo' },
+};
+export const tipoConselho = (k) => (TIPOS_CONSELHO[k] ? k : 'fiscal');
+
+export const SWOT = [
+  ['forcas', 'Forças'],
+  ['fraquezas', 'Fraquezas'],
+  ['oportunidades', 'Oportunidades'],
+  ['ameacas', 'Ameaças'],
+];
+export const PESTEL = [
+  ['politico', 'Político'],
+  ['economico', 'Econômico'],
+  ['social', 'Social'],
+  ['tecnologico', 'Tecnológico'],
+  ['ambiental', 'Ambiental'],
+  ['legal', 'Legal'],
+];
+
+// Análise do Consultivo: só texto escrito pelas pessoas (nada inventado), com limite de tamanho.
+export function limparAnalise(a = {}) {
+  const bloco = (src, chaves) => Object.fromEntries(chaves.map(([k]) => [k, clean(src?.[k], 2000)]));
+  return { swot: bloco(a?.swot, SWOT), pestel: bloco(a?.pestel, PESTEL) };
+}
+
+// Decisões marcadas para virar objetivo: período do fechamento até o prazo da decisão.
+export function objetivosDaAta(decisoes = [], { hoje }) {
+  return decisoes
+    .map((d, i) => ({ d, i }))
+    .filter(({ d }) => d.virarObjetivo)
+    .map(({ d, i }) => ({ indice: i, title: d.what, why: d.why, start: hoje, end: d.dueDate && d.dueDate > hoje ? d.dueDate : hoje, ownerId: d.responsibleId }));
 }

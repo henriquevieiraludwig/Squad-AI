@@ -693,4 +693,56 @@ export const MIGRATIONS = [
   ALTER TABLE processes DROP CONSTRAINT IF EXISTS processes_status_check;
   ALTER TABLE processes ADD CONSTRAINT processes_status_check CHECK (status IN ('rascunho', 'em_curadoria', 'aprovada', 'aposentada'));
   `,
+  `
+  -- Arquitetura organizacional (08/12/2026): planejamento estratégico, departamentos configuráveis,
+  -- responsabilidades nos processos e os dois conselhos.
+  CREATE TABLE IF NOT EXISTS objectives (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    area TEXT,
+    parent_id INT REFERENCES objectives(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    why TEXT NOT NULL DEFAULT '',
+    period_start DATE NOT NULL,
+    period_end DATE NOT NULL,
+    owner_id INT REFERENCES users(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'concluido', 'cancelado')),
+    origin TEXT NOT NULL DEFAULT 'manual',
+    origin_id INT,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS objectives_org ON objectives (org_id, area);
+  ALTER TABLE objectives ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS goals (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    objective_id INT NOT NULL REFERENCES objectives(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('indicador', 'tarefas')),
+    kpi_area TEXT,
+    kpi_id TEXT,
+    target NUMERIC,
+    baseline NUMERIC,
+    direction TEXT NOT NULL DEFAULT 'subir' CHECK (direction IN ('subir', 'descer')),
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS goals_org ON goals (org_id, objective_id);
+  ALTER TABLE goals ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS goal_id INT REFERENCES goals(id) ON DELETE SET NULL;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS process_id INT REFERENCES processes(id) ON DELETE SET NULL;
+  ALTER TABLE area_settings ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
+  ALTER TABLE area_settings ADD COLUMN IF NOT EXISTS responsavel_id INT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS responsibilities TEXT NOT NULL DEFAULT '';
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS area TEXT;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS executor_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS decisor_id INT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE processes ADD COLUMN IF NOT EXISTS owner_approval BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE councils ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'fiscal';
+  ALTER TABLE councils DROP CONSTRAINT IF EXISTS councils_org_id_month_key;
+  CREATE UNIQUE INDEX IF NOT EXISTS councils_org_kind_month ON councils (org_id, kind, month);
+  ALTER TABLE councils ADD COLUMN IF NOT EXISTS analysis JSONB NOT NULL DEFAULT '{}'::jsonb;
+  `,
 ];

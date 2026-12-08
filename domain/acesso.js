@@ -9,7 +9,26 @@ export const NIVEIS = ['nada', 'indicadores', 'registros', 'agir'];
 const ordem = (n) => NIVEIS.indexOf(n);
 
 // pessoas: [{ id, superiorId, areaId }] · afeta: { areaId: [areaIds] } · todas: lista de ids de área.
-export function escopo({ user, pessoas = [], afeta = {}, todas = [] }) {
+// responsavelDe: áreas em que o dono nomeou esta pessoa responsável (age nelas, qualquer que seja o perfil).
+// inativas: áreas que o dono desativou; para quem não é dono, ficam sem acesso.
+export function escopo(args) {
+  const e = escopoBase(args);
+  const { user, responsavelDe = [], inativas = [], afeta = {} } = args;
+  const dono = user.role === 'owner' || user.isStudio;
+  if (!dono) {
+    for (const a of responsavelDe) {
+      if (a in e.nivel) e.nivel[a] = 'agir';
+      for (const b of afeta[a] || []) if (b in e.nivel && e.nivel[b] === 'nada') e.nivel[b] = 'indicadores';
+    }
+    if (responsavelDe.length && e.posicao === 'colaborador') e.soPropriasTarefas = false;
+    for (const a of inativas) if (a in e.nivel) e.nivel[a] = 'nada';
+    e.consolidado = e.consolidado.filter((a) => !inativas.includes(a));
+  }
+  e.responsavelDe = responsavelDe;
+  return e;
+}
+
+function escopoBase({ user, pessoas = [], afeta = {}, todas = [] }) {
   const nivel = Object.fromEntries(todas.map((a) => [a, 'nada']));
   const sobe = (a, n) => {
     if (a && a in nivel && ordem(n) > ordem(nivel[a])) nivel[a] = n;

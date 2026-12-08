@@ -25,7 +25,8 @@ import Fundacao from './platform/penn/Fundacao.jsx';
 import Auditoria from './platform/penn/Auditoria.jsx';
 import Conselho from './platform/penn/Conselho.jsx';
 import Conta from './platform/penn/Conta.jsx';
-import { AreasLista, AreaPage, SalaDoDono, SalaPenn, ConselhoConsultivo } from './platform/penn/Areas.jsx';
+import { AreasLista, AreaPage, SalaDoDono, SalaPenn } from './platform/penn/Areas.jsx';
+import { Estrategia, Departamentos } from './platform/penn/Organizacao.jsx';
 import './platform/penn/penn.css';
 import Agents from './platform/Agents.jsx';
 import AgentDetail from './platform/AgentDetail.jsx';
@@ -62,6 +63,8 @@ const MENU = [
     dono: true,
     tabs: [
       { to: '/app/sala', label: 'Visão geral', end: true },
+      { to: '/app/sala/estrategia', label: 'Estratégia' },
+      { to: '/app/sala/departamentos', label: 'Departamentos' },
       { to: '/app/sala/penn', label: 'Conversa com o PENN' },
     ],
   },
@@ -71,7 +74,7 @@ const MENU = [
     Icon: IconScale,
     tabs: [
       { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'conselho' },
-      { to: '/app/conselho-consultivo', label: 'Conselho Consultivo' },
+      { to: '/app/conselho-consultivo', label: 'Conselho Consultivo', perm: 'conselho' },
     ],
   },
   {
@@ -328,9 +331,11 @@ export default function Platform() {
           <Route path="area/:areaId" element={<AreaPage {...shared} />} />
           <Route path="area/:areaId/:aba" element={<AreaPage {...shared} />} />
           <Route path="sala" element={user.role === 'owner' || user.isStudio ? <SalaDoDono {...shared} /> : <Navigate to="/app" replace />} />
+          <Route path="sala/estrategia" element={user.role === 'owner' || user.isStudio ? <Estrategia notify={notify} /> : <Navigate to="/app" replace />} />
+          <Route path="sala/departamentos" element={user.role === 'owner' || user.isStudio ? <Departamentos notify={notify} /> : <Navigate to="/app" replace />} />
           <Route path="sala/penn" element={user.role === 'owner' || user.isStudio ? <SalaPenn {...shared} /> : <Navigate to="/app/chat" replace />} />
-          <Route path="conselho-consultivo" element={<ConselhoConsultivo />} />
-          <Route path="conselho" element={<Conselho {...shared} />} />
+          <Route path="conselho-consultivo" element={<Conselho {...shared} kind="consultivo" key="consultivo" />} />
+          <Route path="conselho" element={<Conselho {...shared} key="fiscal" />} />
           <Route path="conta" element={<Conta {...shared} />} />
           <Route path="agentes" element={<Agents {...shared} />} />
           <Route path="agentes/:id" element={<AgentDetail {...shared} />} />

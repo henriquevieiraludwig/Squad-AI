@@ -6,11 +6,15 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
+import { ehTransversal } from '../../../shared/gestores.js';
 
 export default function TestChat({ user, agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
   const [params, setParams] = useSearchParams();
   // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
   if (fixedAgent) agents = [fixedAgent];
+  // Agentes transversais (Secretária, Processos, Compliance, Comunicação) trabalham por trás: o cliente não
+  // conversa com eles no dia a dia; o PENN e os gestores os acionam. O estúdio da EC11 continua vendo todos.
+  else if (agents && !user?.isStudio && !params.get('agente')) agents = agents.filter((a) => !ehTransversal(a));
   // Sem gestor escolhido, a conversa abre com o PENN, o interlocutor único.
   const interlocutor = agents?.find((a) => a.area === 'Interlocutor');
   const agentId = fixedAgent?.id || Number(params.get('agente')) || interlocutor?.id || agents?.[0]?.id || null;

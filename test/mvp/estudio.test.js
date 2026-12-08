@@ -32,10 +32,10 @@ describe('estúdio EC11', () => {
     assert.equal((await ec11.get('/api/auth/me')).body.user.isStudio, true);
     assert.equal((await cliente.get('/api/auth/me')).body.user.isStudio, false);
     const lista = (await ec11.get('/api/agents')).body.agents;
-    assert.deepEqual(lista.map((a) => a.gestor).filter(Boolean).sort(), ['comercial', 'especialista_marketing', 'estoque', 'financeiro', 'fiscal', 'juridico', 'pessoas', 'projetos', 'secretaria']);
+    assert.deepEqual(lista.map((a) => a.gestor).filter(Boolean).sort(), ['comercial', 'compliance', 'comunicacao', 'especialista_marketing', 'estoque', 'financeiro', 'fiscal', 'juridico', 'pessoas', 'processos', 'projetos', 'secretaria']);
     assert.deepEqual((await cliente.get('/api/agents')).body.agents.filter((a) => a.gestor), []);
     modelos = (await ec11.get('/api/platform/gestores')).body.modelos;
-    assert.equal(modelos.length, 9);
+    assert.equal(modelos.length, 12);
     assert.equal((await cliente.get('/api/platform/gestores')).status, 403, 'cliente não vê o console');
   });
 

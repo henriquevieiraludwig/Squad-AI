@@ -21,7 +21,7 @@ export function MapaResponsaveis({ user, notify }) {
 
   async function save() {
     try {
-      await api(`/people/${editing.id}`, { method: 'PUT', body: { jobTitle: editing.jobTitle, area: editing.area, superiorId: editing.superiorId || null } });
+      await api(`/people/${editing.id}`, { method: 'PUT', body: { jobTitle: editing.jobTitle, area: editing.area, superiorId: editing.superiorId || null, responsibilities: editing.responsibilities || '' } });
       notify('Mapa de responsáveis atualizado.');
       setEditing(null);
       load();
@@ -44,6 +44,7 @@ export function MapaResponsaveis({ user, notify }) {
               <th>Cargo</th>
               <th>Área</th>
               <th>Superior</th>
+              <th>Responsabilidades</th>
               <th>Papel</th>
               {editable && <th aria-label="Ações" />}
             </tr>
@@ -71,6 +72,9 @@ export function MapaResponsaveis({ user, notify }) {
                         ))}
                     </select>
                   </td>
+                  <td>
+                    <textarea className="input" rows={2} value={editing.responsibilities || ''} onChange={(e) => setEditing({ ...editing, responsibilities: e.target.value })} aria-label="Responsabilidades" placeholder="Ex.: fecha o caixa; aprova compras até R$ 2 mil" />
+                  </td>
                   <td>{ROLE[p.role]}</td>
                   <td className="pactions">
                     <button className="btn btn-ghost btn-sm" onClick={() => setEditing(null)}>
@@ -87,6 +91,7 @@ export function MapaResponsaveis({ user, notify }) {
                   <td>{p.jobTitle || <span className="muted">—</span>}</td>
                   <td>{p.area || <span className="muted">—</span>}</td>
                   <td>{p.superiorName || <span className="muted">—</span>}</td>
+                  <td>{p.responsibilities || <span className="muted">—</span>}</td>
                   <td>{ROLE[p.role]}</td>
                   {editable && (
                     <td>

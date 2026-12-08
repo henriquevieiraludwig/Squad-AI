@@ -10,6 +10,7 @@ import { audit } from '../audit.js';
 import { decideRun } from '../agent/runtime.js';
 import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { newTask, schedule, advanceByDate, confirm, validate, escalation, situation, TaskError, LEVELS, STATES } from '../../domain/tasks.js';
+import { podeAgendar, podeValidar, motivo, exigirExecutor, RaciError } from '../../domain/raci.js';
 import { completeness, CHAPTERS } from '../../domain/penn.js';
 
 const PENN_ROLE = [
@@ -61,14 +62,26 @@ function view(r, user) {
     situation: sit,
     escalation: esc,
     canConfirm: t.state < 5 && t.state > 1 && t.responsibleId === user.id,
-    canValidate: t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id,
-    canSchedule: t.state === 1 && can(user, 'tarefas'),
+    canValidate: t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id && podeValidar(processoDe(r), user),
+    canSchedule: t.state === 1 && can(user, 'tarefas') && podeAgendar(processoDe(r), user),
+    goalId: r.goal_id || null,
+    processId: r.process_id || null,
+    processTitle: r.process_title || null,
+    processDecisorId: r.process_decisor_id || null,
+    processOwnerApproval: Boolean(r.process_owner_approval),
   };
 }
 
-const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name
+const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
+    p.title AS process_title, p.executor_ids AS process_executor_ids, p.decisor_id AS process_decisor_id, p.owner_approval AS process_owner_approval
   FROM tasks t JOIN users r ON r.id = t.responsible_id
-  LEFT JOIN users c ON c.id = t.confirmed_by LEFT JOIN users v ON v.id = t.validated_by LEFT JOIN agents a ON a.id = t.agent_id`;
+  LEFT JOIN users c ON c.id = t.confirmed_by LEFT JOIN users v ON v.id = t.validated_by LEFT JOIN agents a ON a.id = t.agent_id
+  LEFT JOIN processes p ON p.id = t.process_id AND p.org_id = t.org_id`;
+
+// Processo ligado à tarefa (responsabilidades: domain/raci.js).
+const processoDe = (r) => (r.process_id && r.process_title != null
+  ? { title: r.process_title, executorIds: r.process_executor_ids || [], decisorId: r.process_decisor_id, ownerApproval: Boolean(r.process_owner_approval) }
+  : null);
 
 // Lembrete e execução avançam pela data: atualiza ao ler, sem consulta em loop.
 async function refreshByDate(rows) {
@@ -97,7 +110,7 @@ async function loadTask(req) {
 }
 
 const fail = (res, err) => {
-  if (err instanceof TaskError) return res.status(400).json({ error: err.message });
+  if (err instanceof TaskError || err instanceof RaciError) return res.status(400).json({ error: err.message });
   if (err.status) return res.status(err.status).json({ error: err.message });
   throw err;
 };
@@ -106,26 +119,26 @@ export function registerPennRoutes(app) {
   // ---------- Pessoas e mapa de responsáveis ----------
   app.get('/api/people', requireOrg(), h(async (req, res) => {
     const rows = await db.all(
-      `SELECT u.id, u.name, u.email, u.role, u.job_title, u.area, u.superior_id, s.name AS superior_name
+      `SELECT u.id, u.name, u.email, u.role, u.job_title, u.area, u.superior_id, u.responsibilities, s.name AS superior_name
          FROM users u LEFT JOIN users s ON s.id = u.superior_id WHERE u.org_id = $1 ORDER BY u.name`,
       [req.user.orgId],
     );
     res.json({
-      people: rows.map((r) => ({ id: r.id, name: r.name, email: r.email, role: r.role, jobTitle: r.job_title, area: r.area, superiorId: r.superior_id, superiorName: r.superior_name })),
+      people: rows.map((r) => ({ id: r.id, name: r.name, email: r.email, role: r.role, jobTitle: r.job_title, area: r.area, superiorId: r.superior_id, superiorName: r.superior_name, responsibilities: r.responsibilities || '' })),
     });
   }));
 
   app.put('/api/people/:id', requireOrg('equipe'), h(async (req, res) => {
     const id = Number(req.params.id);
-    const before = await db.get('SELECT id, job_title, area, superior_id FROM users WHERE id = $1 AND org_id = $2', [id, req.user.orgId]);
+    const before = await db.get('SELECT id, job_title, area, superior_id, responsibilities FROM users WHERE id = $1 AND org_id = $2', [id, req.user.orgId]);
     if (!before) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     const superiorId = req.body?.superiorId ? Number(req.body.superiorId) : null;
     if (superiorId === id) return res.status(400).json({ error: 'A pessoa não pode ser superior de si mesma.' });
     if (superiorId && !(await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [superiorId, req.user.orgId]))) {
       return res.status(400).json({ error: 'Superior não encontrado na equipe.' });
     }
-    const after = { job_title: clean(req.body?.jobTitle, 80), area: clean(req.body?.area, 60), superior_id: superiorId };
-    await db.run('UPDATE users SET job_title = $2, area = $3, superior_id = $4 WHERE id = $1', [id, after.job_title, after.area, after.superior_id]);
+    const after = { job_title: clean(req.body?.jobTitle, 80), area: clean(req.body?.area, 60), superior_id: superiorId, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
+    await db.run('UPDATE users SET job_title = $2, area = $3, superior_id = $4, responsibilities = $5 WHERE id = $1', [id, after.job_title, after.area, after.superior_id, after.responsibilities]);
     await audit({ ...actor(req), action: 'mapa_responsaveis_alterado', entity: 'user', entityId: id, before, after });
     res.json({ ok: true });
   }));
@@ -149,11 +162,37 @@ export function registerPennRoutes(app) {
       if (!(await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [t.responsibleId, req.user.orgId]))) {
         return res.status(400).json({ error: 'O responsável precisa ser alguém da equipe.' });
       }
+      // Meta e processo, quando informados, precisam ser da mesma empresa.
+      let goalId = null;
+      if (b.goalId) {
+        const g = await db.get('SELECT id FROM goals WHERE id = $1 AND org_id = $2', [Number(b.goalId), req.user.orgId]);
+        if (!g) return res.status(400).json({ error: 'Meta não encontrada.' });
+        goalId = g.id;
+      }
+      let processId = null;
+      let area = AREA_BY_ID[b.area] ? b.area : null;
+      if (b.processId) {
+        const p = await db.get("SELECT id, title, area, executor_ids, decisor_id, owner_approval FROM processes WHERE id = $1 AND org_id = $2 AND status = 'aprovada'", [Number(b.processId), req.user.orgId]);
+        if (!p) return res.status(400).json({ error: 'Processo não encontrado.' });
+        exigirExecutor({ title: p.title, executorIds: p.executor_ids }, t.responsibleId);
+        processId = p.id;
+        area = area || p.area || null;
+        // Processo que depende do dono: a tarefa criada por outra pessoa entra como proposta, para o dono aprovar.
+        if ((p.owner_approval && !(req.user.role === 'owner' || req.user.isStudio)) || (p.decisor_id && !podeAgendar({ decisorId: p.decisor_id, ownerApproval: p.owner_approval }, req.user))) {
+          const row = await db.get(
+            `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area, requested_by_area, goal_id, process_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, $9, 'manual', $10, $11, $12, $13, $14) RETURNING id`,
+            [req.user.orgId, t.what, t.why, t.where, t.how, t.howMuch, t.responsibleId, t.level, t.dueDate, req.user.id, area, AREA_BY_ID[b.requestedByArea] ? b.requestedByArea : null, goalId, processId],
+          );
+          await audit({ ...actor(req), action: 'tarefa_proposta', entity: 'task', entityId: row.id, after: { ...t, processo: p.title, aguarda: p.owner_approval ? 'dono' : 'decisor' } });
+          return res.status(201).json({ id: row.id, aguardaAprovacao: true });
+        }
+      }
       const s = schedule(t);
       const row = await db.get(
-        `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area, requested_by_area)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', $11, $12, $13) RETURNING id`,
-        [req.user.orgId, s.what, s.why, s.where, s.how, s.howMuch, s.responsibleId, s.level, s.state, s.dueDate, req.user.id, AREA_BY_ID[b.area] ? b.area : null, AREA_BY_ID[b.requestedByArea] ? b.requestedByArea : null],
+        `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area, requested_by_area, goal_id, process_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', $11, $12, $13, $14, $15) RETURNING id`,
+        [req.user.orgId, s.what, s.why, s.where, s.how, s.howMuch, s.responsibleId, s.level, s.state, s.dueDate, req.user.id, area, AREA_BY_ID[b.requestedByArea] ? b.requestedByArea : null, goalId, processId],
       );
       await audit({ ...actor(req), action: 'tarefa_criada', entity: 'task', entityId: row.id, after: s });
       res.status(201).json({ id: row.id });
@@ -166,6 +205,7 @@ export function registerPennRoutes(app) {
   app.post('/api/tasks/:id/schedule', requireOrg('tarefas'), h(async (req, res) => {
     try {
       const r = await loadTask(req);
+      if (!podeAgendar(processoDe(r), req.user)) return res.status(403).json({ error: motivo(processoDe(r), 'aprovar esta tarefa') });
       const next = schedule(toDomain(r));
       await db.run('UPDATE tasks SET state = $2, updated_at = now() WHERE id = $1', [r.id, next.state]);
       await audit({ ...actor(req), action: 'tarefa_agendada', entity: 'task', entityId: r.id, before: { state: r.state }, after: { state: next.state } });
@@ -190,6 +230,7 @@ export function registerPennRoutes(app) {
   app.post('/api/tasks/:id/validate', requireOrg('tarefas'), h(async (req, res) => {
     try {
       const r = await loadTask(req);
+      if (!podeValidar(processoDe(r), req.user)) return res.status(403).json({ error: motivo(processoDe(r), 'validar esta tarefa') });
       const approved = req.body?.approved !== false;
       if (!approved && !clean(req.body?.note)) return res.status(400).json({ error: 'Diga o que falta na evidência para a pessoa ajustar.' });
       const next = validate(toDomain(r), { actorId: req.user.id, approved, note: req.body?.note });

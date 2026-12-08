@@ -8,6 +8,7 @@ import UsageReport from '../UsageReport.jsx';
 import Relatorios from './Relatorios.jsx';
 import AvisosConta from '../VerifyBanner.jsx';
 import { Pill, LEVEL_TONE } from './ui.jsx';
+import { Hoje } from './Organizacao.jsx';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -65,6 +66,7 @@ export default function Inicio({ user, notify }) {
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
       <AvisosConta user={user} notify={notify} />
+      <Hoje />
       {d && <Relatorios d={d} canConfig={can(user, 'dados')} canApprove={can(user, 'aprovar')} />}
       {d && (
         <div className="pgrid2">

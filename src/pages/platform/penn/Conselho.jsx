@@ -1,9 +1,17 @@
 // Conselho Fiscal mensal (Onda 4): números do mês com origem, discussão e decisões que viram tarefas (RN-06).
+// Conselho Consultivo (kind='consultivo'): SWOT e PESTEL escritos pelas pessoas; decisões viram tarefas e,
+// quando marcadas, objetivos da empresa no planejamento estratégico.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import { SWOT, PESTEL } from '../../../../domain/conselho.js';
+
+const TIPO = {
+  fiscal: { label: 'Conselho Fiscal', to: '/app/conselho', lede: 'O fechamento do mês: os números com origem, a discussão e as decisões, que viram tarefas com responsável.', vazio: 'Abra o Conselho do mês que acabou. Os números vêm das cargas aprovadas na Fundação.' },
+  consultivo: { label: 'Conselho Consultivo', to: '/app/conselho-consultivo', lede: 'A estratégia da empresa: SWOT e PESTEL, decisões que viram tarefas e objetivos que entram no planejamento estratégico.', vazio: 'Abra a reunião do Conselho Consultivo. O que for decidido como objetivo entra no planejamento estratégico da Sala do Dono.' },
+};
 
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const KPI_LABEL = { faturamento: 'Faturamento', margemContribuicao: 'Margem de contribuição', pontoEquilibrio: 'Ponto de equilíbrio', resultado: 'Resultado', cmv: 'CMV', custoFixo: 'Custo fixo' };
@@ -13,7 +21,35 @@ const mesAnterior = () => {
   d.setUTCMonth(d.getUTCMonth() - 1);
   return d.toISOString().slice(0, 7);
 };
-const novaDecisao = () => ({ what: '', why: '', responsibleId: '', dueDate: '', level: 'importante', where: '', how: '', howMuch: '' });
+const novaDecisao = () => ({ what: '', why: '', responsibleId: '', dueDate: '', level: 'importante', where: '', how: '', howMuch: '', virarObjetivo: false });
+
+function Analise({ value, onChange, fechada }) {
+  const bloco = (titulo, chave, campos) => (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>{titulo}</h2>
+      </div>
+      <div className="pswot">
+        {campos.map(([k, label]) => (
+          <label key={k} className="field">
+            <span className="field-label">{label}</span>
+            {fechada ? (
+              <p className="pswot-text">{value?.[chave]?.[k] || '—'}</p>
+            ) : (
+              <textarea className="input" rows={3} value={value?.[chave]?.[k] || ''} onChange={(e) => onChange({ ...value, [chave]: { ...(value?.[chave] || {}), [k]: e.target.value } })} />
+            )}
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+  return (
+    <>
+      {bloco('SWOT', 'swot', SWOT)}
+      {bloco('PESTEL', 'pestel', PESTEL)}
+    </>
+  );
+}
 
 function Numeros({ numbers }) {
   if (!numbers || numbers.status !== 'ok') {
@@ -42,7 +78,8 @@ function Numeros({ numbers }) {
   );
 }
 
-function Editor({ id, people, notify, onBack }) {
+function Editor({ id, people, notify, onBack, kind }) {
+  const tipo = TIPO[kind];
   const [c, setC] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -60,7 +97,7 @@ function Editor({ id, people, notify, onBack }) {
   if (!c) return err ? <ErrorState message={err} /> : <LoadingRows rows={4} />;
   const fechada = c.status === 'fechada';
   const setDec = (i, patch) => setC((x) => ({ ...x, decisions: x.decisions.map((d, j) => (j === i ? { ...d, ...patch } : d)) }));
-  const body = () => ({ participants: c.participantsText.split(',').map((s) => s.trim()).filter(Boolean), agenda: c.agenda, notes: c.notes, decisions: c.decisions });
+  const body = () => ({ participants: c.participantsText.split(',').map((s) => s.trim()).filter(Boolean), agenda: c.agenda, notes: c.notes, decisions: c.decisions, analysis: c.analysis });
   const salvar = async () => api(`/councils/${id}`, { method: 'PUT', body: body() });
   const run = async (fn, ok) => {
     setBusy(true);
@@ -78,7 +115,7 @@ function Editor({ id, people, notify, onBack }) {
 
   return (
     <>
-      <PageHead back={{ onClick: onBack, to: '/app/conselho', label: 'Conselho Fiscal' }} title={`Conselho de ${c.month}`} lede={fechada ? `Ata fechada em ${formatDate(c.closedAt)}. As decisões viraram tarefas.` : 'Revise os números, registre a discussão e as decisões. Cada decisão vira tarefa com responsável e prazo.'}>
+      <PageHead back={{ onClick: onBack, to: tipo.to, label: tipo.label }} title={`${tipo.label} de ${c.month}`} lede={fechada ? `Ata fechada em ${formatDate(c.closedAt)}. As decisões viraram tarefas.` : kind === 'consultivo' ? 'Registre a análise, a discussão e as decisões. Cada decisão vira tarefa; marque as que viram objetivo da empresa.' : 'Revise os números, registre a discussão e as decisões. Cada decisão vira tarefa com responsável e prazo.'}>
         <Pill tone={fechada ? 'ok' : 'warn'}>{fechada ? 'Ata fechada' : 'Em andamento'}</Pill>
       </PageHead>
       {err && (
@@ -86,12 +123,16 @@ function Editor({ id, people, notify, onBack }) {
           {err}
         </p>
       )}
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Números do mês</h2>
-        </div>
-        <Numeros numbers={c.numbers} />
-      </section>
+      {kind === 'consultivo' ? (
+        <Analise value={c.analysis} fechada={fechada} onChange={(analysis) => setC({ ...c, analysis })} />
+      ) : (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Números do mês</h2>
+          </div>
+          <Numeros numbers={c.numbers} />
+        </section>
+      )}
 
       {fechada ? (
         <section className="panel">
@@ -161,6 +202,12 @@ function Editor({ id, people, notify, onBack }) {
                   <span className="field-label">Como (opcional)</span>
                   <input className="input" value={d.how} onChange={(e) => setDec(i, { how: e.target.value })} />
                 </label>
+                {kind === 'consultivo' && (
+                  <label className="check-line">
+                    <input type="checkbox" checked={Boolean(d.virarObjetivo)} onChange={(e) => setDec(i, { virarObjetivo: e.target.checked })} />
+                    <span>Vira objetivo da empresa no planejamento estratégico (período até o prazo)</span>
+                  </label>
+                )}
                 {c.decisions.length > 1 && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setC({ ...c, decisions: c.decisions.filter((_, j) => j !== i) })}>
                     Tirar decisão
@@ -196,7 +243,8 @@ function Editor({ id, people, notify, onBack }) {
   );
 }
 
-export default function Conselho({ notify }) {
+export default function Conselho({ notify, kind = 'fiscal' }) {
+  const tipo = TIPO[kind] || TIPO.fiscal;
   const [list, setList] = useState(null);
   const [people, setPeople] = useState([]);
   const [open, setOpen] = useState(null);
@@ -204,21 +252,21 @@ export default function Conselho({ notify }) {
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
-    const [c, p] = await Promise.all([api('/councils'), api('/people')]);
+    const [c, p] = await Promise.all([api(`/councils?kind=${kind}`), api('/people')]);
     setList(c.councils);
     setPeople(p.people);
-  }, []);
+  }, [kind]);
   useEffect(() => {
     load().catch((e) => setErr(e.message));
   }, [load]);
 
-  if (open) return <Editor id={open} people={people} notify={notify} onBack={() => (setOpen(null), load())} />;
+  if (open) return <Editor id={open} kind={kind} people={people} notify={notify} onBack={() => (setOpen(null), load())} />;
   if (!list) return err ? <ErrorState message={err} /> : <LoadingRows rows={3} />;
 
   const abrir = async () => {
     setErr('');
     try {
-      const r = await api('/councils', { method: 'POST', body: { month } });
+      const r = await api('/councils', { method: 'POST', body: { month, kind } });
       setOpen(r.council.id);
     } catch (e) {
       setErr(e.message);
@@ -227,7 +275,7 @@ export default function Conselho({ notify }) {
 
   return (
     <>
-      <PageHead title="Conselho Fiscal" lede="O fechamento do mês: os números com origem, a discussão e as decisões, que viram tarefas com responsável.">
+      <PageHead title={tipo.label} lede={tipo.lede}>
         <div className="pconselho-new">
           <input className="input" type="month" aria-label="Mês do Conselho" value={month} onChange={(e) => setMonth(e.target.value)} />
           <button type="button" className="btn btn-primary" onClick={abrir}>
@@ -241,14 +289,14 @@ export default function Conselho({ notify }) {
         </p>
       )}
       {list.length === 0 ? (
-        <EmptyState title="Nenhum Conselho ainda" text="Abra o Conselho do mês que acabou. Os números vêm das cargas aprovadas na Fundação." />
+        <EmptyState title="Nenhum Conselho ainda" text={tipo.vazio} />
       ) : (
         <section className="panel">
           <ul className="plist">
             {list.map((c) => (
               <li key={c.id} className="prow">
                 <div>
-                  <strong>Conselho de {c.month}</strong>
+                  <strong>{tipo.label} de {c.month}</strong>
                   <span className="muted">
                     {c.participants.join(', ')} · {c.decisions.length} decisão(ões)
                   </span>

@@ -1563,3 +1563,39 @@
 .content:has(.area-chat) .area-tabs { margin-bottom: 12px; }
 .area-people-line { margin: 0 0 12px; font-size: 14px; color: var(--ink-soft); }
 .area-people-line strong { color: var(--ink); font-weight: 600; }
+
+/* Conselho Consultivo: SWOT e PESTEL */
+.pswot { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.pswot-text { margin: 4px 0 0; white-space: pre-wrap; color: var(--ink-soft); }
+
+/* Arquitetura organizacional: painel do dono, estratégia, processos da área, hoje */
+.rkpi.tone-danger b { color: var(--danger); }
+.org-atencao { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.org-atencao li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; background: var(--surface); }
+.org-atencao li.tone-danger { border-left-color: var(--danger); }
+.org-atencao li.tone-warn { border-left-color: var(--warn-solid); }
+.org-atencao li.tone-neutral { border-left-color: var(--line-strong); }
+.org-metas { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.org-meta { display: grid; gap: 6px; }
+.org-meta-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.org-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.org-bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--ok-solid); }
+.org-bar.tone-warn span { background: var(--warn-solid); }
+.org-bar.tone-danger span { background: var(--danger); }
+.org-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); transform: translateX(-1px); }
+.org-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }
+.org-form > .input { flex: 1 1 180px; width: auto; }
+.org-form-col { display: grid; gap: 12px; }
+.org-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.org-filhos { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.org-filhos ul { margin: 6px 0 0; padding-left: 18px; }
+.org-table-wrap { overflow-x: auto; }
+.org-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.org-table th { text-align: left; font-weight: 600; color: var(--ink-faint); font-size: 12px; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.org-table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.org-table .input { min-width: 180px; }
+.org-chips { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.org-subtitle { font-size: 16px; margin: 20px 0 12px; }
+.org-hoje-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.org-proximas, .org-lista { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.org-meta > .btn { justify-self: start; }

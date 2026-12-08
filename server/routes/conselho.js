@@ -5,7 +5,7 @@ import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { leituraFinanceira } from '../dados.js';
-import { ConselhoError, checarMes, limparRascunho, fecharAta } from '../../domain/conselho.js';
+import { ConselhoError, checarMes, limparRascunho, fecharAta, tipoConselho, TIPOS_CONSELHO, limparAnalise, objetivosDaAta } from '../../domain/conselho.js';
 
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
 
@@ -22,6 +22,8 @@ const hc = (fn) =>
 const view = (r) => ({
   id: r.id,
   month: r.month,
+  kind: r.kind || 'fiscal',
+  analysis: r.kind === 'consultivo' ? r.analysis || null : null,
   participants: r.participants,
   agenda: r.agenda,
   notes: r.notes,
@@ -43,35 +45,46 @@ const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', curren
 // Texto da ata: o que foi decidido, por quem, com as tarefas geradas e os números com origem.
 function minutesText(c, org, people) {
   const nome = (id) => people.find((p) => p.id === id)?.name || '—';
-  const linhas = [`Ata do Conselho Fiscal · ${org} · ${c.month}`, '', `Participantes: ${c.participants.join(', ')}`];
-  if (c.numbers?.status === 'ok') {
+  const linhas = [`Ata do ${TIPOS_CONSELHO[c.kind]?.label || 'Conselho Fiscal'} · ${org} · ${c.month}`, '', `Participantes: ${c.participants.join(', ')}`];
+  if (c.kind === 'consultivo') {
+    const a = c.analysis || {};
+    const sec = (titulo, obj) => {
+      const itens = Object.entries(obj || {}).filter(([, v]) => v);
+      if (itens.length) linhas.push('', `${titulo}:`, ...itens.map(([k, v]) => `- ${k}: ${v}`));
+    };
+    sec('SWOT', a.swot);
+    sec('PESTEL', a.pestel);
+  } else if (c.numbers?.status === 'ok') {
     linhas.push('', 'Números do mês (fonte: cargas aprovadas):');
     for (const [k, v] of Object.entries(c.numbers.kpis)) linhas.push(`- ${k}: ${brl(v.valor)} (${v.formula})`);
   } else linhas.push('', 'Números do mês: sem fonte de dados aprovada para o período.');
   if (c.agenda) linhas.push('', `Pauta: ${c.agenda}`);
   if (c.notes) linhas.push('', `Discussão: ${c.notes}`);
   linhas.push('', 'Decisões:');
-  c.decisions.forEach((d, i) => linhas.push(`${i + 1}. ${d.what}. Por quê: ${d.why}. Responsável: ${nome(d.responsibleId)}. Prazo: ${d.dueDate}.${d.taskId ? ` Tarefa nº ${d.taskId}.` : ''}`));
+  c.decisions.forEach((d, i) => linhas.push(`${i + 1}. ${d.what}. Por quê: ${d.why}. Responsável: ${nome(d.responsibleId)}. Prazo: ${d.dueDate}.${d.taskId ? ` Tarefa nº ${d.taskId}.` : ''}${d.objectiveId ? ` Virou objetivo da empresa nº ${d.objectiveId}.` : ''}`));
   return linhas.join('\n');
 }
 
 export function registerConselhoRoutes(app) {
   app.get('/api/councils', requireOrg('conselho'), hc(async (req, res) => {
-    const rows = await db.all('SELECT * FROM councils WHERE org_id = $1 ORDER BY month DESC', [req.user.orgId]);
+    const kind = tipoConselho(req.query.kind);
+    const rows = await db.all("SELECT * FROM councils WHERE org_id = $1 AND COALESCE(kind, 'fiscal') = $2 ORDER BY month DESC", [req.user.orgId, kind]);
     res.json({ councils: rows.map(view) });
   }));
 
   app.post('/api/councils', requireOrg('conselho'), hc(async (req, res) => {
     const month = checarMes(String(req.body?.month || ''));
-    if (await db.get('SELECT 1 FROM councils WHERE org_id = $1 AND month = $2', [req.user.orgId, month])) throw new ConselhoError(`Já existe o Conselho de ${month}.`);
-    const r = await db.get('INSERT INTO councils (org_id, month, participants, created_by) VALUES ($1, $2, $3, $4) RETURNING *', [req.user.orgId, month, json([req.user.name]), req.user.id]);
-    await audit({ ...actor(req), action: 'abriu Conselho Fiscal', entity: 'conselho', entityId: r.id, after: { month } });
+    const kind = tipoConselho(req.body?.kind);
+    const label = TIPOS_CONSELHO[kind].label;
+    if (await db.get("SELECT 1 FROM councils WHERE org_id = $1 AND month = $2 AND COALESCE(kind, 'fiscal') = $3", [req.user.orgId, month, kind])) throw new ConselhoError(`Já existe o ${label} de ${month}.`);
+    const r = await db.get('INSERT INTO councils (org_id, month, participants, created_by, kind) VALUES ($1, $2, $3, $4, $5) RETURNING *', [req.user.orgId, month, json([req.user.name]), req.user.id, kind]);
+    await audit({ ...actor(req), action: `abriu ${label}`, entity: 'conselho', entityId: r.id, after: { month, kind } });
     res.status(201).json({ council: view(r) });
   }));
 
   app.get('/api/councils/:id', requireOrg('conselho'), hc(async (req, res) => {
     const c = await load(req);
-    const numbers = c.status === 'fechada' ? c.numbers : await leituraFinanceira(req.user.orgId, c.month);
+    const numbers = c.kind === 'consultivo' ? null : c.status === 'fechada' ? c.numbers : await leituraFinanceira(req.user.orgId, c.month);
     res.json({ council: { ...view(c), numbers } });
   }));
 
@@ -79,7 +92,8 @@ export function registerConselhoRoutes(app) {
     const c = await load(req);
     if (c.status === 'fechada') throw new ConselhoError('Esta ata já foi fechada e não muda mais.');
     const d = limparRascunho({ participantes: req.body?.participants, pauta: req.body?.agenda, notas: req.body?.notes, decisoes: req.body?.decisions });
-    const r = await db.get('UPDATE councils SET participants = $3, agenda = $4, notes = $5, decisions = $6 WHERE id = $1 AND org_id = $2 RETURNING *', [c.id, req.user.orgId, json(d.participantes), d.pauta, d.notas, json(d.decisoes)]);
+    const analysis = c.kind === 'consultivo' ? limparAnalise(req.body?.analysis) : null;
+    const r = await db.get('UPDATE councils SET participants = $3, agenda = $4, notes = $5, decisions = $6, analysis = COALESCE($7::jsonb, analysis) WHERE id = $1 AND org_id = $2 RETURNING *', [c.id, req.user.orgId, json(d.participantes), d.pauta, d.notas, json(d.decisoes), analysis ? json(analysis) : null]);
     res.json({ council: view(r) });
   }));
 
@@ -88,7 +102,11 @@ export function registerConselhoRoutes(app) {
     const c = await load(req);
     const equipe = (await db.all('SELECT id FROM users WHERE org_id = $1', [req.user.orgId])).map((u) => u.id);
     const tarefas = fecharAta({ status: c.status, participantes: c.participants, decisoes: c.decisions }, { equipe });
-    const numbers = await leituraFinanceira(req.user.orgId, c.month);
+    const consultivo = c.kind === 'consultivo';
+    const label = TIPOS_CONSELHO[tipoConselho(c.kind)].label;
+    const numbers = consultivo ? null : await leituraFinanceira(req.user.orgId, c.month);
+    // Consultivo: decisões marcadas viram objetivos da empresa (retroalimentam o planejamento estratégico).
+    const objetivos = consultivo ? objetivosDaAta(c.decisions, { hoje: new Date().toISOString().slice(0, 10) }) : [];
     const decisions = await db.tx(async (t) => {
       const out = [];
       for (let i = 0; i < tarefas.length; i++) {
@@ -100,11 +118,19 @@ export function registerConselhoRoutes(app) {
         );
         out.push({ ...c.decisions[i], taskId: row.id });
       }
+      for (const o of objetivos) {
+        const obj = await t.get(
+          `INSERT INTO objectives (org_id, area, parent_id, title, why, period_start, period_end, owner_id, created_by, origin, origin_id)
+           VALUES ($1, NULL, NULL, $2, $3, $4, $5, $6, $7, 'conselho', $8) RETURNING id`,
+          [req.user.orgId, o.title, o.why, o.start, o.end, o.ownerId, req.user.id, c.id],
+        );
+        out[o.indice] = { ...out[o.indice], objectiveId: obj.id };
+      }
       await t.run("UPDATE councils SET status = 'fechada', decisions = $3, numbers = $4, closed_by = $5, closed_at = now() WHERE id = $1 AND org_id = $2", [c.id, req.user.orgId, json(out), json(numbers), req.user.id]);
       return out;
     });
-    await audit({ ...actor(req), action: 'fechou a ata do Conselho Fiscal', entity: 'conselho', entityId: c.id, before: { status: 'aberta' }, after: { status: 'fechada', month: c.month, tarefas: decisions.map((d) => d.taskId) } });
-    res.json({ ok: true, tasks: decisions.map((d) => d.taskId) });
+    await audit({ ...actor(req), action: `fechou a ata do ${label}`, entity: 'conselho', entityId: c.id, before: { status: 'aberta' }, after: { status: 'fechada', month: c.month, tarefas: decisions.map((d) => d.taskId), objetivos: decisions.map((d) => d.objectiveId).filter(Boolean) } });
+    res.json({ ok: true, tasks: decisions.map((d) => d.taskId), objectives: decisions.map((d) => d.objectiveId).filter(Boolean) });
   }));
 
   app.get('/api/councils/:id/minutes', requireOrg('conselho'), hc(async (req, res) => {
