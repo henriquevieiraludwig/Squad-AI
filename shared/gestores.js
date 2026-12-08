@@ -20,6 +20,12 @@ const TODOS_GESTORES = [
   { id: 'marketing', role: 'Gerente de Marketing', summary: 'Estratégia, tom de voz e calendário.', maxLevel: null, never: 'publicar sem aprovação; inventar dado de mercado' },
   { id: 'social', role: 'Social Media', summary: 'Cria e publica conteúdo após aprovação.', maxLevel: null, never: 'publicar sem aprovação' },
   { id: 'site', role: 'Site e Páginas', summary: 'Site e páginas de campanha.', maxLevel: null, never: 'gastar verba sem aprovação' },
+  // Especialistas das áreas (três andares): ainda sem retrato.
+  { id: 'especialista_marketing', role: 'Especialista de Marketing', summary: 'Calendário, conteúdo e campanhas como rascunho para aprovar.', maxLevel: 2, never: 'publicar ou gastar verba sem aprovação; inventar dado de mercado' },
+  { id: 'pessoas', role: 'Especialista de Pessoas', summary: 'Onboarding por papel, mapa de responsáveis e gasto com pessoal.', maxLevel: 2, never: 'expor dado pessoal (LGPD); decidir contratação, demissão ou aumento' },
+  { id: 'estoque', role: 'Especialista de Estoque', summary: 'Giro, ruptura, inventário e compras ligados à venda e ao caixa.', maxLevel: 2, never: 'comprar sem aprovação; ajustar saldo sozinho' },
+  { id: 'fiscal', role: 'Especialista Fiscal', summary: 'Calendário de obrigações, carga tributária e contabilidade.', maxLevel: 2, never: 'emitir, pagar ou transmitir guia; dar parecer como definitivo' },
+  { id: 'juridico', role: 'Especialista Jurídico', summary: 'Contratos, prazos e pendências jurídicas com evidência.', maxLevel: 1, never: 'assinar ou enviar contrato; dar parecer como definitivo' },
   { id: 'atendimento', role: 'Atendimento de Interessados', summary: 'Responde interessados e registra no CRM.', maxLevel: null, never: 'dar preço fora da tabela; tratar reclamação grave sozinho' },
 ];
 

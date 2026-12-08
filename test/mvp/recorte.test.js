@@ -20,7 +20,7 @@ describe('recorte do MVP', () => {
   it('gestores, módulos e áreas da Fase 1 ficam de fora', () => {
     const ids = GESTORES.map((g) => g.id);
     for (const fora of ['marketing', 'social', 'site', 'atendimento']) assert.ok(!ids.includes(fora), fora);
-    assert.deepEqual(ids, ['comercial', 'financeiro', 'projetos', 'secretaria', 'notas', 'ensino']);
+    assert.deepEqual(ids, ['comercial', 'financeiro', 'projetos', 'secretaria', 'notas', 'ensino', 'especialista_marketing', 'pessoas', 'estoque', 'fiscal', 'juridico']);
     assert.deepEqual(MODULOS.map((m) => m.id), ['financeiro']);
     assert.deepEqual(CONSELHOS.map((m) => m.id), ['conselho_fiscal']);
     for (const fora of ['Atendimento', 'Vendas', 'Marketing', 'Suporte técnico']) assert.ok(!AREAS.includes(fora), fora);

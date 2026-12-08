@@ -40,7 +40,7 @@ export const AREAS_PENN = [
     id: 'marketing',
     label: 'Marketing',
     modulo: 'marketing',
-    gestores: ['marketing', 'social', 'site'],
+    gestores: ['especialista_marketing', 'marketing', 'social', 'site'],
     piso: [
       { id: 'leads', label: 'Interessados gerados' },
       { id: 'custoPorLead', label: 'Custo por interessado' },
@@ -54,7 +54,7 @@ export const AREAS_PENN = [
     id: 'operacoes',
     label: 'Operações',
     modulo: null,
-    gestores: [],
+    gestores: ['projetos'],
     piso: [
       { id: 'entregasNoPrazo', label: 'Entregas no prazo' },
       { id: 'retrabalho', label: 'Retrabalho' },
@@ -67,7 +67,7 @@ export const AREAS_PENN = [
     id: 'pessoas',
     label: 'Pessoas',
     modulo: null,
-    gestores: [],
+    gestores: ['pessoas'],
     piso: [
       { id: 'gastoPessoal', label: 'Gasto total com pessoal' },
       { id: 'rotatividade', label: 'Rotatividade' },
@@ -80,7 +80,7 @@ export const AREAS_PENN = [
     id: 'estoque',
     label: 'Estoque',
     modulo: null,
-    gestores: [],
+    gestores: ['estoque'],
     piso: [
       { id: 'giro', label: 'Giro de estoque' },
       { id: 'ruptura', label: 'Ruptura' },
@@ -93,7 +93,7 @@ export const AREAS_PENN = [
     id: 'fiscal',
     label: 'Fiscal',
     modulo: null,
-    gestores: [],
+    gestores: ['fiscal'],
     piso: [{ id: 'cargaTributaria', label: 'Carga tributária' }],
     afeta: ['financeiro'],
     valor: 'Obrigações e carga tributária acompanhadas, com prazo e prova.',
@@ -103,7 +103,7 @@ export const AREAS_PENN = [
     id: 'juridico',
     label: 'Jurídico',
     modulo: null,
-    gestores: [],
+    gestores: ['juridico'],
     piso: [{ id: 'contratosVencendo', label: 'Contratos a vencer' }],
     afeta: [],
     valor: 'Contratos, prazos e pendências jurídicas, com responsável e evidência.',
