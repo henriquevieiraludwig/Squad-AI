@@ -7,20 +7,31 @@ import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 import { ehTransversal } from '../../../shared/gestores.js';
+import { areaIdDe } from '../../../shared/catalogoAreas.js';
+import { ehDono, ehProprietario, ATUA } from './perfil.js';
 
-export default function TestChat({ user, agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
+export default function TestChat({ user, agents, areaAcesso, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
   const [params, setParams] = useSearchParams();
+  const proprietario = ehProprietario(user);
+  const pedido = Number(params.get('agente')) || null;
   // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
   if (fixedAgent) agents = [fixedAgent];
-  // Agentes transversais (Secretária, Processos, Compliance, Comunicação) trabalham por trás: o cliente não
-  // conversa com eles no dia a dia; o PENN e os gestores os acionam. O estúdio da EC11 continua vendo todos.
-  else if (agents && !user?.isStudio && !params.get('agente')) agents = agents.filter((a) => !ehTransversal(a));
-  // Sem gestor escolhido, a conversa abre com o PENN, o interlocutor único.
+  else if (agents && !proprietario) {
+    // Agentes transversais (Secretária, Processos, Compliance, Comunicação) trabalham por trás: só os proprietários
+    // da EC11 (que os treinam) os veem na lista. O dono ainda abre um deles por link direto (Como o PENN trabalha).
+    // Quem não é dono vê só o PENN e os gestores das áreas em que atua (nível de /api/areas).
+    const dono = ehDono(user);
+    const atuaNa = (a) => ATUA.includes(areaAcesso?.[areaIdDe(a.area)]);
+    agents = agents.filter((a) => a.area === 'Interlocutor' || ((!ehTransversal(a) || (dono && a.id === pedido)) && (dono || atuaNa(a))));
+  }
+  // Sem gestor escolhido (ou fora do alcance da pessoa), a conversa abre com o PENN, o interlocutor único.
   const interlocutor = agents?.find((a) => a.area === 'Interlocutor');
-  const agentId = fixedAgent?.id || Number(params.get('agente')) || interlocutor?.id || agents?.[0]?.id || null;
+  const escolhido = agents?.find((a) => a.id === pedido);
+  const agentId = fixedAgent?.id || escolhido?.id || interlocutor?.id || agents?.[0]?.id || null;
   const agent = agents?.find((a) => a.id === agentId);
-  const [menuDe, setMenuDe] = useState(null); // gestor com o menu "⋯" aberto (só EC11)
-  const podeTreinar = Boolean(user?.isStudio);
+  const [menuDe, setMenuDe] = useState(null); // gestor com o menu "⋯" aberto (só proprietários)
+  // Treinar gestor (instruções, skills) é só dos proprietários da EC11.
+  const podeTreinar = proprietario;
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -119,7 +130,9 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
     );
 
   const suggestions = fixedAgent
-    ? ['Como está a minha semana? O que espera a minha decisão?', 'Combine com o Rafael a renegociação do fornecedor de hortifruti até sexta.', 'Nunca dê desconto acima de 10% sem falar comigo.']
+    ? ehDono(user)
+      ? ['Como está a minha semana? O que espera a minha decisão?', 'Combine com o Rafael a renegociação do fornecedor de hortifruti até sexta.', 'Nunca dê desconto acima de 10% sem falar comigo.']
+      : ['O que eu tenho para hoje?', 'Quais tarefas minhas estão atrasadas?', 'Me ajude a organizar a minha semana.']
     : [
     'Como fechou o financeiro do mês passado?',
     'Quais tarefas da equipe estão vencidas?',
