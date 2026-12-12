@@ -1,6 +1,7 @@
 // Perfis na EC11 x proprietários. Só o proprietário (perfil 'owner' da EC11) mantém a plataforma: console,
 // clientes, pessoas, matriz, criar e treinar gestores, curadoria. Superior, responsável e colaborador da EC11 se
-// comportam exatamente como o mesmo perfil num cliente: recorte por área, sem "configurar", sem Sala do Dono.
+// comportam exatamente como o mesmo perfil num cliente: recorte por área, sem Sala do Dono, sem material de treino.
+// A EC11 é só organizations.is_studio; o console do parceiro padrão é só do proprietário (exceto na implantação).
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
@@ -17,6 +18,11 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
   let clienteResp;
   let clienteOrg;
   let fin;
+  let clienteSup;
+  let docId; // contexto de treino da EC11
+  let procId; // processo de treino da EC11
+  let baseId; // rascunho da base compartilhada
+  let outroDonoId; // segundo proprietário da EC11, sem ser administrador do parceiro
 
   async function pessoa(admin, { name, email, role, area }) {
     const r = await admin.post('/api/team/members', { name, email, role, password: 'senhaforte1' });
@@ -45,6 +51,21 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     await cliente.post('/api/auth/signup', { name: 'Ana', company: 'Cantina Perfis', email: 'ana@perfis.com', password: 'senhaforte1' });
     clienteOrg = (await cliente.get('/api/auth/me')).body.user.orgId;
     clienteResp = (await pessoa(cliente, { name: 'Rui', email: 'rui@perfis.com', role: 'responsavel', area: 'Financeiro' })).c;
+    clienteSup = (await pessoa(cliente, { name: 'Sara', email: 'sara@perfis.com', role: 'superior', area: 'Comercial' })).c;
+
+    // Material de treino e curadoria criados pelo proprietário.
+    const d = await dono.post('/api/knowledge', { title: 'Contexto', text: 'Material de treino do gestor financeiro.' });
+    assert.equal(d.status, 201);
+    docId = d.body.doc.id;
+    const pr = await dono.post('/api/processes', { title: 'Fechamento do caixa', agentId: fin.id, trigger: 'Toda sexta', steps: ['Somar entradas', 'Conferir extrato'] });
+    assert.equal(pr.status, 201, JSON.stringify(pr.body));
+    procId = pr.body.process?.id ?? pr.body.id;
+    const b = await dono.post('/api/base', { kind: 'constituicao', title: 'Princípio rascunho', content: 'Toda decisão relevante tem dono, prazo e evidência.' });
+    assert.equal(b.status, 201);
+    baseId = b.body.id;
+    const o2 = await dono.post('/api/team/members', { name: 'Leonir', email: 'leonir@ec11.com', role: 'owner', password: 'senhaforte1' });
+    assert.equal(o2.status, 201);
+    outroDonoId = o2.body.id;
   });
   after(async () => {
     await P.stop();
@@ -61,7 +82,11 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     const sk = await dono.post(`/api/agents/${fin.id}/skills`, { name: 'Leitura de margem', description: 'Quando pedirem a margem do mês.', instructions: 'Leia o mês com ler_financeiro e compare com o anterior, sempre com a fonte.' });
     assert.equal(sk.status, 201);
     assert.equal((await dono.get(`/api/agents/${fin.id}/skills`)).status, 200);
-    assert.equal((await dono.post('/api/knowledge', { title: 'Contexto', text: 'Material de treino do gestor financeiro.' })).status, 201);
+    assert.equal((await dono.get('/api/knowledge')).status, 200);
+    assert.equal((await dono.get(`/api/knowledge/${docId}`)).status, 200);
+    assert.equal((await dono.get('/api/processes')).status, 200);
+    assert.equal((await dono.get(`/api/agents/${fin.id}/memories`)).status, 200);
+    assert.ok((await dono.get('/api/base')).body.entradas.some((e) => e.id === baseId), 'o proprietário vê o rascunho');
     assert.equal((await dono.get('/api/platform/gestores')).status, 200);
     assert.equal((await dono.get('/api/platform/clientes')).status, 200);
     assert.equal((await dono.get('/api/platform/users?q=ec11')).status, 200);
@@ -76,15 +101,16 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
   });
 
   for (const role of ['superior', 'responsavel', 'colaborador']) {
-    it(`${role} da EC11: perfil comum, sem "configurar" e sem manutenção da plataforma`, async () => {
+    it(`${role} da EC11: igual ao mesmo perfil num cliente, sem manutenção da plataforma`, async () => {
       const c = ec11[role];
       const me = (await c.get('/api/auth/me')).body.user;
       assert.equal(me.isStudio, true, 'continua no portal da EC11');
       assert.equal(me.isProprietario, false);
       assert.equal(me.isPlatformAdmin, false);
       assert.equal(me.isPartnerAdmin, false);
-      assert.ok(!me.permissions.includes('configurar'), 'não configura a plataforma');
-      assert.deepEqual([...me.permissions].sort(), [...PADRAO[role]].sort(), 'exatamente o padrão do perfil, como num cliente sem matriz');
+      // Exatamente o que o mesmo perfil recebe num cliente sem matriz: o padrão e, para o superior, "configurar".
+      const esperado = role === 'superior' ? [...PADRAO.superior, 'configurar'] : PADRAO[role];
+      assert.deepEqual([...me.permissions].sort(), [...esperado].sort());
 
       // Treino dos gestores (estúdio).
       assert.equal((await c.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
@@ -95,10 +121,24 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
       assert.equal((await c.put(`/api/agents/${fin.id}/tools`, { tools: {} })).status, 403);
       assert.equal((await c.post('/api/knowledge', { title: 'Doc', text: 'conteúdo do documento' })).status, 403);
       assert.equal((await c.post('/api/processes', { title: 'Proc', steps: ['a'] })).status, 403);
+      assert.equal((await c.del(`/api/knowledge/${docId}`)).status, 403);
+      assert.equal((await c.del(`/api/processes/${procId}`)).status, 403);
+      assert.equal((await c.post(`/api/processes/${procId}/curadoria`, { decisao: 'aprovar' })).status, 403);
       assert.equal((await c.post('/api/base', { kind: 'constituicao', title: 'X', content: 'x'.repeat(30) })).status, 403);
+      assert.equal((await c.post(`/api/base/${baseId}/aprovar`)).status, 403);
+      const base = (await c.get('/api/base')).body;
+      assert.ok(!base.entradas.some((e) => e.id === baseId), 'rascunho da curadoria não aparece');
+      assert.equal(base.ec11, false);
+
+      // Material de treino: não lê contexto, processos nem memória dos gestores.
+      assert.equal((await c.get('/api/knowledge')).status, 403);
+      assert.equal((await c.get(`/api/knowledge/${docId}`)).status, 403);
+      assert.equal((await c.get('/api/processes')).status, 403);
+      assert.equal((await c.get(`/api/agents/${fin.id}/memories`)).status, 403);
       const det = (await c.get(`/api/agents/${fin.id}`)).body.agent;
       assert.equal(det.managedByEc11, true);
       assert.equal(det.roleDescription, '', 'instruções de treino não aparecem');
+      assert.deepEqual((await c.get(`/api/agents/${fin.id}`)).body.processes, []);
 
       // Console, Clientes, Pessoas, matriz, consumo.
       assert.equal((await c.get('/api/platform/gestores')).status, 403);
@@ -110,6 +150,9 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
       assert.equal((await c.post(`/api/platform/users/${ids.colaborador}/move`, { orgId: clienteOrg })).status, 403);
       assert.equal((await c.get('/api/platform/orgs')).status, 403);
       assert.equal((await c.get('/api/partner/me/clients')).status, 403);
+      assert.equal((await c.put(`/api/partner/me/clients/${clienteOrg}`, { status: 'suspensa' })).status, 403);
+      assert.equal((await c.del(`/api/partner/me/clients/${clienteOrg}`, { confirm: 'Cantina Perfis' })).status, 403);
+      assert.equal((await c.post('/api/partner/me/team', { email: 'novo@ec11.com' })).status, 403);
       assert.equal((await c.get('/api/usage/report')).status, 403);
 
       // Sala do Dono: painel, departamentos e objetivo da empresa.
@@ -156,8 +199,15 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
 
   it('proprietário remove e promove; o superior da EC11 não', async () => {
     assert.equal((await ec11.superior.put(`/api/team/members/${ids.colaborador}`, { role: 'owner' })).status, 403);
-    const donoId = (await dono.get('/api/auth/me')).body.user.id;
-    assert.notEqual((await ec11.superior.del(`/api/team/members/${donoId}`)).status, 200);
+    // Proprietário que não administra o parceiro: o superior recebe 403 (não é o caso do administrador protegido).
+    assert.equal((await ec11.superior.del(`/api/team/members/${outroDonoId}`)).status, 403);
+    assert.equal((await ec11.superior.put(`/api/team/members/${outroDonoId}`, { role: 'colaborador' })).status, 403);
+    assert.equal((await dono.del(`/api/team/members/${outroDonoId}`)).status, 200, 'outro proprietário remove');
+  });
+
+  it('o proprietário convida a equipe da plataforma; só ele', async () => {
+    assert.equal((await dono.post('/api/partner/me/team', { email: 'jose@ec11.com' })).status, 201);
+    assert.equal((await cliente.post('/api/partner/me/team', { email: 'x@perfis.com' })).status, 403);
   });
 
   it('no cliente: o dono entra na Sala do Dono; o responsável recebe 403', async () => {
@@ -172,7 +222,109 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     assert.equal((await clienteResp.get('/api/departamentos')).status, 403);
     assert.equal((await clienteResp.put('/api/departamentos/financeiro', { active: true })).status, 403);
     assert.equal((await clienteResp.post('/api/estrategia/objetivos', { title: 'Crescer', why: 'x', start: '2026-01-01', end: '2026-12-31' })).status, 403);
-    // E nada cruza empresas: o dono do cliente não lê a EC11.
-    assert.notEqual(clienteOrg, ec11Org);
+    // E nada cruza empresas: o dono do cliente não lê o material nem os gestores da EC11.
+    assert.equal((await cliente.get(`/api/knowledge/${docId}`)).status, 404);
+    assert.equal((await cliente.get(`/api/agents/${fin.id}`)).status, 404);
+    assert.equal((await cliente.get(`/api/agents/${fin.id}/memories`)).status, 404);
+    assert.ok(!(await cliente.get('/api/knowledge')).body.docs.some((x) => x.id === docId));
+    assert.equal((await dono.get('/api/auth/me')).body.user.orgId, ec11Org);
+  });
+
+  it('superior do cliente: objetivo da empresa é do dono (403); objetivo da própria área, sim', async () => {
+    const corpo = { title: 'Crescer 20%', why: 'Abrir a segunda loja', start: '2026-01-01', end: '2026-12-31' };
+    const emp = await cliente.post('/api/estrategia/objetivos', corpo);
+    assert.equal(emp.status, 201);
+    assert.equal((await clienteSup.post('/api/estrategia/objetivos', corpo)).status, 403);
+    assert.equal((await clienteSup.put(`/api/estrategia/objetivos/${emp.body.id}`, { status: 'concluido' })).status, 403);
+    assert.equal((await clienteSup.get('/api/estrategia')).body.podeEmpresa, false);
+    const area = await clienteSup.post('/api/estrategia/objetivos', { ...corpo, title: 'Vender mais', area: 'comercial', parentId: emp.body.id });
+    assert.equal(area.status, 201, JSON.stringify(area.body));
+    assert.equal((await clienteSup.post('/api/estrategia/objetivos', { ...corpo, area: 'juridico', parentId: emp.body.id })).status, 403, 'fora do escopo');
+  });
+
+  it('superior do cliente tem "configurar", mas requireStudio barra o treino', async () => {
+    const me = (await clienteSup.get('/api/auth/me')).body.user;
+    assert.ok(me.permissions.includes('configurar'));
+    assert.equal((await clienteSup.post('/api/knowledge', { title: 'Doc', text: 'conteúdo do documento' })).status, 403);
+    const r = await clienteSup.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) });
+    assert.equal(r.status, 403);
+    assert.equal(r.body.code, 'treino_ec11', 'quem barrou foi requireStudio');
+  });
+});
+
+describe('console da plataforma: só o proprietário; EC11 só por is_studio', () => {
+  let P;
+  let implantador;
+  let solto;
+  let clienteOrg;
+  before(async () => {
+    P = await startPlatform();
+  });
+  after(async () => {
+    await P.stop();
+  });
+
+  const convidarAdmin = async (email) => {
+    const { createToken } = await import('../../server/routes/auth.js');
+    const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email, role: 'partner_admin', ttlMs: 60_000 });
+    const c = P.client();
+    assert.equal((await c.post(`/api/invites/${raw}/accept`, { name: email.split('@')[0], password: 'senhaforte1' })).status, 201);
+    return c;
+  };
+
+  it('implantação: sem EC11, o administrador do parceiro padrão usa o console só para criá-la', async () => {
+    implantador = await convidarAdmin('henrique@ec11.com');
+    const me = (await implantador.get('/api/auth/me')).body.user;
+    assert.equal(me.orgId, null);
+    assert.equal(me.isPlatformAdmin, true);
+    assert.equal((await implantador.get('/api/platform/clientes')).status, 200);
+    assert.equal((await implantador.post('/api/partner/me/team', { email: 'x@ec11.com' })).status, 403, 'equipe da plataforma só pelo proprietário');
+    assert.equal((await implantador.post('/api/platform/my-company', { name: 'EC11' })).status, 201);
+    const depois = (await implantador.get('/api/auth/me')).body.user;
+    assert.equal(depois.isStudio, true);
+    assert.equal(depois.isProprietario, true);
+    const org = await P.db.get('SELECT is_studio FROM organizations WHERE id = $1', [depois.orgId]);
+    assert.equal(org.is_studio, true, 'a EC11 nasce marcada');
+  });
+
+  it('com a EC11 criada, administrador do parceiro sem empresa não usa o console', async () => {
+    const cl = P.client();
+    await cl.post('/api/auth/signup', { name: 'Ana', company: 'Cantina Console', email: 'ana@console.com', password: 'senhaforte1' });
+    clienteOrg = (await cl.get('/api/auth/me')).body.user.orgId;
+    solto = await convidarAdmin('solto@ec11.com');
+    const me = (await solto.get('/api/auth/me')).body.user;
+    assert.equal(me.isPlatformAdmin, false);
+    assert.equal(me.isPartnerAdmin, false);
+    assert.equal((await solto.get('/api/platform/clientes')).status, 403);
+    assert.equal((await solto.get('/api/platform/users?q=a')).status, 403);
+    assert.equal((await solto.get(`/api/platform/orgs/${clienteOrg}/acessos`)).status, 403);
+    assert.equal((await solto.get('/api/platform/partners')).status, 403);
+    assert.equal((await solto.post('/api/platform/partners', { name: 'X', slug: 'xis', adminEmail: 'x@x.com' })).status, 403);
+    assert.equal((await solto.post('/api/platform/my-company', { name: 'Outra EC11' })).status, 403);
+    assert.equal((await solto.post('/api/partner/me/team', { email: 'y@ec11.com' })).status, 403);
+    // O proprietário continua com o console.
+    assert.equal((await implantador.get('/api/platform/partners')).status, 200);
+    assert.equal((await implantador.get(`/api/platform/orgs/${clienteOrg}/acessos`)).status, 200);
+  });
+
+  it('administrador do parceiro levado ou incluído num cliente não transforma o cliente em EC11', async () => {
+    const soltoId = (await solto.get('/api/auth/me')).body.user.id;
+    // Pela ferramenta Pessoas (a outra frente pode recusar a mudança; em qualquer caso o cliente não vira EC11).
+    await implantador.post(`/api/platform/users/${soltoId}/move`, { orgId: clienteOrg, role: 'colaborador' });
+    // E incluído direto no banco, como dono.
+    await P.db.run("UPDATE users SET org_id = $2, role = 'owner' WHERE id = $1", [soltoId, clienteOrg]);
+    const c = P.client();
+    assert.equal((await c.post('/api/auth/login', { email: 'solto@ec11.com', password: 'senhaforte1' })).status, 200);
+    const me = (await c.get('/api/auth/me')).body.user;
+    assert.equal(me.orgId, clienteOrg);
+    assert.equal(me.isStudio, false);
+    assert.equal(me.isProprietario, false);
+    assert.equal(me.isPlatformAdmin, false);
+    assert.equal((await c.get('/api/platform/clientes')).status, 403);
+    assert.equal((await P.db.get('SELECT is_studio FROM organizations WHERE id = $1', [clienteOrg])).is_studio, false);
+    const { studioOrgIds } = await import('../../server/estudio.js');
+    assert.ok(!(await studioOrgIds()).includes(clienteOrg));
+    const { limitsFor } = await import('../../server/usage.js');
+    assert.ok(!(await limitsFor(clienteOrg)).unlimited, 'cliente não ganha o plano da EC11');
   });
 });

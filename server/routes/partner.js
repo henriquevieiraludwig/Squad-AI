@@ -117,7 +117,8 @@ export function registerPartnerRoutes(app) {
     const repetida = await nomeEmUso(req.user.partnerId, name);
     if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { name: 'Empresa já cadastrada.' } });
     await db.tx(async (t) => {
-      const org = await t.get('INSERT INTO organizations (partner_id, name, slug) VALUES ($1, $2, $3) RETURNING id', [req.user.partnerId, name, await uniqueSlug(t, req.user.partnerId, name)]);
+      // A empresa criada aqui é a EC11 (estúdio): a marca é explícita, nunca deduzida de quem está nela.
+      const org = await t.get('INSERT INTO organizations (partner_id, name, slug, is_studio) VALUES ($1, $2, $3, true) RETURNING id', [req.user.partnerId, name, await uniqueSlug(t, req.user.partnerId, name)]);
       await t.run(`UPDATE users SET org_id = $2, role = 'owner' WHERE id = $1`, [req.user.id, org.id]);
     });
     res.status(201).json({ ok: true });
@@ -236,6 +237,8 @@ export function registerPartnerRoutes(app) {
   app.post('/api/partner/:pid/team', wrap(async (req, res) => {
     const p = await targetPartner(req, res);
     if (!p) return;
+    // Equipe da plataforma (parceiro padrão): só um proprietário da EC11 convida.
+    if (p.is_default && !req.user.isProprietario) return res.status(403).json({ error: 'Só um proprietário da EC11 convida a equipe da plataforma.' });
     const email = clean(req.body?.email).toLowerCase();
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Use um e-mail válido.', fields: { email: 'E-mail inválido.' } });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [p.id, email])) return res.status(409).json({ error: 'Este e-mail já tem conta neste parceiro.' });

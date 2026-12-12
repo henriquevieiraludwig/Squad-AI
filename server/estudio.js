@@ -5,9 +5,9 @@ import { db } from './db.js';
 import { audit } from './audit.js';
 import { FASE1_LIGADA } from '../shared/mvp.js';
 
-const STUDIO_ORGS_SQL = `SELECT DISTINCT u.org_id FROM users u JOIN partners p ON p.id = u.partner_id
-  WHERE u.org_id IS NOT NULL AND u.is_partner_admin AND p.is_default
-  UNION SELECT id FROM organizations WHERE is_studio`;
+// A EC11 é só a empresa marcada com organizations.is_studio. Um administrador da plataforma entrar numa empresa
+// não a transforma em estúdio.
+const STUDIO_ORGS_SQL = 'SELECT id AS org_id FROM organizations WHERE is_studio';
 
 export async function studioOrgIds() {
   return (await db.all(STUDIO_ORGS_SQL)).map((r) => r.org_id);
@@ -24,6 +24,14 @@ export const TREINO_MSG = 'Os gestores são criados e treinados pela EC11. Para 
 export function requireStudio(req, res, next) {
   if (FASE1_LIGADA || req.user?.isProprietario) return next();
   return res.status(403).json({ error: TREINO_MSG, code: 'treino_ec11' });
+}
+
+// Leitura do material de treino (contexto, processos dos gestores, memória dos gestores) na EC11: só o
+// proprietário. O colaborador da EC11 usa os gestores como num cliente e não lê o que os treina. No cliente nada
+// muda: cada empresa lê o próprio material.
+export function requireLeituraDeTreino(req, res, next) {
+  if (FASE1_LIGADA || !req.user?.isStudio || req.user.isProprietario) return next();
+  return res.status(403).json({ error: 'O material de treino dos gestores é dos proprietários da EC11.', code: 'treino_ec11' });
 }
 
 // Modelos que podem ser liberados: os gestores da empresa EC11 (o interlocutor PENN vai para todos).

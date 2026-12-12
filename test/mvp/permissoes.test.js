@@ -143,7 +143,11 @@ describe('permissões: EC11 acima dos clientes', () => {
     // Superior na EC11 convida, mas não convida nem remove proprietário.
     const colabId = (await ec11.get('/api/team')).body.members.find((m) => m.email === 'colab@ec11.com').id;
     assert.equal((await ec11.put(`/api/team/members/${colabId}`, { role: 'superior' })).status, 200);
-    assert.equal((await colab.get('/api/auth/me')).body.user.role, 'superior');
+    const sup = (await colab.get('/api/auth/me')).body.user;
+    assert.equal(sup.role, 'superior');
+    // Como o superior de um cliente: tem "configurar" (dashboards), mas treinar gestores é só do proprietário.
+    assert.ok(sup.permissions.includes('configurar'));
+    assert.equal((await colab.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
     assert.equal((await colab.post('/api/team/invites', { email: 'dono3@ec11.com', role: 'owner' })).status, 400);
     const donoId = (await ec11.get('/api/auth/me')).body.user.id;
     assert.equal((await colab.del(`/api/team/members/${donoId}`)).status, 400, 'quem administra a plataforma não sai por aqui');

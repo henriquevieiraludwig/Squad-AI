@@ -363,9 +363,11 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   // Ou quem escreveu agora pela plataforma (por exemplo, conversando na conversa de uma tarefa agendada).
   const userMatch = conv.channel === 'teste' && /^user:(\d+)$/.exec(conv.external_id || '');
   const teamUserId = actorUserId || (userMatch ? Number(userMatch[1]) : null);
-  // Habilidade só é proposta onde há curadoria: no estúdio da EC11 (o cliente não treina gestores) e só na conversa
-  // com um proprietário. Propor habilidade é manutenção da plataforma: o colaborador da EC11 usa o gestor como num
-  // cliente e não alimenta o treino.
+  // Habilidade só é proposta onde há curadoria: no estúdio da EC11 (o cliente não treina gestores) e só quando há
+  // um proprietário da EC11 na conversa (teamUserId com perfil 'owner'). Propor habilidade é manutenção da
+  // plataforma: o colaborador da EC11 usa o gestor como num cliente e não alimenta o treino. Por isso não propõem
+  // as execuções sem pessoa da equipe na conversa: tarefas agendadas (job-handlers.js, canal 'agendada'),
+  // passagem de tarefa e consulta entre gestores (canal 'interno') e canais externos (Telegram, WhatsApp etc.).
   const podeProporHabilidade =
     fonte.knowledgeOrgId === orgId &&
     Boolean(teamUserId) &&

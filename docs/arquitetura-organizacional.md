@@ -19,7 +19,8 @@ removido: as peças novas se apoiam no catálogo de áreas, no escopo de acesso 
 ## O que entra agora
 
 1. **Planejamento estratégico** (`domain/estrategia.js`, tabelas `objectives` e `goals`): objetivos da empresa
-   (dono/superior) e objetivos da área derivados deles (responsável da área), cada um com metas. A meta mede
+   (só o dono, na Sala do Dono) e objetivos da área derivados deles (superior nas áreas abaixo dele e responsável
+   na própria área), cada um com metas. A meta mede
    pelo indicador com fonte (piso da área) ou pelas tarefas ligadas a ela (validadas ÷ total). Sem fonte:
    "Aguardando fonte". Ritmo pela cor de desempenho: verde no ritmo, âmbar até 10 pontos atrás, vermelho além.
 2. **Painel do dono** (Sala do Dono): diagnóstico por área, objetivos e metas, pontos de atenção (tarefas
@@ -47,8 +48,8 @@ auditoria imutável; `org_id` em toda tabela nova.
 - **Sala do Dono**: Visão geral (`/api/dono/painel`: diagnóstico com fonte, pontos de atenção, objetivos e metas,
   tabela das áreas com situação, responsável, tarefas, metas em risco e processos), Estratégia, Departamentos, Conversa com o PENN.
   Área sem meta medida nem tarefa aparece como "Sem medição" (nunca verde por omissão).
-- **Planejamento estratégico** (`domain/estrategia.js`, `/api/estrategia`): objetivo da empresa (dono/superior) e da área
-  (desdobrado de um da empresa); meta por indicador com fonte ou pelas tarefas validadas; régua verde/âmbar/vermelho.
+- **Planejamento estratégico** (`domain/estrategia.js`, `/api/estrategia`): objetivo da empresa (só o dono: é da Sala do Dono)
+  e da área (desdobrado de um da empresa, pelo superior das áreas abaixo dele ou pelo responsável da área); meta por indicador com fonte ou pelas tarefas validadas; régua verde/âmbar/vermelho.
 - **Departamentos** (`/api/departamentos`, só o dono): ativar/desativar e nomear o responsável. Responsável nomeado age na área
   e vê indicadores das que a afetam; área desativada some para quem não é dono.
 - **Processos da área** (aba Processos; `/api/areas/:id/processos`): quem executa, quem decide, se depende do dono.
