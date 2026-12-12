@@ -1703,6 +1703,21 @@
   .og-board .pb-hint { display: none; }
   .og-board .pb-tools { top: 10px; left: 10px; }
 }
-.side-foot + .side-theme {
+.side-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+}
+.side-bottom .side-theme,
+.side-bottom .side-collapse,
+.side-bottom .sidebar-user {
   margin-top: 0;
+}
+.side-bottom .sidebar-user {
+  margin-top: 10px;
+}
+.sidebar-user .avatar {
+  background: var(--lime);
+  color: var(--on-action, #ffffff);
 }

@@ -2,18 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Logo, { BrandMark } from '../components/Logo.jsx';
 import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
-import {
-  IconHome,
-  IconAgent,
-  IconChat,
-  IconMenu,
-  IconBank,
-  IconListCheck,
-  IconScale,
-  IconBuilding,
-  IconSliders,
-  IconTeam,
-} from '../components/Icons.jsx';
+import { IconHome, IconAgent, IconChat, IconMenu, IconBank, IconListCheck, IconScale, IconBuilding, IconSliders, IconTeam } from '../components/Icons.jsx';
 import { can } from '../auth.jsx';
 import { useAuth } from '../auth.jsx';
 import { api } from '../api.js';
@@ -118,7 +107,8 @@ const MENU = [
 function menuFor(user) {
   // Treino (processos, contexto) é da EC11: só aparece no estúdio.
   const dono = user.role === 'owner' || user.isStudio;
-  return MENU.filter((m) => !m.dono || dono).map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio) && (!t.ec11 || (user.isStudio && user.isPlatformAdmin))) } : m))
+  return MENU.filter((m) => !m.dono || dono)
+    .map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => (!t.perm || can(user, t.perm)) && (!t.studio || user.isStudio) && (!t.ec11 || (user.isStudio && user.isPlatformAdmin))) } : m))
     .filter((m) => (m.tabs ? m.tabs.length > 0 : !m.perm || can(user, m.perm)))
     .map((m) => (m.tabs ? { ...m, to: m.tabs[0].to } : m));
 }
@@ -148,7 +138,6 @@ const tabs = [
   { to: '/app/areas', label: 'Áreas', Icon: IconBank },
   { to: '/app/chat', label: 'Chat', Icon: IconChat },
 ];
-
 
 export default function Platform() {
   const { user, logout } = useAuth();
@@ -248,13 +237,7 @@ export default function Platform() {
   return (
     <div className={`platform ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'side-collapsed' : ''}`}>
       <header className="topbar">
-        <button
-          className="menu-btn"
-          onClick={() => setMenuOpen((o) => !o)}
-          aria-expanded={menuOpen}
-          aria-controls="sidebar"
-          aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
-        >
+        <button className="menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-controls="sidebar" aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}>
           <IconMenu />
         </button>
         <Logo to="/app" />
@@ -283,44 +266,59 @@ export default function Platform() {
             ))}
           </ul>
         </nav>
-        {user.isPlatformAdmin && (
-          <NavLink to="/parceiro" className="side-link side-foot">
-            <IconAgent />
-            <span>Console da plataforma</span>
-          </NavLink>
-        )}
-        <button type="button" className="side-link side-theme" onClick={() => setTema(escuro ? 'claro' : 'escuro')} aria-label={escuro ? 'Usar modo claro' : 'Usar modo escuro'} title={escuro ? 'Modo claro' : 'Modo escuro'}>
-          {escuro ? (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-            </svg>
-          ) : (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
-            </svg>
+        <div className="side-bottom">
+          {user.isPlatformAdmin && (
+            <NavLink to="/parceiro" className="side-link side-foot">
+              <IconAgent />
+              <span>Console da plataforma</span>
+            </NavLink>
           )}
-          <span>{escuro ? 'Modo claro' : 'Modo escuro'}</span>
-        </button>
-        <button type="button" className="side-link side-collapse" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="3" />
-            <path d="M9 4v16" />
-            <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
-          </svg>
-          <span>Recolher menu</span>
-        </button>
-        <div className="sidebar-user">
-          <span className="avatar" aria-hidden="true">
-            {initials}
-          </span>
-          <Link to="/app/conta" className="user-meta" title="Minha conta" onClick={() => setMenuOpen(false)}>
-            <strong>{user.name}</strong>
-            <span>{user.roleLabel}</span>
-          </Link>
-          <button className="btn btn-ghost btn-sm logout" onClick={handleLogout}>
-            Sair
+          <button
+            type="button"
+            className="side-link side-theme"
+            onClick={() => setTema(escuro ? 'claro' : 'escuro')}
+            aria-label={escuro ? 'Usar modo claro' : 'Usar modo escuro'}
+            title={escuro ? 'Modo claro' : 'Modo escuro'}
+          >
+            {escuro ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+              </svg>
+            )}
+            <span>{escuro ? 'Modo claro' : 'Modo escuro'}</span>
           </button>
+          <button
+            type="button"
+            className="side-link side-collapse"
+            onClick={toggleCollapsed}
+            aria-pressed={collapsed}
+            aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+            title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="M9 4v16" />
+              <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
+            </svg>
+            <span>Recolher menu</span>
+          </button>
+          <div className="sidebar-user">
+            <span className="avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <Link to="/app/conta" className="user-meta" title="Minha conta" onClick={() => setMenuOpen(false)}>
+              <strong>{user.name}</strong>
+              <span>{user.roleLabel}</span>
+            </Link>
+            <button className="btn btn-ghost btn-sm logout" onClick={handleLogout}>
+              Sair
+            </button>
+          </div>
         </div>
       </aside>
       <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
