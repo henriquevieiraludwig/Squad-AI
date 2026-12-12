@@ -90,7 +90,7 @@ export async function definirLiberados(orgId, templateIds, actor) {
 // O que o gestor usa para responder: instruções, contexto, processos, ferramentas e skills vêm do modelo da EC11.
 export async function fonteDoGestor(agent) {
   if (!agent.template_id) return { roleAgent: agent, knowledgeOrgId: agent.org_id, knowledgeAgentId: agent.id, skillsAgentId: agent.id, toolsAgentId: agent.id };
-  const tpl = await db.get('SELECT * FROM agents WHERE id = $1', [agent.template_id]);
+  const tpl = await db.get('SELECT * FROM agents WHERE id = $1 AND org_id = ANY($2::int[])', [agent.template_id, await studioOrgIds()]);
   if (!tpl) return { roleAgent: agent, knowledgeOrgId: agent.org_id, knowledgeAgentId: agent.id, skillsAgentId: agent.id, toolsAgentId: agent.id };
   return { roleAgent: { ...agent, role_description: tpl.role_description }, knowledgeOrgId: tpl.org_id, knowledgeAgentId: tpl.id, skillsAgentId: tpl.id, toolsAgentId: tpl.id };
 }

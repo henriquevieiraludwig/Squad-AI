@@ -7,6 +7,7 @@ import { mergeBrand, mergeSettings, publicBrand, invalidatePartnerCache, partner
 import { usageSummary } from '../usage.js';
 import { createToken, sendTemplate } from './auth.js';
 import { h } from './org.js';
+import { audit } from '../audit.js';
 import { cleanModules } from '../../shared/planos.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -34,6 +35,9 @@ async function targetPartner(req, res) {
   if (!p) res.status(404).json({ error: 'Parceiro não encontrado.' });
   return p;
 }
+
+// Ação do console registrada no log da empresa: o cliente vê "EC11" (ou o parceiro), não o nome de quem fez.
+const consoleLabel = (p) => (p.is_default ? 'EC11' : p.name);
 
 function requirePlatform(req, res, next) {
   if (!req.user?.isPlatformAdmin) return res.status(403).json({ error: 'Esta área é da equipe da plataforma.' });
@@ -181,6 +185,7 @@ export function registerPartnerRoutes(app) {
     const limits = cleanLimits(req.body?.limits);
     const slug = await uniqueSlug(db, p.id, name);
     const org = await db.get('INSERT INTO organizations (partner_id, name, limits, slug) VALUES ($1, $2, $3, $4) RETURNING id', [p.id, name, json(limits), slug]);
+    await audit({ orgId: org.id, actorId: req.user.id, actorLabel: consoleLabel(p), action: 'cadastrou a empresa pelo console', entity: 'organizacao', entityId: org.id, after: { name, ownerEmail, limits } });
     const raw = await createToken({ kind: 'convite', partnerId: p.id, orgId: org.id, email: ownerEmail, role: 'owner', createdBy: req.user.id, ttlMs: 7 * DAY });
     const accessUrl = await accessUrlFor(p, slug);
     await sendTemplate(p.id, ownerEmail, 'invite', [raw, { orgName: name, inviterName: p.name, roleLabel: ROLES.owner, accessUrl }]);
@@ -198,6 +203,7 @@ export function registerPartnerRoutes(app) {
     const status = ['ativa', 'suspensa'].includes(req.body?.status) ? req.body.status : org.status;
     const limits = req.body?.limits ? cleanLimits(req.body.limits) : org.limits;
     await db.run('UPDATE organizations SET name = $2, status = $3, limits = $4 WHERE id = $1', [org.id, name, status, json(limits)]);
+    await audit({ orgId: org.id, actorId: req.user.id, actorLabel: consoleLabel(p), action: 'alterou a empresa pelo console', entity: 'organizacao', entityId: org.id, before: { name: org.name, status: org.status, limits: org.limits }, after: { name, status, limits } });
     res.json({ ok: true });
   }));
 
@@ -209,6 +215,8 @@ export function registerPartnerRoutes(app) {
     if (!org) return res.status(404).json({ error: 'Cliente não encontrado.' });
     if (clean(req.body?.confirm, 120) !== org.name) return res.status(400).json({ error: 'Digite o nome exato da empresa para confirmar a exclusão.', fields: { confirm: 'O nome não confere.' } });
     await db.run('DELETE FROM organizations WHERE id = $1', [org.id]);
+    // O log não tem chave estrangeira de empresa: o registro da exclusão sobrevive a ela.
+    await audit({ orgId: org.id, actorId: req.user.id, actorLabel: consoleLabel(p), action: 'excluiu a empresa pelo console', entity: 'organizacao', entityId: org.id, before: { name: org.name } });
     res.json({ ok: true });
   }));
 

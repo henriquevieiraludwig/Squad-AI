@@ -46,13 +46,14 @@ export async function extractText(fileName, buffer) {
 const attr = (s) => String(s).replace(/"/g, "'");
 
 // Bloco de conhecimento do agente: documentos da empresa e processos (do agente ou de todos).
-export async function knowledgeFor(orgId, agentId) {
+// soTreino: o gestor liberado lê o contexto da EC11 só como treino; os processos das áreas (operação interna) ficam fora.
+export async function knowledgeFor(orgId, agentId, { soTreino = false } = {}) {
   const [docs, processes, agents] = await Promise.all([
     db.all('SELECT title, content FROM knowledge_docs WHERE org_id = $1 ORDER BY id', [orgId]),
     // Processos do agente, de todos, ou em que ele é responsável por alguma etapa.
     db.all(
       `SELECT title, trigger, steps, step_agents, rules, agent_id FROM processes
-        WHERE org_id = $1 AND active = true AND status = 'aprovada' AND jsonb_array_length(steps) > 0 AND (agent_id IS NULL OR agent_id = $2 OR step_agents @> $3::jsonb) ORDER BY id`,
+        WHERE org_id = $1 AND active = true AND status = 'aprovada' AND jsonb_array_length(steps) > 0 AND (agent_id IS NULL OR agent_id = $2 OR step_agents @> $3::jsonb)${soTreino ? ' AND area IS NULL' : ''} ORDER BY id`,
       [orgId, agentId, JSON.stringify([agentId])],
     ),
     db.all('SELECT id, name, area FROM agents WHERE org_id = $1', [orgId]),
