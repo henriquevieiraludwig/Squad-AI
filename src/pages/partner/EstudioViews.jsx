@@ -90,7 +90,7 @@ export function AcessosDialog({ client, onClose, onDone }) {
             </div>
           )}
           {!ac && !error && <div className="skeleton" style={{ height: 160 }} />}
-          {ac?.studio && <p className="muted">Esta é a empresa da EC11: todos são proprietários, treinam os gestores e administram os clientes.</p>}
+          {ac?.studio && <p className="muted">Esta é a empresa da EC11: o proprietário pode tudo e os demais perfis seguem o padrão. A matriz é só para clientes.</p>}
 
           {ac && !ac.studio && (
             <>

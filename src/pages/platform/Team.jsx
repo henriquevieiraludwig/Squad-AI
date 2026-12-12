@@ -4,6 +4,12 @@ import { can } from '../../auth.jsx';
 import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
 import { MapaResponsaveis } from './penn/Mapa.jsx';
 
+const STUDIO_HELP = {
+  owner: 'Proprietário: treina os gestores, administra os clientes e o console da EC11.',
+  superior: 'Treina os gestores e usa tudo no app da EC11, sem administrar clientes nem o console.',
+  responsavel: 'Treina os gestores e age na própria área, sem administrar clientes nem o console.',
+  colaborador: 'Treina os gestores e age nas próprias tarefas, sem administrar clientes nem o console.',
+};
 const ROLE_HELP = {
   owner: 'Dono: vê a empresa inteira, decide, aprova e responde pelos conselhos.',
   superior: 'Age nas áreas abaixo dele e vê o consolidado delas.',
@@ -84,7 +90,7 @@ export default function Team({ user, notify }) {
             </div>
             <div className="field">
               <label htmlFor="invite-role">Papel</label>
-              <select id="invite-role" className="input" value={data?.studio ? 'owner' : role} onChange={(e) => setRole(e.target.value)} disabled={data?.studio}>
+              <select id="invite-role" className="input" value={role} onChange={(e) => setRole(e.target.value)}>
                 {(data?.inviteRoles || ['colaborador', 'responsavel', 'superior']).map((k) => (
                   <option key={k} value={k}>
                     {data?.roles?.[k] || k}
@@ -97,7 +103,7 @@ export default function Team({ user, notify }) {
               Enviar convite
             </button>
           </form>
-          <p className="muted invite-help">{data?.studio ? 'Na EC11 todos são proprietários: treinam os gestores e administram os clientes.' : ROLE_HELP[role]}</p>
+          <p className="muted invite-help">{data?.studio ? STUDIO_HELP[role] : ROLE_HELP[role]}</p>
         </section>
       )}
 
@@ -140,7 +146,7 @@ export default function Team({ user, notify }) {
                     {!m.verified && ', e-mail não confirmado'}
                   </span>
                 </div>
-                {manage && !data.studio && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
+                {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
                   <select
                     className="input input-sm"
                     value={m.role}
@@ -156,7 +162,7 @@ export default function Team({ user, notify }) {
                 ) : (
                   <span className="pill pill-neutral">{m.roleLabel}</span>
                 )}
-                {manage && m.id !== user.id && (m.role !== 'owner' || data.studio) &&
+                {manage && m.id !== user.id && (m.role !== 'owner' || (data.studio && user.role === 'owner')) &&
                   (confirm === `m${m.id}` ? (
                     <span className="confirm-row">
                       <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>

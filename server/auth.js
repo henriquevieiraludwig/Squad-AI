@@ -61,12 +61,15 @@ export const ROLES = {
   colaborador: 'Colaborador',
 };
 
-// Permissões: na EC11 (estúdio) o proprietário pode tudo. No cliente, valem a matriz que a EC11 definiu para
-// a empresa (organizations.permissions) ou o padrão de cada perfil (shared/permissoes.js).
-// "configurar" (gestores, dashboards) fica com administradores; o treino dos gestores ainda passa por requireStudio.
+// Permissões: na EC11 (estúdio) o proprietário pode tudo; os demais perfis da EC11 seguem o padrão do perfil e
+// também treinam os gestores ("configurar"), mas não administram clientes nem o console (isso é do proprietário).
+// No cliente, valem a matriz que a EC11 definiu para a empresa (organizations.permissions) ou o padrão de cada
+// perfil (shared/permissoes.js). "configurar" (gestores, dashboards) fica com administradores; o treino dos
+// gestores ainda passa por requireStudio.
 export function permissionsFor(role, matriz = null, isStudio = false) {
   if (!role) return [];
-  if (isStudio) return [...IDS, 'configurar'];
+  if (isStudio && role === 'owner') return [...IDS, 'configurar'];
+  if (isStudio) return [...(matrizEfetiva(null)[colunaDo(role)] || []), 'configurar'];
   const lista = matrizEfetiva(matriz)[colunaDo(role)] || [];
   return ['owner', 'superior'].includes(normalizarPerfil(role)) ? [...lista, 'configurar'] : lista;
 }

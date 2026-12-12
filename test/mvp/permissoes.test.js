@@ -90,10 +90,39 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal((await adm.get('/api/platform/clientes')).status, 403);
   });
 
-  it('na EC11 todos são proprietários e a matriz não se aplica', async () => {
+  it('na EC11 o proprietário escolhe o perfil de quem convida; a matriz não se aplica', async () => {
     const team = (await ec11.get('/api/team')).body;
-    assert.deepEqual(team.inviteRoles, ['owner']);
+    assert.deepEqual(team.inviteRoles, ['owner', 'superior', 'responsavel', 'colaborador']);
+    assert.equal(team.roles.owner, 'Proprietário');
     const meu = (await ec11.get('/api/auth/me')).body.user.orgId;
     assert.equal((await ec11.put(`/api/platform/orgs/${meu}/acessos`, { matriz: {} })).status, 400);
+
+    // Colaborador na EC11: treina os gestores, mas não administra clientes, console nem equipe.
+    assert.equal((await ec11.post('/api/team/invites', { email: 'colab@ec11.com', role: 'colaborador' })).status, 201);
+    await P.drainJobs();
+    const colab = P.client();
+    await colab.post(`/api/invites/${P.lastLink('colab@ec11.com', '/convite')}/accept`, { name: 'Colab EC11', password: 'senhaforte1' });
+    const me = (await colab.get('/api/auth/me')).body.user;
+    assert.equal(me.role, 'colaborador');
+    assert.equal(me.isStudio, true);
+    assert.equal(me.isPlatformAdmin, false);
+    assert.ok(me.permissions.includes('configurar'), 'treina os gestores');
+    assert.ok(!me.permissions.includes('equipe'));
+    assert.equal((await colab.get('/api/platform/clientes')).status, 403);
+    assert.equal((await colab.post('/api/team/invites', { email: 'x@ec11.com', role: 'owner' })).status, 403);
+
+    // Superior na EC11 convida, mas não convida nem remove proprietário.
+    const colabId = (await ec11.get('/api/team')).body.members.find((m) => m.email === 'colab@ec11.com').id;
+    assert.equal((await ec11.put(`/api/team/members/${colabId}`, { role: 'superior' })).status, 200);
+    assert.equal((await colab.get('/api/auth/me')).body.user.role, 'superior');
+    assert.equal((await colab.post('/api/team/invites', { email: 'dono3@ec11.com', role: 'owner' })).status, 400);
+    const donoId = (await ec11.get('/api/auth/me')).body.user.id;
+    assert.equal((await colab.del(`/api/team/members/${donoId}`)).status, 400, 'quem administra a plataforma não sai por aqui');
+    assert.equal((await colab.put(`/api/team/members/${donoId}`, { role: 'colaborador' })).status, 403);
+
+    // Promover a proprietário na EC11 não rebaixa quem já é.
+    assert.equal((await ec11.put(`/api/team/members/${colabId}`, { role: 'owner' })).status, 200);
+    assert.equal((await ec11.get('/api/auth/me')).body.user.role, 'owner');
+    assert.equal((await colab.get('/api/auth/me')).body.user.isPlatformAdmin, true);
   });
 });

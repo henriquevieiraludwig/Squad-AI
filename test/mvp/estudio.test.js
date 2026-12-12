@@ -95,14 +95,14 @@ describe('estúdio EC11', () => {
     assert.equal(achados.length, 1);
     const orgEc11 = (await ec11.get('/api/auth/me')).body.user.orgId;
     assert.equal((await cliente.post(`/api/platform/users/${achados[0].id}/move`, { orgId: orgEc11 })).status, 403);
-    const mv = await ec11.post(`/api/platform/users/${achados[0].id}/move`, { orgId: orgEc11, role: 'admin' });
+    const mv = await ec11.post(`/api/platform/users/${achados[0].id}/move`, { orgId: orgEc11, role: 'owner' });
     assert.equal(mv.status, 200);
     assert.equal(mv.body.origemVazia.name, 'Empresa do José');
     assert.equal((await jose.get('/api/auth/me')).body.user, null, 'precisa entrar de novo');
     const pessoas = (await ec11.get('/api/people')).body.people;
     const j = pessoas.find((p) => p.name === 'José Luiz');
     assert.ok(j);
-    assert.equal(j.role, 'owner', 'na EC11 todos são proprietários');
+    assert.equal(j.role, 'owner', 'chega como proprietário, como pedido');
     const j2 = P.client();
     await j2.post('/api/auth/login', { email: 'jose@ec11.com', password: 'senhaforte1' });
     const meJ = (await j2.get('/api/auth/me')).body.user;

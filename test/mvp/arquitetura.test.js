@@ -80,7 +80,7 @@ describe('arquitetura v2: API e agentes', () => {
     const raw2 = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 's@ec11.com', role: 'partner_admin', ttlMs: 60_000 });
     ec11b = P.client();
     await ec11b.post(`/api/invites/${raw2}/accept`, { name: 'Sócia', password: 'senhaforte1' });
-    // A sócia entra na empresa da EC11 (estúdio), onde todos são proprietários.
+    // A sócia entra na empresa da EC11 (estúdio), como proprietária.
     const ec11Org = (await ec11.get('/api/auth/me')).body.user.orgId;
     const socia = (await ec11b.get('/api/auth/me')).body.user.id;
     assert.equal((await ec11.post(`/api/platform/users/${socia}/move`, { orgId: ec11Org })).status, 200);

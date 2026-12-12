@@ -132,7 +132,7 @@ export function registerEstudioRoutes(app) {
   app.put('/api/platform/orgs/:orgId/acessos', requirePlatform, h(async (req, res) => {
     const org = await db.get('SELECT id, permissions FROM organizations WHERE id = $1', [Number(req.params.orgId)]);
     if (!org) return res.status(404).json({ error: 'Empresa não encontrada.' });
-    if (await isStudioOrg(org.id)) return res.status(400).json({ error: 'Na EC11 todos são proprietários e podem tudo.' });
+    if (await isStudioOrg(org.id)) return res.status(400).json({ error: 'A EC11 usa o padrão de cada perfil; a matriz é só para clientes.' });
     const nova = req.body?.padrao ? null : limparMatriz(req.body?.matriz);
     await db.run('UPDATE organizations SET permissions = $2 WHERE id = $1', [org.id, nova ? JSON.stringify(nova) : null]);
     await audit({ orgId: org.id, actorType: 'pessoa', actorId: null, actorLabel: 'EC11', action: nova ? 'ajustou as permissões dos perfis' : 'voltou as permissões ao padrão', entity: 'organizacao', entityId: org.id, before: { matriz: matrizEfetiva(org.permissions) }, after: { matriz: matrizEfetiva(nova) } });
@@ -180,9 +180,10 @@ export function registerEstudioRoutes(app) {
     if (!dest) return res.status(400).json({ error: 'Escolha a empresa de destino.' });
     if (u.org_id === dest.id) return res.status(400).json({ error: `${u.name} já está na ${dest.name}.` });
     const destStudio = await isStudioOrg(dest.id);
-    // Na EC11 todos são proprietários; no cliente, o perfil escolhido (padrão: administrador).
+    // Perfil escolhido; sem escolha, proprietário na EC11 e superior no cliente. Proprietário só existe na EC11
+    // como perfil livre; no cliente, quem chega como dono é o administrador da empresa.
     const pedido = normalizarPerfil(req.body?.role);
-    const role = destStudio ? 'owner' : ROLES_OK.includes(pedido) ? pedido : 'superior';
+    const role = ROLES_OK.includes(pedido) ? pedido : destStudio ? 'owner' : 'superior';
     const origem = u.org_id ? await db.get('SELECT id, name FROM organizations WHERE id = $1', [u.org_id]) : null;
     // A empresa de origem não pode ficar sem dono se ainda tiver outras pessoas.
     if (origem && u.role === 'owner') {
