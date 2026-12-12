@@ -13,15 +13,14 @@ export class LimitError extends Error {
   }
 }
 
-// Empresa do dono da plataforma (tem um administrador do parceiro padrão como membro): todos os módulos,
+// Empresa do dono da plataforma (a EC11, organizations.is_studio): todos os módulos,
 // sem limite de pessoas e mensagens. O espaço de contexto continua limitado (é o que cabe na leitura do modelo).
 export const UNLIMITED = 1_000_000_000;
 
 export async function limitsFor(orgId) {
   const row = await db.get(
     `SELECT o.limits, p.settings,
-            EXISTS (SELECT 1 FROM users u JOIN partners pp ON pp.id = u.partner_id
-                     WHERE u.org_id = o.id AND u.is_partner_admin AND pp.is_default) AS platform_owner
+            COALESCE(o.is_studio, false) AS platform_owner
        FROM organizations o JOIN partners p ON p.id = o.partner_id WHERE o.id = $1`,
     [orgId],
   );

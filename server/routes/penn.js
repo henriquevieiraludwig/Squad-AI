@@ -217,7 +217,7 @@ export function registerPennRoutes(app) {
         processId = p.id;
         area = area || p.area || null;
         // Processo que depende do dono: a tarefa criada por outra pessoa entra como proposta, para o dono aprovar.
-        if ((p.owner_approval && !(req.user.role === 'owner' || req.user.isStudio)) || (p.decisor_id && !podeAgendar({ decisorId: p.decisor_id, ownerApproval: p.owner_approval }, req.user))) {
+        if ((p.owner_approval && req.user.role !== 'owner') || (p.decisor_id && !podeAgendar({ decisorId: p.decisor_id, ownerApproval: p.owner_approval }, req.user))) {
           const row = await db.get(
             `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area, requested_by_area, goal_id, process_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, $9, 'manual', $10, $11, $12, $13, $14) RETURNING id`,
@@ -362,6 +362,7 @@ export function registerPennRoutes(app) {
     let a = await db.get("SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1", [req.user.orgId]);
     if (!a) {
       // No cliente, o PENN é uma cópia do PENN treinado pela EC11 (quando a EC11 já tem o dela).
+      // Preparação por empresa (EC11 tem o próprio PENN, que é o modelo); não dá privilégio a ninguém.
       const modelo = req.user.isStudio ? null : await interlocutorModelo();
       a = await db.get(
         `INSERT INTO agents (org_id, name, area, role_description, avatar, template_id, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3, $4) RETURNING id, name, area`,

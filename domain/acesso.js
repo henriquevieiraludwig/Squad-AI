@@ -2,7 +2,8 @@
 // - Colaborador: age só nas próprias tarefas; não consulta nada de outras áreas.
 // - Responsável de área: age na própria área; consulta só INDICADORES das áreas que afetam a sua.
 // - Superior: age nas áreas abaixo dele (árvore do mapa de responsáveis) e vê o consolidado delas.
-// - Dono: tudo.
+// - Dono (perfil 'owner' da empresa, inclusive o proprietário na EC11): tudo da própria empresa.
+// Na EC11 quem não é proprietário segue exatamente as mesmas regras do mesmo perfil num cliente.
 // Indicador é agregado com origem; registro é a linha (tarefa, lançamento, pessoa). Sem dependência de server/.
 
 export const NIVEIS = ['nada', 'indicadores', 'registros', 'agir'];

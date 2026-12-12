@@ -109,17 +109,34 @@ export function registerPartnerRoutes(app) {
   // marca e as credenciais da plataforma (variáveis do Render).
 
   // Administrador da plataforma: cria uma empresa vinculada à própria conta, para usar o painel do cliente.
+  // Só cria a EC11 (estúdio). Existe uma única EC11: depois dela, outro administrador do parceiro padrão sem
+  // empresa recebe 409 e é incluído na equipe por um proprietário.
+  const MSG_EC11_EXISTE = 'A EC11 já existe; peça a um proprietário para incluí-lo na equipe.';
+  const ec11Existe = async (q = db) => Boolean(await q.get('SELECT 1 FROM organizations WHERE is_studio LIMIT 1'));
   app.post('/api/platform/my-company', wrap(async (req, res) => {
-    if (!req.user?.isPlatformAdmin) return res.status(403).json({ error: 'Esta ação é da equipe da plataforma.' });
-    if (req.user.orgId) return res.status(409).json({ error: 'Sua conta já tem uma empresa vinculada.' });
+    if (!req.user) return res.status(401).json({ error: 'Sua sessão expirou. Entre novamente.' });
+    if (req.user.orgId) {
+      if (!req.user.isPlatformAdmin) return res.status(403).json({ error: 'Esta ação é da equipe da plataforma.' });
+      return res.status(409).json({ error: 'Sua conta já tem uma empresa vinculada.' });
+    }
+    if (req.partner?.is_default && (await ec11Existe())) {
+      const adm = await db.get('SELECT is_partner_admin FROM users WHERE id = $1', [req.user.id]);
+      if (adm?.is_partner_admin) return res.status(409).json({ error: MSG_EC11_EXISTE, code: 'ec11_existe' });
+    }
+    if (!req.user.isPlatformAdmin) return res.status(403).json({ error: 'Esta ação é da equipe da plataforma.' });
     const name = clean(req.body?.name, 120);
     if (!name) return res.status(400).json({ error: 'Informe o nome da empresa.', fields: { name: 'Obrigatório.' } });
     const repetida = await nomeEmUso(req.user.partnerId, name);
     if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { name: 'Empresa já cadastrada.' } });
-    await db.tx(async (t) => {
-      const org = await t.get('INSERT INTO organizations (partner_id, name, slug) VALUES ($1, $2, $3) RETURNING id', [req.user.partnerId, name, await uniqueSlug(t, req.user.partnerId, name)]);
+    const criada = await db.tx(async (t) => {
+      // Duas implantações ao mesmo tempo: só a primeira cria a EC11.
+      if (await ec11Existe(t)) return false;
+      // A empresa criada aqui é a EC11 (estúdio): a marca é explícita, nunca deduzida de quem está nela.
+      const org = await t.get('INSERT INTO organizations (partner_id, name, slug, is_studio) VALUES ($1, $2, $3, true) RETURNING id', [req.user.partnerId, name, await uniqueSlug(t, req.user.partnerId, name)]);
       await t.run(`UPDATE users SET org_id = $2, role = 'owner' WHERE id = $1`, [req.user.id, org.id]);
+      return true;
     });
+    if (!criada) return res.status(409).json({ error: MSG_EC11_EXISTE, code: 'ec11_existe' });
     res.status(201).json({ ok: true });
   }));
 
@@ -236,6 +253,8 @@ export function registerPartnerRoutes(app) {
   app.post('/api/partner/:pid/team', wrap(async (req, res) => {
     const p = await targetPartner(req, res);
     if (!p) return;
+    // Equipe da plataforma (parceiro padrão): só um proprietário da EC11 convida.
+    if (p.is_default && !req.user.isProprietario) return res.status(403).json({ error: 'Só um proprietário da EC11 convida a equipe da plataforma.' });
     const email = clean(req.body?.email).toLowerCase();
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Use um e-mail válido.', fields: { email: 'E-mail inválido.' } });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [p.id, email])) return res.status(409).json({ error: 'Este e-mail já tem conta neste parceiro.' });

@@ -12,7 +12,9 @@ import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/c
 import { pode } from '../../domain/acesso.js';
 import { novoObjetivo, novaMeta, avaliarMeta, EstrategiaError } from '../../domain/estrategia.js';
 
-const ehDono = (u) => u.role === 'owner' || u.isStudio;
+// Dono: o perfil 'owner' da empresa (na EC11, o proprietário). Ser da EC11 não faz de ninguém dono: o colaborador
+// da EC11 segue as regras do mesmo perfil num cliente. Sala do Dono, estratégia da empresa e departamentos: só o dono.
+const ehDono = (u) => u.role === 'owner';
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
 const hoje = () => new Date().toISOString().slice(0, 10);
 const mesAtual = () => new Date().toISOString().slice(0, 7);
@@ -123,7 +125,7 @@ export function registerOrganizacaoRoutes(app) {
     const people = await db.all('SELECT id, name FROM users WHERE org_id = $1 ORDER BY name', [req.user.orgId]);
     res.json({
       objetivos,
-      podeEmpresa: ehDono(req.user) || req.user.role === 'superior',
+      podeEmpresa: ehDono(req.user),
       areasQuePodeAgir: Object.entries(esc.nivel).filter(([, n]) => n === 'agir').map(([a]) => a),
       indicadores: AREAS_PENN.filter((a) => pode(esc, a.id, 'indicadores')).map((a) => ({ area: a.id, label: a.label, piso: a.piso })),
       people,
@@ -138,8 +140,8 @@ export function registerOrganizacaoRoutes(app) {
         if (!AREA_BY_ID[o.area] || !pode(esc, o.area, 'agir')) return res.status(403).json({ error: 'Você não responde por esta área.' });
         const pai = await db.get('SELECT id FROM objectives WHERE id = $1 AND org_id = $2 AND area IS NULL', [o.parentId, req.user.orgId]);
         if (!pai) return res.status(400).json({ error: 'Escolha um objetivo da empresa como origem.' });
-      } else if (!(ehDono(req.user) || req.user.role === 'superior')) {
-        return res.status(403).json({ error: 'Objetivo da empresa é definido pelo dono ou pelo superior.' });
+      } else if (!ehDono(req.user)) {
+        return res.status(403).json({ error: 'Objetivo da empresa é definido pelo dono, na Sala do Dono.' });
       }
       if (o.ownerId && !(await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [o.ownerId, req.user.orgId]))) o.ownerId = null;
       const r = await db.get(
@@ -161,7 +163,7 @@ export function registerOrganizacaoRoutes(app) {
       return null;
     }
     const esc = await escopoDe(req.user);
-    const ok = ob.area ? pode(esc, ob.area, 'agir') : ehDono(req.user) || req.user.role === 'superior';
+    const ok = ob.area ? pode(esc, ob.area, 'agir') : ehDono(req.user);
     if (!ok) {
       res.status(403).json({ error: 'Você não pode mudar este objetivo.' });
       return null;

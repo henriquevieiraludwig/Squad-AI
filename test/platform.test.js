@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startPlatform } from './helpers.js';
 
 let P;
+let chefe; // proprietário da empresa da plataforma (EC11 deste teste)
 const toolUse = (name, input, id = `toolu_${Math.random().toString(36).slice(2, 8)}`) => ({
   content: [{ type: 'tool_use', id, name, input }],
   stop_reason: 'tool_use',
@@ -21,7 +22,7 @@ describe('plataforma', () => {
   it('administrador da plataforma cria uma empresa para usar o painel do cliente', async () => {
     const { createToken } = await import('../server/routes/auth.js');
     const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'chefe@matriz.ai', role: 'partner_admin', ttlMs: 60_000 });
-    const chefe = P.client();
+    chefe = P.client();
     assert.equal((await chefe.post(`/api/invites/${raw}/accept`, { name: 'Chefe', password: 'senhaforte1' })).status, 201);
     assert.equal((await chefe.get('/api/agents')).status, 403, 'sem empresa, o painel do cliente fica fechado');
     assert.equal((await chefe.post('/api/platform/my-company', { name: 'Matriz AI' })).status, 201);
@@ -244,11 +245,15 @@ describe('plataforma', () => {
   });
 
   it('white label: plataforma cria parceiro, parceiro configura marca e cria cliente no próprio domínio', async () => {
-    // Administrador da plataforma (criado como pelo script create-admin).
+    // Administrador do parceiro padrão sem empresa (como pelo script create-admin): depois que a empresa da
+    // plataforma existe, o console é só do proprietário dela.
     const { createToken } = await import('../server/routes/auth.js');
     const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'admin@matriz.ai', role: 'partner_admin', ttlMs: 60_000 });
-    const admin = P.client();
-    assert.equal((await admin.post(`/api/invites/${raw}/accept`, { name: 'Admin', password: 'senhaforte1' })).status, 201);
+    const solto = P.client();
+    assert.equal((await solto.post(`/api/invites/${raw}/accept`, { name: 'Admin', password: 'senhaforte1' })).status, 201);
+    assert.equal((await solto.get('/api/auth/me')).body.user.isPlatformAdmin, false);
+    assert.equal((await solto.get('/api/platform/partners')).status, 403);
+    const admin = chefe;
     assert.equal((await admin.get('/api/auth/me')).body.user.isPlatformAdmin, true);
     assert.equal((await ana.get('/api/platform/partners')).status, 403);
 
