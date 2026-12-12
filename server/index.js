@@ -16,6 +16,7 @@ import { registerDadosRoutes } from './routes/dados.js';
 import { registerAreaRoutes } from './routes/areas.js';
 import { registerOrganizacaoRoutes } from './routes/organizacao.js';
 import { registerArquiteturaRoutes } from './routes/arquitetura.js';
+import { registerOrganogramaRoutes } from './routes/organograma.js';
 import { registerConselhoRoutes } from './routes/conselho.js';
 import { registerCadenciaRoutes } from './routes/cadencia.js';
 import { registerSegurancaRoutes } from './routes/seguranca.js';
@@ -86,6 +87,7 @@ export function createApp() {
   registerAreaRoutes(app);
   registerOrganizacaoRoutes(app);
   registerArquiteturaRoutes(app);
+  registerOrganogramaRoutes(app);
   registerCadenciaRoutes(app);
   registerSegurancaRoutes(app);
   registerEstudioRoutes(app);

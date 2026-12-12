@@ -794,4 +794,14 @@ export const MIGRATIONS = [
      WHERE u.org_id IS NOT NULL AND u.superior_id IS NOT NULL AND u.superior_id <> u.id
   ON CONFLICT DO NOTHING;
   `,
+  `
+  -- Organograma desenhado pela empresa (domain/organograma.js): uma árvore de caixas livres por empresa.
+  CREATE TABLE IF NOT EXISTS org_charts (
+    org_id INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    nodes JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_by INT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE org_charts ENABLE ROW LEVEL SECURITY;
+  `,
 ];

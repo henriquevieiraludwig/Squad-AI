@@ -1651,3 +1651,37 @@
 .sup-chip button { border: 0; background: transparent; width: 24px; height: 24px; border-radius: 999px; cursor: pointer; color: var(--ink-faint); font-size: 1rem; line-height: 1; }
 .sup-chip button:hover { background: var(--soft); color: var(--ink); }
 .sup-line { display: block; }
+
+/* Organograma (Equipe) */
+.org-info { font-size: var(--step--1); }
+.org-dirty { font-size: var(--step--1); font-weight: 600; color: var(--accent-text); }
+.org-empty { display: grid; gap: 12px; padding: 8px 0; }
+.org-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.org-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.org-zoom { display: inline-flex; align-items: center; gap: 2px; font-size: var(--step--1); color: var(--ink-faint); margin-left: auto; }
+.org-zoom > span { min-width: 42px; text-align: center; }
+.org-save { display: inline-flex; gap: 6px; }
+.org-canvas { overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-app); padding: 4px; max-height: 70vh; touch-action: pan-x pan-y; }
+.org-canvas svg { display: block; margin: 0 auto; }
+.org-node.is-editable { cursor: grab; outline: none; }
+.org-node.is-editable:focus-visible rect:not(.org-sel-ring) { stroke: #c89b2c; stroke-width: 3; }
+.org-node.is-dragging { opacity: 0.5; cursor: grabbing; }
+.org-node text { user-select: none; pointer-events: none; }
+.org-editor { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 14px; background: var(--surface); }
+.org-editor-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.org-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.org-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.org-cor { width: 30px; height: 30px; border-radius: 999px; border: 2px solid; cursor: pointer; padding: 0; }
+.org-cor.is-on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #c89b2c; }
+.org-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 900px) {
+  .org-editor-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .org-editor-grid { grid-template-columns: 1fr; }
+  .org-zoom { margin-left: 0; }
+}
+
+.mapa-modo { margin-left: auto; }
+.org-status { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-height: 4px; margin-bottom: 4px; }
+.org-wrap + .hint { margin-top: 12px; }

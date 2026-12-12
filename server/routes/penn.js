@@ -13,6 +13,7 @@ import { newTask, schedule, advanceByDate, confirm, validate, escalation, situat
 import { podeAgendar, podeValidar, motivo, exigirExecutor, RaciError } from '../../domain/raci.js';
 import { completeness, CHAPTERS } from '../../domain/penn.js';
 import { superioresDa } from '../superiores.js';
+import { sincronizarOrganograma } from './organograma.js';
 
 const PENN_ROLE = [
   'Você é o PENN, o interlocutor único do dono e da equipe. Recebe a pergunta, consulta quem sabe (os gestores de IA da empresa, com a ferramenta passar_tarefa), aponta contradições e responde uma vez só.',
@@ -170,6 +171,7 @@ export function registerPennRoutes(app) {
       }
     });
     await audit({ ...actor(req), action: 'mapa_responsaveis_alterado', entity: 'user', entityId: id, before: antes, after });
+    await sincronizarOrganograma(req.user.orgId, { pessoaId: id, titulo: after.job_title, area: after.area, superiorIds });
     res.json({ ok: true });
   }));
 
