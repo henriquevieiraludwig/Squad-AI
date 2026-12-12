@@ -24,8 +24,9 @@ const falha = (res, err) => {
 
 // ---------- Metas: medição com fonte ----------
 // Indicador: hoje só o Financeiro tem fonte (cargas aprovadas). Outras áreas: "Aguardando fonte".
-async function kpisDoMes(user) {
-  if (!can(user, 'financeiro')) return {};
+async function kpisDoMes(user, esc) {
+  // Número do financeiro: capacidade da matriz e escopo sobre a área Financeiro.
+  if (!can(user, 'financeiro') || !pode(esc, 'financeiro', 'indicadores')) return {};
   const l = await leituraFinanceira(user.orgId, mesAtual());
   return { financeiro: l.status === 'ok' ? l.kpis : {} };
 }
@@ -35,7 +36,7 @@ async function objetivosAvaliados(user, esc) {
     db.all('SELECT o.*, u.name AS owner_name FROM objectives o LEFT JOIN users u ON u.id = o.owner_id WHERE o.org_id = $1 AND o.status <> $2 ORDER BY o.area NULLS FIRST, o.period_end, o.id', [user.orgId, 'cancelado']),
     db.all('SELECT * FROM goals WHERE org_id = $1 ORDER BY id', [user.orgId]),
     db.all('SELECT id, goal_id, state FROM tasks WHERE org_id = $1 AND goal_id IS NOT NULL', [user.orgId]),
-    kpisDoMes(user),
+    kpisDoMes(user, esc),
   ]);
   // Objetivo da empresa: todos veem (a estratégia é comunicada). Da área: quem vê os indicadores dela.
   const visiveis = objs.filter((o) => !o.area || pode(esc, o.area, 'indicadores'));

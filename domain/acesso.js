@@ -14,7 +14,7 @@ const ordem = (n) => NIVEIS.indexOf(n);
 export function escopo(args) {
   const e = escopoBase(args);
   const { user, responsavelDe = [], inativas = [], afeta = {} } = args;
-  const dono = user.role === 'owner' || user.isStudio;
+  const dono = user.role === 'owner';
   if (!dono) {
     for (const a of responsavelDe) {
       if (a in e.nivel) e.nivel[a] = 'agir';
@@ -34,7 +34,7 @@ function escopoBase({ user, pessoas = [], afeta = {}, todas = [] }) {
     if (a && a in nivel && ordem(n) > ordem(nivel[a])) nivel[a] = n;
   };
   const role = user.role;
-  if (role === 'owner' || user.isStudio) {
+  if (role === 'owner') {
     for (const a of todas) nivel[a] = 'agir';
     return { posicao: 'dono', nivel, consolidado: [...todas], soPropriasTarefas: false };
   }

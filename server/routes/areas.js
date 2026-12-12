@@ -2,34 +2,22 @@
 // Acesso entre áreas: indicador (agregado com origem) × registro (linha). Regra em domain/acesso.js.
 // Quem não tem acesso a registros de uma área recebe 404 (não revela que existem).
 import { db, json } from '../db.js';
-import { requireOrg, can } from '../auth.js';
+import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
-import { superioresDa } from '../superiores.js';
+import { escopoDe, veFinanceiro } from '../escopo.js';
 import { leituraFinanceira } from '../dados.js';
 import { CATEGORIAS } from '../../domain/cargas.js';
-import { AREAS_PENN, AREA_BY_ID, AREA_IDS, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
-import { escopo, pode, indicador } from '../../domain/acesso.js';
+import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
+import { pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
 import { TRANSVERSAIS } from '../../shared/gestores.js';
 
-const AFETA = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a.afeta]));
 const mesAtual = () => new Date().toISOString().slice(0, 7);
 
-export async function escopoDe(user) {
-  const [rows, cfg] = await Promise.all([
-    db.all('SELECT id, area, superior_id FROM users WHERE org_id = $1', [user.orgId]),
-    db.all('SELECT area, active, responsavel_id FROM area_settings WHERE org_id = $1', [user.orgId]),
-  ]);
-  const sups = await superioresDa(user.orgId);
-  const pessoas = rows.map((r) => ({ id: r.id, superiorIds: sups.get(r.id) || (r.superior_id ? [r.superior_id] : []), areaId: areaIdDe(r.area) }));
-  const eu = pessoas.find((p) => p.id === user.id);
-  // Departamentos configurados pelo dono: responsável nomeado age na área; área desativada some para os outros.
-  const responsavelDe = cfg.filter((c) => c.responsavel_id === user.id && c.active !== false).map((c) => c.area);
-  const inativas = cfg.filter((c) => c.active === false).map((c) => c.area);
-  return escopo({ user: { id: user.id, role: normalizarPerfil(user.role), isStudio: user.isStudio, areaId: eu?.areaId || null }, pessoas, afeta: AFETA, todas: AREA_IDS, responsavelDe, inativas });
-}
+// O escopo mora em server/escopo.js (também usado por dados, tarefas e gestores); reexportado aqui.
+export { escopoDe };
 
 // Configuração da área: só campos conhecidos (o piso de indicadores é da EC11 e não está aqui).
 const RIGOR = ['padrao', 'reforcado'];
@@ -65,8 +53,9 @@ export function registerAreaRoutes(app) {
     res.json({
       posicao: esc.posicao,
       consolidado: esc.consolidado,
-      // Área desativada pelo dono só aparece para ele (marcada como desativada).
-      areas: AREAS_PENN.filter((a) => esc.posicao === 'dono' || !inativa(a.id)).map((a) => ({
+      // O dono vê todas (a desativada vem marcada). Os demais só as áreas a que têm acesso: sem acesso, a área
+      // nem aparece (a Financeiro vê o Financeiro e o que o afeta; o Comercial, o Comercial; e assim por diante).
+      areas: AREAS_PENN.filter((a) => esc.posicao === 'dono' || (!inativa(a.id) && pode(esc, a.id, 'indicadores'))).map((a) => ({
         ativa: !inativa(a.id),
         id: a.id,
         label: a.label,
@@ -89,7 +78,8 @@ export function registerAreaRoutes(app) {
     let kpis = {};
     let avisos = [];
     let leitura = null;
-    if (c.area.id === 'financeiro' && can(req.user, 'financeiro')) {
+    // Número do financeiro: capacidade da matriz e escopo sobre a área (o pode() acima já garante 'indicadores').
+    if (c.area.id === 'financeiro' && (await veFinanceiro(req.user, 'indicadores', c.esc))) {
       leitura = await leituraFinanceira(req.user.orgId, periodo);
       kpis = leitura.kpis || {};
       avisos = leitura.avisos || [];

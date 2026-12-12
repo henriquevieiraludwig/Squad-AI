@@ -63,6 +63,9 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal(ac.administrador.name, 'Testador');
     assert.equal(ac.personalizada, false);
     assert.ok(ac.matriz.responsavel.includes('financeiro'));
+    // Número do financeiro: capacidade da matriz e escopo sobre a área (o aprovador é do Financeiro).
+    const aprovId = (await aprov.get('/api/auth/me')).body.user.id;
+    await adm.put(`/api/people/${aprovId}`, { area: 'Financeiro', jobTitle: 'Aprovador' });
     assert.equal((await aprov.get('/api/finance/periods')).status, 200);
 
     // A EC11 tira o financeiro do aprovador e a equipe do administrador.

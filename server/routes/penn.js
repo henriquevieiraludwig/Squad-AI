@@ -14,6 +14,9 @@ import { podeAgendar, podeValidar, motivo, exigirExecutor, RaciError } from '../
 import { completeness, CHAPTERS } from '../../domain/penn.js';
 import { superioresDa } from '../superiores.js';
 import { sincronizarOrganograma } from './organograma.js';
+import { escopoDe, tarefaVisivel } from '../escopo.js';
+import { areaIdDe } from '../../shared/catalogoAreas.js';
+import { pode } from '../../domain/acesso.js';
 
 const PENN_ROLE = [
   'Você é o PENN, o interlocutor único do dono e da equipe. Recebe a pergunta, consulta quem sabe (os gestores de IA da empresa, com a ferramenta passar_tarefa), aponta contradições e responde uma vez só.',
@@ -74,7 +77,7 @@ function view(r, user) {
   };
 }
 
-const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
+const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, r.area AS responsible_area, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
     p.title AS process_title, p.executor_ids AS process_executor_ids, p.decisor_id AS process_decisor_id, p.owner_approval AS process_owner_approval
   FROM tasks t JOIN users r ON r.id = t.responsible_id
   LEFT JOIN users c ON c.id = t.confirmed_by LEFT JOIN users v ON v.id = t.validated_by LEFT JOIN agents a ON a.id = t.agent_id
@@ -102,7 +105,7 @@ async function refreshByDate(rows) {
 
 async function loadTask(req) {
   const r = await db.get(`${TASK_SELECT} WHERE t.id = $1 AND t.org_id = $2`, [Number(req.params.id), req.user.orgId]);
-  if (!r) {
+  if (!r || !tarefaVisivel(await escopoDe(req.user), req.user.id, r)) {
     const e = new Error('Tarefa não encontrada.');
     e.status = 404;
     throw e;
@@ -182,8 +185,11 @@ export function registerPennRoutes(app) {
       `${TASK_SELECT} WHERE t.org_id = $1 ${mine ? 'AND t.responsible_id = $2' : ''} ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT 300`,
       mine ? [req.user.orgId, req.user.id] : [req.user.orgId],
     );
-    await refreshByDate(rows);
-    res.json({ tasks: rows.map((r) => view(r, req.user)), levels: LEVELS, states: STATES });
+    // Escopo por área: dono vê todas; colaborador, só as próprias; os demais, as das áreas em que agem.
+    const esc = await escopoDe(req.user);
+    const visiveis = rows.filter((r) => tarefaVisivel(esc, req.user.id, r));
+    await refreshByDate(visiveis);
+    res.json({ tasks: visiveis.map((r) => view(r, req.user)), levels: LEVELS, states: STATES });
   }));
 
   // Tarefa criada por uma pessoa com permissão já é uma ação aprovada: vai direto para a agenda (estado 2).
@@ -369,12 +375,17 @@ export function registerPennRoutes(app) {
   // ---------- Início: a lista do dia em 4 blocos ----------
   app.get('/api/home', requireOrg(), h(async (req, res) => {
     const o = req.user.orgId;
-    const [runs, rows] = await Promise.all([
+    // Escopo por área: o dono vê a empresa toda; os demais, só o que é das áreas em que agem (e as próprias tarefas).
+    const esc = await escopoDe(req.user);
+    const runVisivel = (agentArea) => esc.posicao === 'dono' || Boolean(areaIdDe(agentArea) && pode(esc, areaIdDe(agentArea), 'agir'));
+    const [runsTodos, rowsTodas] = await Promise.all([
       can(req.user, 'aprovar')
         ? db.all(`SELECT r.id, r.action_id, r.input, r.requested_at, a.name AS agent_name, a.area AS agent_area FROM action_runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.org_id = $1 AND r.status = 'pendente' ORDER BY r.id DESC LIMIT 20`, [o])
         : [],
       db.all(`${TASK_SELECT} WHERE t.org_id = $1 AND t.state < 6 ORDER BY t.due_date ASC LIMIT 200`, [o]),
     ]);
+    const runs = runsTodos.filter((r) => runVisivel(r.agent_area));
+    const rows = rowsTodas.filter((r) => tarefaVisivel(esc, req.user.id, r));
     await refreshByDate(rows);
     const tasks = rows.map((r) => view(r, req.user));
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -384,18 +395,35 @@ export function registerPennRoutes(app) {
       ...tasks.filter((t) => t.canSchedule).map((t) => ({ kind: 'agendar', id: t.id, title: `Aprovar tarefa: ${t.what}`, by: t.agentName || 'Gestor', at: t.createdAt })),
     ];
     // Relatórios da operação: só dado do próprio sistema (tarefas e ações dos gestores), com período declarado.
-    const [byState, weeks] = await Promise.all([
-      db.all('SELECT state, COUNT(*)::int AS n FROM tasks WHERE org_id = $1 GROUP BY state', [o]),
+    const [porEstado, porSemana] = await Promise.all([
       db.all(
-        `SELECT to_char(date_trunc('week', requested_at), 'YYYY-MM-DD') AS week,
-                COUNT(*) FILTER (WHERE status = 'executada')::int AS executed,
-                COUNT(*) FILTER (WHERE status = 'recusada')::int AS refused,
-                COUNT(*) FILTER (WHERE status = 'pendente')::int AS pending
-           FROM action_runs WHERE org_id = $1 AND requested_at >= date_trunc('week', now()) - interval '7 weeks'
-          GROUP BY 1`,
+        `SELECT t.state, t.area, t.responsible_id, r.area AS responsible_area, COUNT(*)::int AS n
+           FROM tasks t JOIN users r ON r.id = t.responsible_id WHERE t.org_id = $1 GROUP BY 1, 2, 3, 4`,
+        [o],
+      ),
+      db.all(
+        `SELECT to_char(date_trunc('week', x.requested_at), 'YYYY-MM-DD') AS week, a.area AS agent_area,
+                COUNT(*) FILTER (WHERE x.status = 'executada')::int AS executed,
+                COUNT(*) FILTER (WHERE x.status = 'recusada')::int AS refused,
+                COUNT(*) FILTER (WHERE x.status = 'pendente')::int AS pending
+           FROM action_runs x LEFT JOIN agents a ON a.id = x.agent_id
+          WHERE x.org_id = $1 AND x.requested_at >= date_trunc('week', now()) - interval '7 weeks'
+          GROUP BY 1, 2`,
         [o],
       ),
     ]);
+    const byState = [];
+    for (const g of porEstado.filter((g) => tarefaVisivel(esc, req.user.id, g))) {
+      const e = byState.find((x) => x.state === g.state);
+      if (e) e.n += g.n;
+      else byState.push({ state: g.state, n: g.n });
+    }
+    const weeks = [];
+    for (const g of porSemana.filter((g) => runVisivel(g.agent_area))) {
+      const e = weeks.find((x) => x.week === g.week);
+      if (e) for (const k of ['executed', 'refused', 'pending']) e[k] += g[k];
+      else weeks.push({ week: g.week, executed: g.executed, refused: g.refused, pending: g.pending });
+    }
     const weekList = [];
     const monday = new Date();
     monday.setUTCHours(0, 0, 0, 0);
@@ -411,6 +439,9 @@ export function registerPennRoutes(app) {
       onTime: { open: tasks.filter((t) => t.state < 5).length, late: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5).length },
     };
     res.json({
+      // Para a tela: o dono vê a visão completa; os demais, a visão direta das próprias áreas.
+      posicao: esc.posicao,
+      minhasAreas: Object.entries(esc.nivel).filter(([a, n]) => pode(esc, a, 'registros') && n !== 'nada').map(([a]) => a),
       reports,
       waiting,
       overdue: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5),
