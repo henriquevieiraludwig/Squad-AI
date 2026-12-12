@@ -57,10 +57,15 @@
 }
 
 /* Organograma: caixa em tinta ganha contorno para não sumir no fundo escuro. */
-:root[data-theme='dark'] .org-cor-tinta {
+:root[data-theme='dark'] .og-cor-tinta {
   stroke: #5b6573;
   stroke-width: 1.5;
 }
+:root[data-theme='dark'] .og-edge-line { stroke: var(--ink-soft); }
+:root[data-theme='dark'] .og-edge.on .og-edge-line { stroke: #e2bb5c; }
+:root[data-theme='dark'] .og-arrow path { fill: var(--ink-soft); }
+:root[data-theme='dark'] .og-texto-livre { fill: var(--ink); }
+:root[data-theme='dark'] .og-board .pb-hint { background: rgba(21, 26, 33, 0.9); }
 
 /* Gerado a partir das cores fixas das folhas de estilo (claras) para o par escuro. */
 :root[data-theme='dark'] .btn-danger { border-color: var(--danger-wash); }

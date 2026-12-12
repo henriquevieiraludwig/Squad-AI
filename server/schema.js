@@ -804,4 +804,8 @@ export const MIGRATIONS = [
   );
   ALTER TABLE org_charts ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Organograma como quadro livre (domain/organograma.js): blocos com posição e setas entre eles.
+  ALTER TABLE org_charts ADD COLUMN IF NOT EXISTS edges JSONB NOT NULL DEFAULT '[]'::jsonb;
+  `,
 ];

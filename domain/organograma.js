@@ -1,5 +1,6 @@
-// Organograma da empresa: caixas livres (cargo, nome, cor) ligadas em árvore, desenhadas de cima para baixo.
-// Totalmente personalizável pela equipe; pode nascer do mapa de responsáveis. Sem dependência de server/.
+// Organograma da empresa: quadro livre, como o fluxograma dos processos. Blocos (cargo, nota, texto) em qualquer
+// lugar, ligados por setas. A seta "responde a" vai do superior para o subordinado; a pontilhada é só relação
+// funcional e não muda o mapa. É outra forma de preencher o mapa de responsáveis. Sem dependência de server/.
 
 export class OrganogramaError extends Error {
   constructor(message) {
@@ -9,6 +10,16 @@ export class OrganogramaError extends Error {
 }
 
 export const MAX_CAIXAS = 300;
+export const MAX_SETAS = 600;
+export const TIPOS = {
+  cargo: { label: 'Cargo', w: 200, h: 80 },
+  nota: { label: 'Nota', w: 180, h: 110 },
+  texto: { label: 'Texto', w: 200, h: 44 },
+};
+export const TIPOS_SETA = {
+  linha: { label: 'Responde a', ajuda: 'Hierarquia: define o superior no mapa de responsáveis.' },
+  funcional: { label: 'Relação funcional', ajuda: 'Linha pontilhada: só aparece no desenho, não muda o mapa.' },
+};
 export const CORES = [
   { id: 'tinta', label: 'Tinta', fundo: '#0b0f14', texto: '#ffffff' },
   { id: 'azul', label: 'Azul', fundo: '#2f5fb8', texto: '#ffffff' },
@@ -22,87 +33,137 @@ export const CORES = [
 ];
 export const COR_BY_ID = Object.fromEntries(CORES.map((c) => [c.id, c]));
 
-const limpa = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const limpa = (v, max) =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+const limpaTexto = (v, max) =>
+  String(v ?? '')
+    .replace(/\r/g, '')
+    .trim()
+    .slice(0, max);
 const idValido = (v) => /^[A-Za-z0-9_-]{1,40}$/.test(String(v ?? ''));
+const num = (v, min, max, padrao) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : padrao;
+};
+const pessoa = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
 
-// Normaliza o que veio da tela: campos conhecidos, ids únicos, superior existente e sem ciclo.
+// Seta que conta para o mapa: "responde a", entre dois blocos de cargo.
+export function setasDeHierarquia(doc) {
+  const cargo = new Set(doc.nodes.filter((n) => n.tipo === 'cargo').map((n) => n.id));
+  return doc.edges.filter((e) => e.tipo === 'linha' && cargo.has(e.from) && cargo.has(e.to));
+}
+
+export function temCiclo(ids, setas) {
+  const filhos = new Map(ids.map((id) => [id, []]));
+  for (const e of setas) filhos.get(e.from)?.push(e.to);
+  const estado = new Map();
+  const visita = (id) => {
+    estado.set(id, 1);
+    for (const f of filhos.get(id) || []) {
+      if (estado.get(f) === 1) return true;
+      if (!estado.has(f) && visita(f)) return true;
+    }
+    estado.set(id, 2);
+    return false;
+  };
+  return ids.some((id) => !estado.has(id) && visita(id));
+}
+
+// Normaliza o que veio da tela (ou o que estava salvo). Aceita o formato antigo (lista de caixas com parentId).
 export function normalizar(entrada) {
-  const lista = Array.isArray(entrada) ? entrada : [];
-  if (lista.length > MAX_CAIXAS) throw new OrganogramaError(`O organograma aceita até ${MAX_CAIXAS} caixas.`);
+  if (Array.isArray(entrada)) return deArvore(entrada);
+  const listaN = Array.isArray(entrada?.nodes) ? entrada.nodes : [];
+  const listaE = Array.isArray(entrada?.edges) ? entrada.edges : [];
+  if (!listaE.length && listaN.some((n) => n && (n.parentId || !Number.isFinite(Number(n.x))))) return deArvore(listaN);
+  if (listaN.length > MAX_CAIXAS) throw new OrganogramaError(`O organograma aceita até ${MAX_CAIXAS} blocos.`);
+  if (listaE.length > MAX_SETAS) throw new OrganogramaError(`O organograma aceita até ${MAX_SETAS} setas.`);
   const nodes = [];
   const ids = new Set();
-  for (const n of lista) {
-    if (!idValido(n?.id) || ids.has(String(n.id))) throw new OrganogramaError('Caixa com identificação inválida ou repetida.');
+  for (const n of listaN) {
+    if (!idValido(n?.id) || ids.has(String(n.id))) throw new OrganogramaError('Bloco com identificação inválida ou repetida.');
     ids.add(String(n.id));
-    const titulo = limpa(n.titulo, 80);
-    const nome = limpa(n.nome, 80);
-    if (!titulo && !nome) throw new OrganogramaError('Toda caixa precisa de um cargo ou de um nome.');
-    nodes.push({
+    const tipo = TIPOS[n.tipo] ? n.tipo : 'cargo';
+    const base = TIPOS[tipo];
+    const out = {
       id: String(n.id),
-      titulo,
-      nome,
-      detalhe: limpa(n.detalhe, 120),
-      cor: COR_BY_ID[n.cor] ? n.cor : 'azul',
-      parentId: n.parentId ? String(n.parentId) : null,
-      pessoaId: Number.isInteger(Number(n.pessoaId)) && Number(n.pessoaId) > 0 ? Number(n.pessoaId) : null,
-      assessoria: Boolean(n.assessoria),
-    });
-  }
-  for (const n of nodes) {
-    if (n.parentId && !ids.has(n.parentId)) n.parentId = null;
-    if (n.parentId === n.id) throw new OrganogramaError('Uma caixa não pode ficar abaixo dela mesma.');
-  }
-  // Assessoria (staff) fica ao lado do superior e não tem subordinados.
-  const assessoria = new Set(nodes.filter((n) => n.assessoria).map((n) => n.id));
-  for (const n of nodes) {
-    if (n.parentId && assessoria.has(n.parentId)) throw new OrganogramaError('Caixa de assessoria não tem subordinados: mude a caixa de cima para "linha".');
-    if (n.assessoria && !n.parentId) n.assessoria = false;
-  }
-  const pai = Object.fromEntries(nodes.map((n) => [n.id, n.parentId]));
-  for (const n of nodes) {
-    const vistos = new Set([n.id]);
-    let p = pai[n.id];
-    while (p) {
-      if (vistos.has(p)) throw new OrganogramaError('O organograma tem um ciclo: uma caixa ficaria acima e abaixo de outra.');
-      vistos.add(p);
-      p = pai[p];
+      tipo,
+      titulo: tipo === 'cargo' ? limpa(n.titulo, 80) : limpaTexto(n.titulo, 300),
+      x: num(n.x, -100000, 100000, 0),
+      y: num(n.y, -100000, 100000, 0),
+      w: num(n.w, 60, 800, base.w),
+      h: num(n.h, 30, 600, base.h),
+    };
+    if (tipo === 'cargo') {
+      out.nome = limpa(n.nome, 80);
+      out.detalhe = limpa(n.detalhe, 120);
+      out.pessoaId = pessoa(n.pessoaId);
+      out.cor = COR_BY_ID[n.cor] ? n.cor : 'azul';
+    } else if (tipo === 'nota') {
+      out.cor = COR_BY_ID[n.cor] ? n.cor : 'areia';
     }
+    nodes.push(out);
   }
-  return nodes;
+  const edges = [];
+  const eids = new Set();
+  const pares = new Set();
+  for (const e of listaE) {
+    if (!idValido(e?.id) || eids.has(String(e.id))) throw new OrganogramaError('Seta com identificação inválida ou repetida.');
+    const from = String(e.from ?? '');
+    const to = String(e.to ?? '');
+    if (!ids.has(from) || !ids.has(to) || from === to) continue;
+    if (pares.has(`${from}>${to}`)) continue;
+    eids.add(String(e.id));
+    pares.add(`${from}>${to}`);
+    edges.push({ id: String(e.id), from, to, tipo: TIPOS_SETA[e.tipo] ? e.tipo : 'linha', seta: e.seta !== false });
+  }
+  const doc = { nodes, edges };
+  if (temCiclo([...ids], setasDeHierarquia(doc))) throw new OrganogramaError('As setas formam um ciclo: um cargo ficaria acima e abaixo de outro.');
+  return doc;
 }
 
-export function descendentes(nodes, id) {
-  const filhos = new Map();
-  for (const n of nodes) if (n.parentId) (filhos.get(n.parentId) || filhos.set(n.parentId, []).get(n.parentId)).push(n.id);
-  const out = new Set();
-  const fila = [...(filhos.get(id) || [])];
-  while (fila.length) {
-    const x = fila.shift();
-    if (out.has(x)) continue;
-    out.add(x);
-    fila.push(...(filhos.get(x) || []));
-  }
-  return out;
+// Formato antigo (árvore com parentId) → quadro livre: posições pelo desenho automático, uma seta por ligação.
+export function deArvore(lista) {
+  const arv = (Array.isArray(lista) ? lista : []).filter((n) => n && idValido(n.id)).slice(0, MAX_CAIXAS);
+  const ids = new Set(arv.map((n) => String(n.id)));
+  const paiDe = (n) => (n.parentId && ids.has(String(n.parentId)) && String(n.parentId) !== String(n.id) ? String(n.parentId) : null);
+  const { pos } = desenhar(arv.map((n) => ({ id: String(n.id), parentId: paiDe(n), assessoria: Boolean(n.assessoria) })));
+  return normalizar({
+    nodes: arv.map((n) => ({ ...n, tipo: 'cargo', ...(pos.get(String(n.id)) || { x: 0, y: 0 }) })),
+    edges: arv.filter(paiDe).map((n) => ({ id: `e${n.id}`.slice(0, 40), from: paiDe(n), to: String(n.id), tipo: 'linha' })),
+  });
 }
 
-// Monta o organograma a partir do mapa de responsáveis: uma caixa por pessoa, abaixo do superior principal.
-// Quem tem mais de um superior ganha uma caixa extra abaixo de cada outro (assim salvar não perde ninguém).
+// Monta o organograma a partir do mapa de responsáveis: um bloco por pessoa e uma seta de cada superior.
 export function doMapa(people) {
   const ids = new Set(people.map((p) => p.id));
-  const out = [];
-  const extras = [];
-  for (const p of people) {
-    const sups = (p.superiorIds || (p.superiorId ? [p.superiorId] : [])).filter((s) => ids.has(s) && s !== p.id);
-    const base = { titulo: p.jobTitle || (p.role === 'owner' ? 'Dono' : ''), nome: p.name, detalhe: p.area || '', pessoaId: p.id, assessoria: false };
-    out.push({ id: `p${p.id}`, ...base, cor: sups.length ? 'azul' : 'tinta', parentId: sups[0] ? `p${sups[0]}` : null });
-    for (const s of sups.slice(1)) extras.push({ id: `p${p.id}s${s}`, ...base, cor: 'azul', parentId: `p${s}` });
+  const sups = new Map(people.map((p) => [p.id, (p.superiorIds || (p.superiorId ? [p.superiorId] : [])).filter((s) => ids.has(s) && s !== p.id)]));
+  const { pos } = desenhar(people.map((p) => ({ id: `p${p.id}`, parentId: sups.get(p.id)[0] ? `p${sups.get(p.id)[0]}` : null })));
+  const nodes = people.map((p) => ({
+    id: `p${p.id}`,
+    tipo: 'cargo',
+    titulo: p.jobTitle || (p.role === 'owner' ? 'Dono' : ''),
+    nome: p.name,
+    detalhe: p.area || '',
+    pessoaId: p.id,
+    cor: sups.get(p.id).length ? 'azul' : 'tinta',
+    ...(pos.get(`p${p.id}`) || { x: 0, y: 0 }),
+  }));
+  const edges = [];
+  for (const p of people) for (const s of sups.get(p.id)) edges.push({ id: `e${s}-${p.id}`, from: `p${s}`, to: `p${p.id}`, tipo: 'linha', seta: true });
+  try {
+    return normalizar({ nodes, edges });
+  } catch {
+    // Mapa com ciclo (não deveria acontecer): fica só o superior principal.
+    return normalizar({ nodes, edges: edges.filter((e) => sups.get(Number(e.to.slice(1)))[0] === Number(e.from.slice(1))) });
   }
-  return [...out, ...extras];
 }
 
-// Desenho: árvore de cima para baixo. Cada subárvore ocupa a largura dos filhos; o pai fica centrado.
-// Caixas de assessoria (staff) ficam ao lado da linha do superior, entre ele e os subordinados.
-export function desenhar(nodes, { largura = 190, altura = 72, gapX = 24, gapY = 56 } = {}) {
+// Desenho automático: árvore de cima para baixo. Cada subárvore ocupa a largura dos filhos; o pai fica centrado.
+// Caixas de assessoria (staff, formato antigo) ficam ao lado da linha do superior, entre ele e os subordinados.
+export function desenhar(nodes, { largura = 200, altura = 80, gapX = 32, gapY = 70 } = {}) {
   const porId = new Map(nodes.map((n) => [n.id, n]));
   const filhos = new Map();
   for (const n of nodes) {
@@ -117,64 +178,77 @@ export function desenhar(nodes, { largura = 190, altura = 72, gapX = 24, gapY = 
   function medir(id) {
     const cs = linha(id);
     const soma = cs.reduce((s, c, i) => s + medir(c) + (i ? gapX : 0), 0);
-    const st = staff(id).length;
-    const comStaff = st ? largura + 2 * (largura + gapX) : largura;
+    const comStaff = staff(id).length ? largura + 2 * (largura + gapX) : largura;
     const w = Math.max(comStaff, soma);
     larg.set(id, w);
     return w;
   }
   const pos = new Map();
-  const ligacoes = [];
   let maxY = 0;
   function colocar(id, x0, y) {
     const w = larg.get(id);
     const cx = x0 + w / 2;
-    pos.set(id, { x: cx - largura / 2, y, w: largura, h: altura });
+    pos.set(id, { x: Math.round(cx - largura / 2), y, w: largura, h: altura });
     maxY = Math.max(maxY, y + altura);
     const st = staff(id);
-    const temStaff = st.length > 0;
     const yStaff = y + altura + gapY / 2;
     st.forEach((c, i) => {
       const lado = i % 2 === 0 ? 1 : -1;
-      const fileira = Math.floor(i / 2);
-      const sy = yStaff + fileira * (altura + gapY / 2);
-      const sx = lado > 0 ? cx + gapX : cx - gapX - largura;
-      pos.set(c, { x: sx, y: sy, w: largura, h: altura });
+      const sy = yStaff + Math.floor(i / 2) * (altura + gapY / 2);
+      pos.set(c, { x: Math.round(lado > 0 ? cx + gapX : cx - gapX - largura), y: sy, w: largura, h: altura });
       maxY = Math.max(maxY, sy + altura);
-      ligacoes.push({ de: id, para: c, tipo: 'staff', pontos: [[cx, sy + altura / 2], [lado > 0 ? sx : sx + largura, sy + altura / 2]] });
     });
     const cs = linha(id);
     if (!cs.length) return;
-    const fileirasStaff = Math.ceil(st.length / 2);
-    const yFilhos = y + altura + gapY + (temStaff ? fileirasStaff * (altura + gapY / 2) : 0);
+    const yFilhos = y + altura + gapY + (st.length ? Math.ceil(st.length / 2) * (altura + gapY / 2) : 0);
     const somaFilhos = cs.reduce((s, c, i) => s + larg.get(c) + (i ? gapX : 0), 0);
     let x = cx - somaFilhos / 2;
-    const meio = yFilhos - gapY / 2;
-    const centros = [];
     for (const c of cs) {
       colocar(c, x, yFilhos);
-      centros.push(x + larg.get(c) / 2);
       x += larg.get(c) + gapX;
     }
-    ligacoes.push({ de: id, tipo: 'tronco', pontos: [[cx, y + altura], [cx, meio]] });
-    if (centros.length > 1) ligacoes.push({ de: id, tipo: 'barra', pontos: [[Math.min(cx, centros[0]), meio], [Math.max(cx, centros[centros.length - 1]), meio]] });
-    cs.forEach((c, i) => ligacoes.push({ de: id, para: c, tipo: 'ramo', pontos: [[centros[i], meio], [centros[i], yFilhos]] }));
-    if (centros.length === 1 && centros[0] !== cx) ligacoes.push({ de: id, tipo: 'barra', pontos: [[Math.min(cx, centros[0]), meio], [Math.max(cx, centros[0]), meio]] });
   }
-  const raizes = filhos.get('__raiz') || [];
   let x = 0;
-  for (const r of raizes) {
+  for (const r of filhos.get('__raiz') || []) {
     medir(r);
     colocar(r, x, 0);
     x += larg.get(r) + gapX * 2;
   }
-  const largura_total = Math.max(0, x - gapX * 2);
-  return { pos, ligacoes, largura: largura_total, altura: maxY };
+  return { pos, largura: Math.max(0, x - gapX * 2), altura: maxY };
+}
+
+// "Organizar": arruma os blocos de cargo em árvore pelas setas "responde a" (a primeira seta de cada bloco manda).
+// Notas e textos ficam onde estão; o tamanho de cada bloco é mantido; o desenho começa onde já começava.
+export function organizar(doc) {
+  const cargos = doc.nodes.filter((n) => n.tipo === 'cargo');
+  if (!cargos.length) return doc;
+  const ids = new Set(cargos.map((n) => n.id));
+  const pai = new Map();
+  for (const e of doc.edges) if (e.tipo === 'linha' && ids.has(e.from) && ids.has(e.to) && !pai.has(e.to)) pai.set(e.to, e.from);
+  // Ordem dos irmãos: da esquerda para a direita, como estão no quadro.
+  const ordenados = [...cargos].sort((a, b) => a.x - b.x || a.y - b.y);
+  const altura = Math.max(...cargos.map((n) => n.h));
+  const largura = Math.max(...cargos.map((n) => n.w));
+  const { pos } = desenhar(
+    ordenados.map((n) => ({ id: n.id, parentId: pai.get(n.id) || null })),
+    { largura, altura },
+  );
+  const x0 = Math.min(...cargos.map((n) => n.x));
+  const y0 = Math.min(...cargos.map((n) => n.y));
+  return {
+    ...doc,
+    nodes: doc.nodes.map((n) => {
+      const p = pos.get(n.id);
+      return p ? { ...n, x: Math.round(p.x + x0 + (p.w - n.w) / 2), y: Math.round(p.y + y0 + (p.h - n.h) / 2) } : n;
+    }),
+  };
 }
 
 // Divide um texto em até `linhas` linhas de no máximo `max` caracteres, com reticências no fim se sobrar.
 export function quebrar(texto, max, linhas = 2) {
-  const palavras = String(texto || '').split(/\s+/).filter(Boolean);
+  const palavras = String(texto || '')
+    .split(/\s+/)
+    .filter(Boolean);
   const out = [];
   let atual = '';
   for (const p of palavras) {
@@ -195,28 +269,53 @@ export function quebrar(texto, max, linhas = 2) {
 }
 
 // ---------- Organograma ⇄ mapa de responsáveis ----------
-// O organograma é outra forma de preencher o mapa. Cada caixa ligada a uma pessoa define o cargo e a área dela;
-// os superiores são as pessoas das caixas mais próximas acima (pulando caixas sem pessoa, como "Diretoria").
-// A mesma pessoa pode aparecer em mais de uma caixa: os superiores somam (é assim que se tem dois superiores).
-export function mapaDoOrganograma(nodes) {
-  const porId = new Map(nodes.map((n) => [n.id, n]));
-  const out = new Map();
-  for (const n of nodes) {
-    if (!n.pessoaId) continue;
-    let p = n.parentId ? porId.get(n.parentId) : null;
-    while (p && !p.pessoaId) p = p.parentId ? porId.get(p.parentId) : null;
-    const sup = p && p.pessoaId !== n.pessoaId ? p.pessoaId : null;
-    const atual = out.get(n.pessoaId);
-    if (!atual) out.set(n.pessoaId, { titulo: n.titulo, area: n.detalhe, superiorIds: sup ? [sup] : [] });
-    else if (sup && !atual.superiorIds.includes(sup)) atual.superiorIds.push(sup);
+
+// Pessoas acima de um bloco: segue as setas "responde a" para cima; bloco sem pessoa (ex.: "Diretoria") é atravessado.
+function pessoasAcima(porId, entram, id, pessoaId) {
+  const out = [];
+  const vistos = new Set([id]);
+  const fila = [...(entram.get(id) || [])];
+  while (fila.length) {
+    const x = fila.shift();
+    if (vistos.has(x)) continue;
+    vistos.add(x);
+    const n = porId.get(x);
+    if (n?.pessoaId) {
+      if (n.pessoaId !== pessoaId && !out.includes(n.pessoaId)) out.push(n.pessoaId);
+    } else fila.push(...(entram.get(x) || []));
   }
-  // Sem ciclo entre pessoas (a mesma pessoa acima e abaixo de outra em caixas diferentes).
+  return out;
+}
+
+function indices(doc) {
+  const porId = new Map(doc.nodes.map((n) => [n.id, n]));
+  const entram = new Map();
+  for (const e of setasDeHierarquia(doc)) {
+    if (!entram.has(e.to)) entram.set(e.to, []);
+    entram.get(e.to).push(e.from);
+  }
+  return { porId, entram };
+}
+
+// O que o organograma diz de cada pessoa: cargo e área do primeiro bloco dela e os superiores pelas setas.
+// A mesma pessoa pode estar em mais de um bloco: os superiores somam.
+export function mapaDoOrganograma(doc) {
+  const { porId, entram } = indices(doc);
+  const out = new Map();
+  for (const n of doc.nodes) {
+    if (n.tipo !== 'cargo' || !n.pessoaId) continue;
+    const sups = pessoasAcima(porId, entram, n.id, n.pessoaId);
+    const atual = out.get(n.pessoaId);
+    if (!atual) out.set(n.pessoaId, { titulo: n.titulo, area: n.detalhe, superiorIds: sups });
+    else for (const s of sups) if (!atual.superiorIds.includes(s)) atual.superiorIds.push(s);
+  }
+  // Sem ciclo entre pessoas (a mesma pessoa acima e abaixo de outra em blocos diferentes).
   for (const [id] of out) {
     const vistos = new Set();
     const fila = [...out.get(id).superiorIds];
     while (fila.length) {
       const x = fila.shift();
-      if (x === id) throw new OrganogramaError('Uma pessoa ficaria acima e abaixo de outra no organograma. Revise as caixas repetidas.');
+      if (x === id) throw new OrganogramaError('Uma pessoa ficaria acima e abaixo de outra no organograma. Revise os blocos repetidos e as setas.');
       if (vistos.has(x)) continue;
       vistos.add(x);
       fila.push(...(out.get(x)?.superiorIds || []));
@@ -225,18 +324,49 @@ export function mapaDoOrganograma(nodes) {
   return out;
 }
 
-// Mudança feita na tabela do mapa chega ao organograma: cargo e área nas caixas da pessoa e, se o superior
-// principal mudou, a primeira caixa dela passa para baixo da caixa desse superior (quando ela existe e não cria ciclo).
-export function aplicarPessoa(nodes, { pessoaId, titulo, area, superiorIds = [] }) {
-  let out = nodes.map((n) => (n.pessoaId === pessoaId ? { ...n, titulo: titulo || n.titulo, detalhe: area ?? n.detalhe } : n));
-  const minha = out.find((n) => n.pessoaId === pessoaId);
-  if (!minha) return out;
+// Mudança feita na tabela do mapa chega ao organograma: cargo e área nos blocos da pessoa; setas de superiores
+// que saíram são retiradas e entra uma seta de cada superior novo que tenha bloco (sem criar ciclo).
+// Setas vindas de blocos sem pessoa (agrupadores como "Diretoria") ficam.
+export function aplicarPessoa(doc, { pessoaId, titulo, area, superiorIds = [] }) {
+  const nodes = doc.nodes.map((n) => (n.tipo === 'cargo' && n.pessoaId === pessoaId ? { ...n, titulo: titulo || n.titulo, detalhe: area ?? n.detalhe } : n));
+  let out = { nodes, edges: doc.edges };
+  const meus = new Set(nodes.filter((n) => n.tipo === 'cargo' && n.pessoaId === pessoaId).map((n) => n.id));
+  if (!meus.size) return out;
+  const desejados = superiorIds.filter((s) => s !== pessoaId);
   const atual = mapaDoOrganograma(out).get(pessoaId)?.superiorIds || [];
-  const principal = superiorIds[0] || null;
-  if (atual[0] === principal || (!principal && !atual.length)) return out;
-  const caixaSup = principal ? out.find((n) => n.pessoaId === principal && !n.assessoria) : null;
-  if (principal && !caixaSup) return out;
-  if (caixaSup && descendentes(out, minha.id).has(caixaSup.id)) return out;
-  out = out.map((n) => (n.id === minha.id ? { ...n, parentId: caixaSup ? caixaSup.id : null, assessoria: caixaSup ? n.assessoria : false } : n));
+  if (atual.length === desejados.length && atual.every((s) => desejados.includes(s))) return out;
+
+  const { porId, entram } = indices(out);
+  const hier = new Set(setasDeHierarquia(out).map((e) => e.id));
+  out = {
+    nodes,
+    edges: out.edges.filter((e) => {
+      if (!hier.has(e.id) || !meus.has(e.to)) return true;
+      const src = porId.get(e.from);
+      const acima = src.pessoaId ? [src.pessoaId] : pessoasAcima(porId, entram, src.id, pessoaId);
+      return !acima.length || acima.some((s) => desejados.includes(s));
+    }),
+  };
+  const primeiro = nodes.find((n) => meus.has(n.id));
+  for (const s of desejados) {
+    if ((mapaDoOrganograma(out).get(pessoaId)?.superiorIds || []).includes(s)) continue;
+    const caixa = nodes.find((n) => n.tipo === 'cargo' && n.pessoaId === s);
+    const id = `es${s}p${pessoaId}`;
+    if (!caixa || out.edges.some((e) => e.id === id)) continue;
+    const tentativa = { nodes, edges: [...out.edges, { id, from: caixa.id, to: primeiro.id, tipo: 'linha', seta: true }] };
+    try {
+      if (
+        !temCiclo(
+          nodes.map((n) => n.id),
+          setasDeHierarquia(tentativa),
+        )
+      ) {
+        mapaDoOrganograma(tentativa);
+        out = tentativa;
+      }
+    } catch {
+      // criaria ciclo entre pessoas: fica de fora
+    }
+  }
   return out;
 }
