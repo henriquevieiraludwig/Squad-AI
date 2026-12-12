@@ -90,6 +90,32 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal((await adm.get('/api/platform/clientes')).status, 403);
   });
 
+  it('cadastro direto com senha, sem convite (o convite continua)', async () => {
+    // Campos obrigatórios e senha fraca.
+    const ruim = await adm.post('/api/team/members', { name: '', email: 'x', role: 'colaborador', password: '123' });
+    assert.equal(ruim.status, 400);
+    assert.ok(ruim.body.fields.name && ruim.body.fields.email && ruim.body.fields.password);
+    // Cliente não cria proprietário; quem não administra a equipe não cadastra.
+    assert.equal((await adm.post('/api/team/members', { name: 'D', email: 'd@teste.com', role: 'owner', password: 'senhaforte1' })).status, 400);
+    assert.equal((await aprov.post('/api/team/members', { name: 'Z', email: 'z@teste.com', role: 'colaborador', password: 'senhaforte1' })).status, 403);
+
+    const r = await adm.post('/api/team/members', { name: 'Maria Manual', email: 'Maria@Teste.com', role: 'responsavel', password: 'senhaforte1' });
+    assert.equal(r.status, 201);
+    assert.equal((await adm.post('/api/team/members', { name: 'Maria 2', email: 'maria@teste.com', role: 'colaborador', password: 'senhaforte1' })).status, 409);
+    const maria = P.client();
+    assert.equal((await maria.post('/api/auth/login', { email: 'maria@teste.com', password: 'senhaforte1' })).status, 200);
+    const me = (await maria.get('/api/auth/me')).body.user;
+    assert.equal(me.orgId, orgId, 'entra direto na empresa de quem cadastrou');
+    assert.equal(me.role, 'responsavel');
+    assert.equal(me.emailVerified, true);
+    // Fica na auditoria, sem a senha.
+    const log = await P.db.get(`SELECT * FROM audit_log WHERE org_id = $1 AND action LIKE 'cadastrou Maria%'`, [orgId]);
+    assert.ok(log);
+    assert.ok(!JSON.stringify(log).includes('senhaforte1'));
+    // O convite por e-mail segue funcionando.
+    assert.equal((await adm.post('/api/team/invites', { email: 'conv@teste.com', role: 'colaborador' })).status, 201);
+  });
+
   it('na EC11 o proprietário escolhe o perfil de quem convida; a matriz não se aplica', async () => {
     const team = (await ec11.get('/api/team')).body;
     assert.deepEqual(team.inviteRoles, ['owner', 'superior', 'responsavel', 'colaborador']);

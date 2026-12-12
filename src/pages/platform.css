@@ -292,7 +292,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
+  flex-wrap: wrap;
   margin-bottom: 14px;
 }
 
@@ -1814,6 +1815,15 @@
   margin-top: 8px;
 }
 
+.invite-form.is-manual {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.invite-head {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 .member-list {
   list-style: none;
   margin: 0;
@@ -2045,8 +2055,17 @@
   .conv-back {
     display: inline-flex;
   }
-  .invite-form {
+  .invite-form,
+  .invite-form.is-manual {
     grid-template-columns: 1fr;
+  }
+  .invite-head .segmented {
+    width: 100%;
+  }
+  .invite-head .segmented label {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
   }
 }
 

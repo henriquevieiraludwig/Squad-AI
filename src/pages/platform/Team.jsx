@@ -3,6 +3,7 @@ import { api, DEMO } from '../../api.js';
 import { can } from '../../auth.jsx';
 import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
 import { MapaResponsaveis } from './penn/Mapa.jsx';
+import PasswordField from '../../components/PasswordField.jsx';
 
 const STUDIO_HELP = {
   owner: 'Proprietário: treina os gestores, administra os clientes e o console da EC11.',
@@ -22,6 +23,10 @@ export default function Team({ user, notify }) {
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('colaborador');
+  // Duas formas de pôr alguém na equipe: convite por e-mail ou cadastro direto com senha.
+  const [modo, setModo] = useState('convite');
+  const [nome, setNome] = useState('');
+  const [senha, setSenha] = useState('');
   const [fields, setFields] = useState({});
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(null);
@@ -45,8 +50,15 @@ export default function Team({ user, notify }) {
     setBusy(true);
     setFields({});
     try {
-      await api('/team/invites', { method: 'POST', body: { email, role } });
-      notify(`Convite enviado para ${email}.`);
+      if (modo === 'senha') {
+        await api('/team/members', { method: 'POST', body: { name: nome, email, role, password: senha } });
+        notify(`${nome} cadastrado. Passe o e-mail e a senha para a pessoa por um canal seguro.`);
+        setNome('');
+        setSenha('');
+      } else {
+        await api('/team/invites', { method: 'POST', body: { email, role } });
+        notify(`Convite enviado para ${email}.`);
+      }
       setEmail('');
       load();
     } catch (err) {
@@ -79,13 +91,31 @@ export default function Team({ user, notify }) {
 
       {manage && (
         <section className="panel" aria-labelledby="invite-title">
-          <div className="panel-head">
-            <h2 id="invite-title">Convidar pessoa</h2>
+          <div className="panel-head invite-head">
+            <h2 id="invite-title">Adicionar pessoa</h2>
+            <div className="segmented" role="radiogroup" aria-label="Como adicionar">
+              {[
+                ['convite', 'Enviar convite'],
+                ['senha', 'Cadastrar com senha'],
+              ].map(([v, l]) => (
+                <label key={v} className={modo === v ? 'is-on' : ''}>
+                  <input type="radio" name="modo-equipe" value={v} checked={modo === v} onChange={() => { setModo(v); setFields({}); }} />
+                  {l}
+                </label>
+              ))}
+            </div>
           </div>
-          <form className="invite-form" onSubmit={invite} noValidate>
+          <form className={`invite-form${modo === 'senha' ? ' is-manual' : ''}`} onSubmit={invite} noValidate>
+            {modo === 'senha' && (
+              <div className="field">
+                <label htmlFor="invite-name">Nome</label>
+                <input id="invite-name" className="input" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="off" aria-invalid={fields.name ? 'true' : undefined} />
+                {fields.name && <span className="field-error">{fields.name}</span>}
+              </div>
+            )}
             <div className="field">
               <label htmlFor="invite-email">E-mail</label>
-              <input id="invite-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com" aria-invalid={fields.email ? 'true' : undefined} />
+              <input id="invite-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com" autoComplete="off" aria-invalid={fields.email ? 'true' : undefined} />
               {fields.email && <span className="field-error">{fields.email}</span>}
             </div>
             <div className="field">
@@ -97,13 +127,18 @@ export default function Team({ user, notify }) {
                   </option>
                 ))}
               </select>
+              {fields.role && <span className="field-error">{fields.role}</span>}
             </div>
-            <button type="submit" className="btn btn-primary" disabled={busy || !email}>
+            {modo === 'senha' && <PasswordField id="invite-password" label="Senha inicial" value={senha} onChange={setSenha} error={fields.password} autoComplete="new-password" />}
+            <button type="submit" className="btn btn-primary" disabled={busy || !email || (modo === 'senha' && (!nome || !senha))}>
               {busy && <span className="spinner" aria-hidden="true" />}
-              Enviar convite
+              {modo === 'senha' ? 'Cadastrar' : 'Enviar convite'}
             </button>
           </form>
-          <p className="muted invite-help">{data?.studio ? STUDIO_HELP[role] : ROLE_HELP[role]}</p>
+          <p className="muted invite-help">
+            {data?.studio ? STUDIO_HELP[role] : ROLE_HELP[role]}
+            {modo === 'senha' && ' A pessoa já entra com este e-mail e senha, sem convite; ela pode trocar a senha depois em Minha conta.'}
+          </p>
         </section>
       )}
 

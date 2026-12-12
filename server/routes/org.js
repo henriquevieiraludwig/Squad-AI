@@ -3,7 +3,8 @@ import { FASE1_LIGADA } from '../../shared/mvp.js';
 import { requireStudio, fonteDoGestor } from '../estudio.js';
 // Rotas da empresa cliente: agentes, equipe, contexto, processos, conversas, aprovações e uso.
 import { db, json } from '../db.js';
-import { requireOrg, rateLimit, ROLES, can } from '../auth.js';
+import { requireOrg, rateLimit, ROLES, can, hashPassword } from '../auth.js';
+import { passwordProblem } from './auth.js';
 import { rotuloPerfil, normalizarPerfil, PERFIS } from '../../shared/permissoes.js';
 import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { runAgent, findOrCreateConversation, decideRun, agentToolModes, appendMessage, AgentError } from '../agent/runtime.js';
@@ -21,6 +22,8 @@ import { saveMemory, deleteMemory, MEMORY_MAX_CHARS } from '../agent/memory.js';
 import { buildUserContent, AttachmentError } from '../agent/attachments.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+// Perfis que quem administra a equipe pode dar: os do cliente; Proprietário só na EC11 e só por outro proprietário.
+const papelPermitido = (user, role) => ['superior', 'responsavel', 'colaborador'].includes(role) || (role === 'owner' && user.isStudio && user.role === 'owner');
 const DAY = 86_400_000;
 
 export function sendError(res, err) {
@@ -294,9 +297,7 @@ export function registerOrgRoutes(app) {
     const email = clean(req.body.email).toLowerCase();
     const role = normalizarPerfil(req.body.role);
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Use um e-mail válido.', fields: { email: 'E-mail inválido.' } });
-    // Proprietário só na EC11 e só convidado por outro proprietário.
-    const podeDono = req.user.isStudio && req.user.role === 'owner';
-    if (!(['superior', 'responsavel', 'colaborador'].includes(role) || (role === 'owner' && podeDono))) return res.status(400).json({ error: 'Escolha o perfil da pessoa.', fields: { role: 'Papel inválido.' } });
+    if (!papelPermitido(req.user, role)) return res.status(400).json({ error: 'Escolha o perfil da pessoa.', fields: { role: 'Papel inválido.' } });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, email])) {
       return res.status(409).json({ error: 'Este e-mail já tem conta na plataforma.', fields: { email: 'Já tem conta.' } });
     }
@@ -307,6 +308,38 @@ export function registerOrgRoutes(app) {
     const accessUrl = req.user.orgSlug ? await accessUrlFor(req.partner, req.user.orgSlug) : null;
     await sendTemplate(req.partner.id, email, 'invite', [raw, { orgName: req.user.orgName, inviterName: req.user.name, roleLabel: rotuloPerfil(role, req.user.isStudio), accessUrl }]);
     res.status(201).json({ ok: true });
+  }));
+
+  // Cadastro direto, sem convite: quem administra a equipe define nome, e-mail, papel e a senha inicial.
+  // A senha nunca vai para o log; a pessoa troca depois em Minha conta (ou por "Esqueci a senha").
+  app.post('/api/team/members', requireOrg('equipe'), h(async (req, res) => {
+    if (!rateLimit({ key: `cadastro:${req.user.id}`, max: 20, windowMs: 60_000 })) return res.status(429).json({ error: 'Muitos cadastros em pouco tempo. Aguarde um minuto.' });
+    const name = clean(req.body.name, 120);
+    const email = clean(req.body.email).toLowerCase();
+    const role = normalizarPerfil(req.body.role);
+    const fields = {};
+    if (!name) fields.name = 'Informe o nome.';
+    if (!EMAIL_RE.test(email)) fields.email = 'E-mail inválido.';
+    if (!papelPermitido(req.user, role)) fields.role = 'Papel inválido.';
+    const pw = passwordProblem(req.body.password);
+    if (pw) fields.password = pw;
+    if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
+    if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, email])) {
+      return res.status(409).json({ error: 'Este e-mail já tem conta na plataforma.', fields: { email: 'Já tem conta.' } });
+    }
+    await assertCanAddMember(req.user.orgId);
+    const u = await db.tx(async (t) => {
+      const novo = await t.get(
+        `INSERT INTO users (partner_id, org_id, name, email, password_hash, role, is_partner_admin, email_verified_at)
+         VALUES ($1, $2, $3, $4, $5, $6, false, now()) RETURNING id`,
+        [req.partner.id, req.user.orgId, name, email, await hashPassword(req.body.password), role],
+      );
+      // Convite pendente para o mesmo e-mail perde o sentido.
+      await t.run(`DELETE FROM tokens WHERE org_id = $1 AND kind = 'convite' AND email = $2 AND used_at IS NULL`, [req.user.orgId, email]);
+      return novo;
+    });
+    await audit({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name, action: `cadastrou ${name} com senha`, entity: 'pessoa', entityId: u.id, after: { email, papel: role } });
+    res.status(201).json({ ok: true, id: u.id });
   }));
 
   app.delete('/api/team/invites/:id', requireOrg('equipe'), h(async (req, res) => {
