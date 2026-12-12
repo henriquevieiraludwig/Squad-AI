@@ -1,0 +1,117 @@
+/* Modo escuro da aplicação (src/theme.js põe data-theme="dark" no <html> só dentro de /app).
+   Mesmos papéis do tema Papel: tinta vira papel, o ouro continua só no fio, cor de desempenho mantém o sentido. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d1015;
+  --bg-app: #0d1015;
+  --surface: #151a21;
+  --soft: #1d232c;
+  --line: #262d37;
+  --line-strong: #5b6573;
+  --ink: #eef0f3;
+  --ink-soft: #c9ced6;
+  --ink-faint: #9aa3b0;
+  --forest: #070a0e !important;
+  --forest-2: #10141a !important;
+  --leaf: #e2bb5c !important;
+  --lime: #eef0f3 !important;
+  --lime-hover: #ffffff !important;
+  --on-action: #0b0f14 !important;
+  /* As marcas de parceiro gravam as cores de ação no <html> (src/brand.jsx); no escuro a ação vira papel. */
+  --accent: #c89b2c;
+  --accent-wash: #2a2312;
+  --accent-text: #e2bb5c;
+  --link: #8ab8f0;
+  --on-dark: #ffffff;
+  --on-dark-soft: #a9b0ba;
+  --penn-paper: #151a21;
+  --ok: #6fd69a;
+  --ok-wash: #10301e;
+  --ok-solid: #2fb463;
+  --warn: #f2b25c;
+  --warn-wash: #36270f;
+  --warn-solid: #e08a1e;
+  --danger: #ff8a8a;
+  --danger-wash: #3a1616;
+  --danger-solid: #e5484d;
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+:root[data-theme='dark'] body {
+  background: var(--bg-app);
+  color: var(--ink-soft);
+}
+:root[data-theme='dark'] select.input,
+:root[data-theme='dark'] .sel-trigger {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23c9ced6' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+}
+:root[data-theme='dark'] .sel-pop {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme='dark'] img.logo-img {
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 2px;
+}
+:root[data-theme='dark'] ::selection {
+  background: rgba(200, 155, 44, 0.35);
+}
+
+/* Organograma: caixa em tinta ganha contorno para não sumir no fundo escuro. */
+:root[data-theme='dark'] .org-cor-tinta {
+  stroke: #5b6573;
+  stroke-width: 1.5;
+}
+
+/* Gerado a partir das cores fixas das folhas de estilo (claras) para o par escuro. */
+:root[data-theme='dark'] .btn-danger { border-color: var(--danger-wash); }
+:root[data-theme='dark'] .input::placeholder { color: var(--ink-faint); }
+:root[data-theme='dark'] .chip.is-selected, :root[data-theme='dark'] .chip[aria-pressed='true'] { border-color: var(--line-strong); }
+:root[data-theme='dark'] .pill-neutral { background: var(--soft); }
+:root[data-theme='dark'] .skeleton { background: linear-gradient(90deg, var(--soft) 0%, var(--line) 50%, var(--soft) 100%); }
+:root[data-theme='dark'] .gestor-icon { background: var(--soft); }
+:root[data-theme='dark'] .band-loading { background: var(--soft); }
+:root[data-theme='dark'] .integration.is-connected { border-color: var(--line-strong); }
+:root[data-theme='dark'] .dropzone.has-file { border-color: var(--line-strong); }
+:root[data-theme='dark'] .dash-tile-kpis { background: var(--lime); color: var(--on-action); }
+:root[data-theme='dark'] .seg button.is-on { background: var(--lime); color: var(--on-action); }
+:root[data-theme='dark'] .usage-kpis li { background: var(--soft); }
+:root[data-theme='dark'] .usage-axis { stroke: var(--line); }
+:root[data-theme='dark'] .usage-bar { fill: var(--ink-soft); }
+:root[data-theme='dark'] .usage-label { fill: var(--ink-faint); }
+:root[data-theme='dark'] .usage-tip { background: var(--lime); color: var(--on-action); }
+:root[data-theme='dark'] .ppill { background: var(--soft); }
+:root[data-theme='dark'] .ppill-info { background: var(--soft); }
+:root[data-theme='dark'] .ppill-gold { background: var(--surface); }
+:root[data-theme='dark'] .palert { background: var(--soft); }
+:root[data-theme='dark'] .palert-info { background: var(--soft); }
+:root[data-theme='dark'] .pchip { background: var(--surface); }
+:root[data-theme='dark'] .pkpis li { background: var(--surface); }
+:root[data-theme='dark'] .ptable tbody tr:hover, :root[data-theme='dark'] .ptable tbody tr.is-selected { background: var(--bg-app); }
+:root[data-theme='dark'] .pstep-mark { background: var(--surface); }
+:root[data-theme='dark'] .pcomplete-bar { background: var(--soft); }
+@media (max-width: 900px) { :root[data-theme='dark'] .tabbar { background: var(--surface); } }
+:root[data-theme='dark'] .pconta-qr { background: var(--surface); }
+:root[data-theme='dark'] .pb-canvas { background-color: var(--bg-app); background-image: radial-gradient(circle, #2b323c 1px, transparent 1.2px); }
+:root[data-theme='dark'] .pb-shape { stroke: var(--ink); fill: var(--surface); }
+:root[data-theme='dark'] .pb-decision { fill: var(--accent-wash); }
+:root[data-theme='dark'] .pb-node.on rect.pb-text { stroke: var(--line-strong); }
+:root[data-theme='dark'] div.pb-text { color: var(--ink); }
+:root[data-theme='dark'] div.pb-text.is-empty { color: var(--ink-faint); }
+:root[data-theme='dark'] .pb-agent { background: var(--soft); color: var(--ink-soft); }
+:root[data-theme='dark'] .pb-handle-dot { fill: var(--surface); }
+:root[data-theme='dark'] .pb-resize { fill: var(--surface); }
+:root[data-theme='dark'] .pb-edge-line { stroke: var(--ink); }
+:root[data-theme='dark'] .pb-edge-label-bg { fill: var(--surface); stroke: var(--line-strong); }
+:root[data-theme='dark'] .pb-edge-label { fill: var(--ink); }
+:root[data-theme='dark'] .pb-edit { background: var(--surface); color: var(--ink); }
+:root[data-theme='dark'] .pb-tool { color: var(--ink-soft); }
+:root[data-theme='dark'] .pb-tool:hover { background: var(--soft); }
+:root[data-theme='dark'] .pb-tool.on { background: var(--lime); color: var(--on-action); }
+:root[data-theme='dark'] .pb-color { border: 1px solid var(--line-strong); }
+:root[data-theme='dark'] .pb-color.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+:root[data-theme='dark'] .pb-zoom button:hover { background: var(--soft); }
+:root[data-theme='dark'] .process-thumb { background-color: var(--bg-app); }
+:root[data-theme='dark'] .pt-edge { stroke: var(--ink-faint); }
+:root[data-theme='dark'] .pt-node { fill: var(--surface); stroke: var(--ink); }
+:root[data-theme='dark'] .pt-start, :root[data-theme='dark'] .pt-end { fill: var(--ink); }
+:root[data-theme='dark'] .pt-decision { fill: var(--accent-wash); }

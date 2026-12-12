@@ -1160,6 +1160,20 @@
   font-family: inherit;
   cursor: pointer;
 }
+.side-theme {
+  width: 100%;
+  margin-top: auto;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+.side-theme + .side-collapse {
+  margin-top: 0;
+}
+.side-theme:focus-visible {
+  outline: 2px solid var(--focus, #0b0f14);
+}
 .side-collapse + .sidebar-user {
   margin-top: 0;
 }
@@ -1685,3 +1699,8 @@
 .mapa-modo { margin-left: auto; }
 .org-status { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-height: 4px; margin-bottom: 4px; }
 .org-wrap + .hint { margin-top: 12px; }
+.org-line { stroke: var(--ink-soft); }
+.org-line.is-staff { stroke: var(--line-strong); }
+.side-foot + .side-theme {
+  margin-top: 0;
+}

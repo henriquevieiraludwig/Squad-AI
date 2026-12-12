@@ -10,9 +10,9 @@ export const PENN = { name: 'PENN App', parent: 'EC11', parentFull: 'EC11 Inteli
 export function PennSymbol({ size = 28, ink = 'currentColor', title }) {
   return (
     <svg width={size * 0.8} height={size} viewBox="0 0 32 40" role={title ? 'img' : undefined} aria-hidden={title ? undefined : 'true'} aria-label={title}>
-      <rect x="0" y="0" width="9" height="28" fill={ink} />
-      <path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill={ink} />
-      <rect x="12" y="7" width="7" height="7" rx="3.5" fill="var(--penn-paper, #fff)" />
+      <rect x="0" y="0" width="9" height="28" style={{ fill: ink }} />
+      <path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" style={{ fill: ink }} />
+      <rect x="12" y="7" width="7" height="7" rx="3.5" style={{ fill: 'var(--penn-paper, #fff)' }} />
       <rect x="0" y="33" width="32" height="7" fill="#C89B2C" />
     </svg>
   );
@@ -20,12 +20,12 @@ export function PennSymbol({ size = 28, ink = 'currentColor', title }) {
 
 // Nome completo: "PENN" em peso 700 e "App" em peso leve, sempre juntos.
 export function PennLogo({ size = 28, to, onDark = false, className = '' }) {
-  const ink = onDark ? '#FFFFFF' : '#0B0F14';
+  const ink = onDark ? '#FFFFFF' : 'var(--ink, #0B0F14)';
   const body = (
     <>
       <PennSymbol size={size} ink={ink} />
       <span className="penn-wordmark" style={{ fontSize: size * 0.72, color: ink }}>
-        <strong>PENN</strong> <span style={{ color: onDark ? '#A9B0BA' : '#5C6572' }}>App</span>
+        <strong>PENN</strong> <span style={{ color: onDark ? '#A9B0BA' : 'var(--ink-faint, #5C6572)' }}>App</span>
       </span>
     </>
   );
@@ -41,8 +41,8 @@ export function PennLogo({ size = 28, to, onDark = false, className = '' }) {
 // Assinatura da empresa mãe (em texto até o logotipo oficial da EC11 ser enviado).
 export function Ec11Signature({ onDark = false }) {
   return (
-    <span className="ec11-sign" style={{ color: onDark ? '#A9B0BA' : '#5C6572' }}>
-      Uma solução <strong style={{ color: onDark ? '#FFFFFF' : '#0B0F14' }}>EC11</strong> Inteligência Estratégica
+    <span className="ec11-sign" style={{ color: onDark ? '#A9B0BA' : 'var(--ink-faint, #5C6572)' }}>
+      Uma solução <strong style={{ color: onDark ? '#FFFFFF' : 'var(--ink, #0B0F14)' }}>EC11</strong> Inteligência Estratégica
     </span>
   );
 }

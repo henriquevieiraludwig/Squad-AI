@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import './styles/global.css';
+import './styles/dark.css';
 import App from './App.jsx';
 import { AuthProvider } from './auth.jsx';
 import { BrandProvider } from './brand.jsx';

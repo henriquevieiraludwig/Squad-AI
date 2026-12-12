@@ -6,6 +6,7 @@ import { can, useAuth } from '../../../auth.jsx';
 import { PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import Select from '../../../components/Select.jsx';
+import { TEMAS, useTema } from '../../../theme.js';
 
 const baixar = (nome, dados) => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' }));
@@ -278,12 +279,34 @@ function Privacidade({ user, notify }) {
   );
 }
 
+// Aparência: claro, escuro ou igual ao sistema (vale neste navegador).
+function Aparencia() {
+  const { tema, setTema } = useTema();
+  return (
+    <section className="panel" aria-labelledby="aparencia-title">
+      <div className="panel-head">
+        <h2 id="aparencia-title">Aparência</h2>
+      </div>
+      <div className="segmented" role="radiogroup" aria-label="Tema">
+        {TEMAS.map((t) => (
+          <label key={t.id} className={tema === t.id ? 'is-on' : ''}>
+            <input type="radio" name="tema" value={t.id} checked={tema === t.id} onChange={() => setTema(t.id)} />
+            {t.label}
+          </label>
+        ))}
+      </div>
+      <p className="hint">Vale neste navegador. "Igual ao sistema" acompanha o modo claro ou escuro do computador ou do celular.</p>
+    </section>
+  );
+}
+
 export default function Conta({ notify }) {
   const { user, refresh } = useAuth();
   if (!user) return null;
   return (
     <>
       <PageHead title="Minha conta" lede={`${user.name} · ${user.email} · ${user.roleLabel}`} />
+      <Aparencia />
       <DuasEtapas user={user} notify={notify} refresh={refresh} />
       <Privacidade user={user} notify={notify} />
     </>
