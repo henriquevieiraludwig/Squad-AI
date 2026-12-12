@@ -300,7 +300,14 @@ describe('console da plataforma: só o proprietário; EC11 só por is_studio', (
     assert.equal((await solto.get(`/api/platform/orgs/${clienteOrg}/acessos`)).status, 403);
     assert.equal((await solto.get('/api/platform/partners')).status, 403);
     assert.equal((await solto.post('/api/platform/partners', { name: 'X', slug: 'xis', adminEmail: 'x@x.com' })).status, 403);
-    assert.equal((await solto.post('/api/platform/my-company', { name: 'Outra EC11' })).status, 403);
+    // Uma só EC11: o segundo administrador não cria outra empresa (409) e nada é criado.
+    const antes = (await P.db.get('SELECT COUNT(*)::int AS n FROM organizations')).n;
+    const mc = await solto.post('/api/platform/my-company', { name: 'Outra EC11' });
+    assert.equal(mc.status, 409);
+    assert.match(mc.body.error, /A EC11 já existe/);
+    assert.equal((await P.db.get('SELECT COUNT(*)::int AS n FROM organizations')).n, antes);
+    assert.equal((await P.db.get('SELECT COUNT(*)::int AS n FROM organizations WHERE is_studio')).n, 1);
+    assert.equal((await solto.get('/api/auth/me')).body.user.orgId, null);
     assert.equal((await solto.post('/api/partner/me/team', { email: 'y@ec11.com' })).status, 403);
     // O proprietário continua com o console.
     assert.equal((await implantador.get('/api/platform/partners')).status, 200);
