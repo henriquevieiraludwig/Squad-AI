@@ -175,7 +175,8 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     const afeta = AREA_BY_ID.financeiro.afeta;
     for (const id of AREA_IDS) {
       if (id === 'financeiro') continue;
-      assert.equal(nivel[id], afeta.includes(id) ? 'indicadores' : 'nada', `área ${id}`);
+      // Área sem acesso nem aparece na lista (fica 'nada').
+      assert.equal(nivel[id] ?? 'nada', afeta.includes(id) ? 'indicadores' : 'nada', `área ${id}`);
     }
     // Registros de outra área: não revela que existem.
     const outra = AREA_IDS.find((id) => id !== 'financeiro' && !afeta.includes(id));
