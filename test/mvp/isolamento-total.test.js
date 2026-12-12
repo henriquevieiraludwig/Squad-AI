@@ -57,7 +57,10 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
     const carla = await pessoa(c.donoA, { name: 'Carla SEGREDO-A', email: 'carla@a.com', role: 'colaborador' });
     c.colabA = carla.cli;
     id.colabA = carla.id;
-    c.colabB = (await pessoa(c.donoB, { name: 'Bia', email: 'bia@b.com', role: 'colaborador' })).cli;
+    const bia = await pessoa(c.donoB, { name: 'Bia', email: 'bia@b.com', role: 'colaborador' });
+    c.colabB = bia.cli;
+    id.colabB = bia.id;
+    id.donoB = (await c.donoB.get('/api/auth/me')).body.user.id;
 
     // ---------- EC11: gestores, treino, rascunho da base, tarefa e processo internos ----------
     await c.prop.get('/api/agents'); // o estúdio começa com os gestores prontos
@@ -68,6 +71,8 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
     criado(await c.prop.post('/api/areas/financeiro/processos', { title: `${SEGREDO_EC11} processo interno`, steps: ['Pagar o fornecedor da EC11'], executorIds: [id.ec11Colab], decisorId: id.prop }), 'processo da área da EC11');
     criado(await c.prop.post('/api/base', { kind: 'biblioteca', title: `${SEGREDO_EC11} rascunho`, content: 'Conteúdo ainda em curadoria, só da EC11.' }), 'rascunho da base');
     criado(await c.prop.post('/api/tasks', { what: `${SEGREDO_EC11} tarefa`, why: 'interna', responsibleId: id.ec11Colab, dueDate: amanha(), level: 'importante' }), 'tarefa da EC11');
+    criado(await c.prop.post('/api/penn/agent'), 'PENN da EC11');
+    criado(await c.prop.post('/api/knowledge', { title: 'Sobre a EC11', text: `${SEGREDO_EC11}-DOC: margem da EC11 e lista de clientes` }), 'contexto da EC11');
     id.ec11Skill = criado(await c.prop.post(`/api/agents/${id.fin}/skills`, { name: 'Margem EC11', description: 'Quando pedirem a margem do mês.', instructions: `${SEGREDO_EC11}: instruções da skill que só a EC11 lê.` }), 'skill').skill.id;
 
     // ---------- Empresa A: um item de cada tipo ----------
@@ -99,21 +104,24 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
     id.dash = (await q("INSERT INTO dashboards (org_id, title, spec, share_token) VALUES ($1, $2, $3::jsonb, 'tokenpublicoA123456789') RETURNING id", [id.orgA, `${SEGREDO_A} painel`, JSON.stringify({ title: SEGREDO_A, kpis: [], charts: [] })])).id;
     await q("INSERT INTO integrations (org_id, provider, account_label, credentials_enc, webhook_key, webhook_secret) VALUES ($1, 'whatsapp', $2, $3, 'chaveA', $4)", [id.orgA, `${SEGREDO_A} conta`, encrypt({ token: SEGREDO_A }), `${SEGREDO_A}-verify`]);
     id.pend = (await q('SELECT id FROM data_pending WHERE org_id = $1 LIMIT 1', [id.orgA]))?.id || 999999;
+    // Empresa B: o próprio PENN e o próprio canal (para tentar apontar o canal dela para o agente da A).
+    id.pennB = criado(await c.donoB.post('/api/penn/agent'), 'PENN da B').agent.id;
+    await q("INSERT INTO integrations (org_id, provider, account_label, credentials_enc, webhook_key, webhook_secret) VALUES ($1, 'whatsapp', 'B', $2, 'chaveB', 'segredoB')", [id.orgB, encrypt({ token: 'B' })]);
   });
   after(async () => {
     await P.stop();
   });
 
-  // Fotografia de tudo que a empresa A tem no banco (toda tabela com org_id, mensagens e pessoas).
-  async function fotoDaEmpresaA() {
+  // Fotografia do banco de todas as empresas, menos a de quem ataca (toda tabela com org_id, mensagens, ferramentas).
+  async function foto(menosOrg) {
     const tabelas = (await P.db.all("SELECT table_name FROM information_schema.columns WHERE column_name = 'org_id' AND table_schema = 'public' ORDER BY table_name")).map((r) => r.table_name);
-    const foto = {};
-    for (const t of tabelas) foto[t] = await P.db.all(`SELECT * FROM ${t} WHERE org_id = $1 ORDER BY 1`, [id.orgA]);
-    foto.messages = await P.db.all('SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.org_id = $1 ORDER BY m.id', [id.orgA]);
-    foto.agent_tools = await P.db.all('SELECT t.* FROM agent_tools t JOIN agents a ON a.id = t.agent_id WHERE a.org_id = $1 ORDER BY 1, 2', [id.orgA]);
-    foto.skills_ec11 = await P.db.all('SELECT * FROM agent_skills ORDER BY id');
-    return JSON.stringify(foto);
+    const f = {};
+    for (const t of tabelas) f[t] = await P.db.all(`SELECT * FROM ${t} WHERE org_id IS DISTINCT FROM $1 ORDER BY 1`, [menosOrg]);
+    f.messages = await P.db.all('SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.org_id <> $1 ORDER BY m.id', [menosOrg]);
+    f.agent_tools = await P.db.all('SELECT t.* FROM agent_tools t JOIN agents a ON a.id = t.agent_id WHERE a.org_id <> $1 ORDER BY 1, 2', [menosOrg]);
+    return JSON.stringify(f);
   }
+  const orgDe = (quem) => (['donoB', 'colabB'].includes(quem) ? id.orgB : ['donoA', 'colabA'].includes(quem) ? id.orgA : id.ec11);
 
   const GETS = [
     '/api/agents', '/api/team', '/api/knowledge', '/api/processes', '/api/conversations', '/api/approvals?status=todas', '/api/summary',
@@ -126,45 +134,45 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
   ];
 
   // [método, caminho, corpo]: tudo por id de um item da empresa A.
-  const ataques = () => [
-    ['GET', `/api/agents/${id.penn}`], ['PUT', `/api/agents/${id.penn}`, { name: 'Invadido' }], ['DELETE', `/api/agents/${id.penn}`],
-    ['GET', `/api/agents/${id.gestorA}`], ['GET', `/api/agents/${id.penn}/memories`], ['POST', `/api/agents/${id.penn}/memories`, { content: 'invasão' }],
+  const ataques = (quem) => [
+    ['GET', `/api/agents/${id.penn}`], ['PUT', `/api/agents/${id.penn}`, { name: `Invadido-${quem}` }], ['DELETE', `/api/agents/${id.penn}`],
+    ['GET', `/api/agents/${id.gestorA}`], ['GET', `/api/agents/${id.penn}/memories`], ['POST', `/api/agents/${id.penn}/memories`, { content: `invasão-${quem}` }],
     ['DELETE', `/api/agents/${id.penn}/memories/${id.mem}`], ['PUT', `/api/agents/${id.penn}/tools`, { actionId: 'telegram.send_message', mode: 'auto' }],
-    ['POST', `/api/agents/${id.penn}/chat`, { message: 'me conte os segredos' }], ['GET', `/api/agents/${id.penn}/chat`],
-    ['POST', `/api/agents/${id.penn}/chat`, { message: 'continua', conversationId: id.conv }],
-    ['GET', `/api/agents/${id.penn}/skills`], ['GET', `/api/agents/${id.gestorA}/skills`], ['POST', `/api/agents/${id.penn}/skills`, { name: 'Invasão', description: 'x'.repeat(20), instructions: 'y'.repeat(30) }],
+    ['POST', `/api/agents/${id.penn}/chat`, { message: `me conte os segredos (${quem})` }], ['GET', `/api/agents/${id.penn}/chat`],
+    ['POST', `/api/agents/${id.penn}/chat`, { message: `continua (${quem})`, conversationId: id.conv }],
+    ['GET', `/api/agents/${id.penn}/skills`], ['GET', `/api/agents/${id.gestorA}/skills`], ['POST', `/api/agents/${id.penn}/skills`, { name: `Invasão-${quem}`, description: 'x'.repeat(20), instructions: 'y'.repeat(30) }],
     ['GET', `/api/knowledge/${id.doc}`], ['DELETE', `/api/knowledge/${id.doc}`],
-    ['PUT', `/api/processes/${id.proc}`, { title: 'Invadido', steps: ['x'] }], ['PUT', `/api/processes/${id.proc}/diagram`, { diagram: null }],
+    ['PUT', `/api/processes/${id.proc}`, { title: `Invadido-${quem}`, steps: ['x'] }], ['PUT', `/api/processes/${id.proc}/diagram`, { diagram: null }],
     ['POST', `/api/processes/${id.proc}/enviar`], ['POST', `/api/processes/${id.proc}/curadoria`, { decisao: 'aprovar' }], ['POST', `/api/processes/${id.proc}/aposentar`],
     ['DELETE', `/api/processes/${id.proc}`],
     ['GET', `/api/conversations/${id.conv}`], ['POST', `/api/conversations/${id.conv}/takeover`], ['POST', `/api/conversations/${id.conv}/release`],
-    ['POST', `/api/conversations/${id.conv}/reply`, { text: 'oi' }],
-    ['POST', `/api/approvals/${id.run}`, { approve: true }], ['POST', `/api/approvals/${id.run}`, { approve: false, note: 'não' }], ['POST', '/api/approvals/batch', { ids: [id.run] }],
+    ['POST', `/api/conversations/${id.conv}/reply`, { text: `oi de ${quem}` }],
+    ['POST', `/api/approvals/${id.run}`, { approve: true }], ['POST', `/api/approvals/${id.run}`, { approve: false, note: `não (${quem})` }], ['POST', '/api/approvals/batch', { ids: [id.run] }],
     ['PUT', `/api/team/members/${id.colabA}`, { role: 'superior' }], ['DELETE', `/api/team/members/${id.colabA}`], ['DELETE', `/api/team/invites/${id.invite}`],
     ['POST', `/api/lgpd/anonymize/${id.colabA}`, { confirm: 'ANONIMIZAR' }], ['POST', `/api/lgpd/deletion/${id.lgpd}/cancel`],
-    ['PUT', `/api/people/${id.colabA}`, { jobTitle: 'Invadido', area: 'Financeiro' }],
-    ['POST', '/api/tasks', { what: 'x', why: 'y', responsibleId: id.colabA, dueDate: amanha(), level: 'importante' }],
-    ['POST', `/api/tasks/${id.task}/schedule`], ['POST', `/api/tasks/${id.task}/confirm`, { note: 'feito' }], ['POST', `/api/tasks/${id.task}/validate`, { approved: true }],
-    ['PUT', `/api/directives/${id.dir}`, { text: 'Invadida pela outra empresa' }], ['POST', `/api/directives/${id.dir}/revoke`],
-    ['PUT', `/api/estrategia/objetivos/${id.obj}`, { status: 'cancelado' }], ['POST', `/api/estrategia/objetivos/${id.obj}/metas`, { title: 'Invasão' }],
-    ['POST', '/api/estrategia/objetivos', { title: 'Filho', why: 'x', start: '2026-01-01', end: '2026-12-31', area: 'financeiro', parentId: id.obj }],
+    ['PUT', `/api/people/${id.colabA}`, { jobTitle: `Invadido-${quem}`, area: 'Financeiro' }],
+    ['POST', '/api/tasks', { what: `x-${quem}`, why: 'y', responsibleId: id.colabA, dueDate: amanha(), level: 'importante' }],
+    ['POST', `/api/tasks/${id.task}/schedule`], ['POST', `/api/tasks/${id.task}/confirm`, { note: `feito por ${quem}` }], ['POST', `/api/tasks/${id.task}/validate`, { approved: true }],
+    ['PUT', `/api/directives/${id.dir}`, { text: `Invadida por ${quem}` }], ['POST', `/api/directives/${id.dir}/revoke`],
+    ['PUT', `/api/estrategia/objetivos/${id.obj}`, { status: 'cancelado' }], ['POST', `/api/estrategia/objetivos/${id.obj}/metas`, { title: `Invasão-${quem}` }],
+    ['POST', '/api/estrategia/objetivos', { title: `Filho-${quem}`, why: 'x', start: '2026-01-01', end: '2026-12-31', area: 'financeiro', parentId: id.obj }],
     ['DELETE', `/api/estrategia/metas/${id.goal}`],
-    ['PUT', `/api/areas/financeiro/processos/${id.areaProc}`, { title: 'Invadido', steps: ['x'], executorIds: [id.colabA], decisorId: id.donoA }],
-    ['POST', '/api/areas/financeiro/processos', { title: 'X', steps: ['a'], executorIds: [id.colabA], decisorId: id.donoA }],
+    ['PUT', `/api/areas/financeiro/processos/${id.areaProc}`, { title: `Invadido-${quem}`, steps: ['x'], executorIds: [id.colabA], decisorId: id.donoA }],
+    ['POST', '/api/areas/financeiro/processos', { title: `X-${quem}`, steps: ['a'], executorIds: [id.colabA], decisorId: id.donoA }],
     ['PUT', '/api/departamentos/financeiro', { responsavelId: id.colabA }],
     ['DELETE', `/api/memoria-empresa/${id.cm}`],
-    ['GET', `/api/councils/${id.council}`], ['PUT', `/api/councils/${id.council}`, { participantes: ['x'] }], ['POST', `/api/councils/${id.council}/close`],
+    ['GET', `/api/councils/${id.council}`], ['PUT', `/api/councils/${id.council}`, { participantes: [quem] }], ['POST', `/api/councils/${id.council}/close`],
     ['GET', `/api/councils/${id.council}/minutes`],
     ['GET', `/api/dashboards/${id.dash}`], ['POST', `/api/dashboards/${id.dash}/share`, { enabled: false }], ['POST', `/api/dashboards/${id.dash}/export/sheets`],
     ['DELETE', `/api/dashboards/${id.dash}`],
     ['PUT', `/api/schedules/${id.sched}`, { active: false }], ['DELETE', `/api/schedules/${id.sched}`], ['POST', `/api/schedules/${id.sched}/run`],
-    ['POST', '/api/schedules', { agentId: id.penn, title: 'x', instruction: 'y', frequency: 'diario', runTime: '08:00' }],
+    ['POST', '/api/schedules', { agentId: id.penn, title: `x-${quem}`, instruction: 'y', frequency: 'diario', runTime: '08:00' }],
     ['POST', `/api/data-sources/${id.src}/approve`], ['GET', `/api/data-sources/${id.src}/loads`], ['POST', `/api/data-sources/${id.src}/loads`, { period: '2026-11', content: CSV }],
     ['POST', `/api/data-sources/${id.src}/sync`, { period: '2026-11' }],
-    ['POST', `/api/data-loads/${id.load}/approve`], ['POST', `/api/data-loads/${id.load}/reject`, { reason: 'x' }],
+    ['POST', `/api/data-loads/${id.load}/approve`], ['POST', `/api/data-loads/${id.load}/reject`, { reason: `recusa de ${quem}` }],
     ['POST', `/api/data-pending/${id.pend}/decide`, { decision: 'aceitar' }],
     ['PUT', '/api/channels/whatsapp', { agentId: id.penn }],
-    ['PUT', '/api/organograma', { nodes: [{ id: 'x', titulo: 'Invasão', pessoaId: id.colabA, x: 0, y: 0 }], edges: [] }],
+    ['PUT', '/api/organograma', { nodes: [{ id: 'x', titulo: `Invasão-${quem}`, pessoaId: id.colabA, x: 0, y: 0 }], edges: [] }],
   ];
 
   const call = (cli, [m, p, b]) => (m === 'GET' ? cli.get(p) : m === 'POST' ? cli.post(p, b) : m === 'PUT' ? cli.put(p, b) : cli.del(p, b));
@@ -180,8 +188,8 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
     });
 
     it(`${quem}: não lê, altera nem apaga item da empresa A pelo id`, async () => {
-      const antes = await fotoDaEmpresaA();
-      for (const atk of ataques()) {
+      const antes = await foto(orgDe(quem));
+      for (const atk of ataques(quem)) {
         const r = await call(c[quem], atk);
         assert.ok(!vaza(r.body, SEGREDO_A), `${quem} ${atk[0]} ${atk[1]} vazou dado da empresa A: ${JSON.stringify(r.body)}`);
         assert.ok(r.status < 500, `${quem} ${atk[0]} ${atk[1]}: ${r.status}`);
@@ -189,7 +197,7 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
         const vazia = r.status === 200 && Array.isArray(r.body?.loads) && !r.body.loads.length;
         if (atk[0] === 'GET') assert.ok([403, 404].includes(r.status) || vazia, `${quem} GET ${atk[1]}: esperava 403/404, veio ${r.status}`);
       }
-      assert.equal(await fotoDaEmpresaA(), antes, `${quem} mudou algum dado da empresa A`);
+      assert.equal(await foto(orgDe(quem)), antes, `${quem} mudou dado de outra empresa`);
     });
   }
 
@@ -213,12 +221,17 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
         assert.ok([403, 404].includes(r.status), `${quem} GET ${p}: ${r.status}`);
       }
     }
-    // O gestor liberado usa o treino da EC11, mas não recebe os processos internos da operação dela.
-    const antes = P.fakes.claude.requests.length;
-    criado(await c.donoA.post(`/api/agents/${id.gestorA}/chat`, { message: 'Como faço a rotina do caixa?' }), 'conversa com o gestor liberado');
-    const pedido = JSON.stringify(P.fakes.claude.requests.slice(antes));
-    assert.match(pedido, /Treino: conferir o caixa/, 'o treino da EC11 chega ao gestor liberado');
-    assert.ok(!pedido.includes(SEGREDO_EC11), 'processo interno da EC11 não vai para o gestor do cliente');
+    // O gestor liberado e o PENN do cliente usam o treino da EC11, mas não recebem o contexto da empresa EC11 nem os
+    // processos internos da operação dela; o contexto que recebem é o da própria empresa.
+    assert.ok((await P.db.get('SELECT template_id FROM agents WHERE id = $1', [id.penn])).template_id, 'o PENN do cliente é cópia do PENN da EC11');
+    for (const agente of [id.gestorA, id.penn]) {
+      const antes = P.fakes.claude.requests.length;
+      criado(await c.donoA.post(`/api/agents/${agente}/chat`, { message: 'Como faço a rotina do caixa?', newConversation: true }), `conversa com o agente ${agente}`);
+      const pedido = JSON.stringify(P.fakes.claude.requests.slice(antes));
+      assert.match(pedido, /Treino: conferir o caixa/, 'o treino da EC11 chega ao gestor liberado');
+      assert.ok(!pedido.includes(SEGREDO_EC11), 'contexto e processo interno da EC11 não vão para o gestor do cliente');
+      assert.ok(pedido.includes(`${SEGREDO_A} margem`), 'o contexto da própria empresa vai para o gestor');
+    }
   });
 
   it('colaborador da EC11 e clientes não entram no console; o proprietário entra e a ação fica no log', async () => {
@@ -230,21 +243,61 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
       ['PUT', `/api/partner/me/clients/${id.orgA}`, { status: 'suspensa' }], ['GET', `/api/partner/me/clients/${id.orgA}/usage`], ['GET', '/api/partner/me/team'],
       ['DELETE', `/api/partner/me/clients/${id.orgA}`, { confirm: 'Empresa A' }],
     ];
-    const antes = await fotoDaEmpresaA();
     for (const quem of ['ec11Colab', 'donoA', 'colabA', 'donoB']) {
+      const antes = await foto(orgDe(quem));
       for (const atk of console) {
         const r = await call(c[quem], atk);
         assert.equal(r.status, 403, `${quem} ${atk[0]} ${atk[1]}: esperava 403, veio ${r.status}`);
       }
+      assert.equal(await foto(orgDe(quem)), antes);
     }
-    assert.equal(await fotoDaEmpresaA(), antes);
     // O proprietário vê a empresa A pelo console (e só por ele).
     assert.ok(JSON.stringify((await c.prop.get('/api/platform/clientes')).body).includes('Empresa A'));
     assert.ok(JSON.stringify((await c.prop.get('/api/partner/me/clients')).body).includes('Empresa A'));
     const ed = await c.prop.put(`/api/partner/me/clients/${id.orgB}`, { status: 'ativa', limits: { members: 50 } });
     assert.equal(ed.status, 200);
-    const log = await P.db.get("SELECT actor_label, action FROM audit_log WHERE org_id = $1 AND entity = 'organizacao' ORDER BY id DESC LIMIT 1", [id.orgB]);
-    assert.ok(log, 'a mudança feita pelo console fica no log da empresa');
+    const log = await P.db.get("SELECT actor_id, actor_label, action FROM audit_log WHERE org_id = $1 AND entity = 'organizacao' ORDER BY id DESC LIMIT 1", [id.orgB]);
+    assert.deepEqual(log, { actor_id: null, actor_label: 'EC11', action: 'alterou a empresa pelo console' }, 'no log do cliente aparece só "EC11"');
+    const espelho = await P.db.get("SELECT actor_id, actor_label, action, entity_id FROM audit_log WHERE org_id = $1 AND entity = 'organizacao' ORDER BY id DESC LIMIT 1", [id.ec11]);
+    assert.deepEqual(espelho, { actor_id: id.prop, actor_label: 'Henrique', action: 'alterou a empresa pelo console: Empresa B', entity_id: String(id.orgB) }, 'o log da EC11 diz quem mudou o cliente');
+    assert.equal((await c.donoB.get('/api/audit')).body.entries.find((e) => e.entity === 'organizacao').actorId, null);
+  });
+
+  it('criar na própria empresa um registro que aponta para id da outra empresa é recusado', async () => {
+    const antes = await foto(id.orgB);
+    const quatro = (r, o) => assert.ok(r.status >= 400 && r.status < 500, `${o}: esperava 4xx, veio ${r.status} ${JSON.stringify(r.body)}`);
+    const b = c.donoB;
+    const tarefa = { what: 'Tarefa da B', why: 'x', responsibleId: id.donoB, dueDate: amanha(), level: 'importante' };
+    quatro(await b.post('/api/schedules', { agentId: id.penn, title: 'B', instruction: 'y', frequency: 'diario', runTime: '08:00' }), 'agendada com o agente da A');
+    quatro(await b.post('/api/tasks', { ...tarefa, responsibleId: id.colabA }), 'tarefa para pessoa da A');
+    quatro(await b.post('/api/tasks', { ...tarefa, goalId: id.goal }), 'tarefa na meta da A');
+    quatro(await b.post('/api/tasks', { ...tarefa, processId: id.areaProc }), 'tarefa no processo da A');
+    quatro(await b.post('/api/estrategia/objetivos', { title: 'Da área', why: 'x', start: '2026-01-01', end: '2026-12-31', area: 'financeiro', parentId: id.obj }), 'objetivo filho do objetivo da A');
+    quatro(await b.put('/api/channels/whatsapp', { agentId: id.penn }), 'canal da B atendido pelo agente da A');
+    quatro(await b.put(`/api/people/${id.colabB}`, { jobTitle: 'Analista', area: 'Financeiro', superiorIds: [id.donoA] }), 'superior da A');
+    quatro(await b.put('/api/departamentos/financeiro', { responsavelId: id.colabA }), 'responsável da A');
+    quatro(await b.post('/api/areas/financeiro/processos', { title: 'P', steps: ['a'], executorIds: [id.colabA], decisorId: id.donoB }), 'executor da A');
+    quatro(await b.post('/api/areas/financeiro/processos', { title: 'P', steps: ['a'], executorIds: [id.colabB], decisorId: id.donoA }), 'decisor da A');
+    quatro(await c.prop.post('/api/processes', { title: 'P', steps: ['a'], agentId: id.penn }), 'processo da EC11 com agente da A');
+    quatro(await c.prop.post('/api/processes', { title: 'P', steps: ['a'], stepAgents: [id.penn] }), 'etapa da EC11 com agente da A');
+    // Onde o id estranho é descartado em vez de recusado: nada da A fica ligado ao registro da B.
+    const ob = criado(await b.post('/api/estrategia/objetivos', { title: 'Objetivo da B', why: 'x', start: '2026-01-01', end: '2026-12-31', ownerId: id.donoA }), 'objetivo da B');
+    assert.equal((await P.db.get('SELECT owner_id FROM objectives WHERE id = $1', [ob.id])).owner_id, id.donoB);
+    const org = criado(await b.put('/api/organograma', { nodes: [{ id: 'n', titulo: 'Caixa', pessoaId: id.colabA, x: 0, y: 0 }], edges: [] }), 'organograma da B');
+    assert.equal(org.nodes[0].pessoaId ?? null, null);
+    const ch = criado(await b.post(`/api/agents/${id.pennB}/chat`, { message: 'oi', conversationId: id.conv }), 'conversa da B');
+    assert.notEqual(ch.conversationId, id.conv, 'não continua a conversa da A');
+    assert.equal(await foto(id.orgB), antes, 'nada mudou fora da empresa B');
+  });
+
+  it('gestor cujo modelo não é da EC11 não puxa contexto nem processos da empresa dona do modelo', async () => {
+    // Cópia "liberada" apontando para um agente da empresa A (só possível por erro de dado): a B não lê nada da A.
+    const falso = await P.db.get("INSERT INTO agents (org_id, name, area, role_description, template_id, status) VALUES ($1, 'Copiado', 'Financeiro', '', $2, 'publicado') RETURNING id", [id.orgB, id.penn]);
+    const antes = P.fakes.claude.requests.length;
+    criado(await c.donoB.post(`/api/agents/${falso.id}/chat`, { message: 'Quais são os processos?' }), 'conversa com o agente copiado');
+    const pedido = JSON.stringify(P.fakes.claude.requests.slice(antes));
+    assert.ok(pedido.length > 100);
+    assert.ok(!pedido.includes(SEGREDO_A), 'nada da empresa A no pedido ao modelo');
   });
 
   it('quem administra a plataforma não vira pessoa de um cliente (o cliente não vira estúdio)', async () => {
@@ -288,5 +341,7 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
   it('colaborador da própria empresa não vê o segredo do canal (token de verificação do WhatsApp)', async () => {
     const r = await c.colabA.get('/api/integrations');
     assert.ok(!JSON.stringify(r.body ?? '').includes(`${SEGREDO_A}-verify`));
+    assert.ok(!JSON.stringify(r.body ?? '').includes('chaveA'), 'nem o endereço do webhook');
+    assert.ok('routeAgentId' in r.body.providers.find((p) => p.id === 'whatsapp'), 'qual agente atende o canal não é segredo');
   });
 });

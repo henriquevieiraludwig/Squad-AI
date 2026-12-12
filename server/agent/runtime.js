@@ -368,7 +368,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
 
   const [tools, knowledge, memories, others, skills] = await Promise.all([
     enabledTools(agent, partner, fonte.toolsAgentId),
-    knowledgeFor(fonte.knowledgeOrgId, fonte.knowledgeAgentId, { soTreino: fonte.knowledgeOrgId !== orgId }),
+    knowledgeFor(fonte.knowledgeOrgId, fonte.knowledgeAgentId, { soTreino: fonte.knowledgeOrgId !== orgId, docsOrgId: orgId }),
     memoriesFor(agentId, contactKey, orgId),
     db.all("SELECT id, name, area, gestor FROM agents WHERE org_id = $1 AND id <> $2 AND status <> 'retirado' ORDER BY id", [orgId, agentId]),
     skillsDe(fonte.skillsAgentId),

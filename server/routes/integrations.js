@@ -64,8 +64,9 @@ export function registerIntegrationRoutes(app) {
             [req.user.orgId],
           );
         }
-        out.routeAgentId = routes[p.id] || null;
       }
+      // Qual agente atende o canal não é segredo (a tela do agente mostra).
+      if (p.channel && conn) out.routeAgentId = routes[p.id] || null;
       return out;
     }));
     res.json({ providers, actions: actions.map(({ input_schema, ...a }) => a), agents });
