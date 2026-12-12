@@ -7,7 +7,7 @@ Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documenta
 |---|---|---|---|
 | Empresa isolada, equipe e convites | 1 | Existe | `organizations`, `users`, convites; isolamento testado em `test/penn.test.js` (RN-10) e testes antigos |
 | Mapa de responsáveis e superior imediato | 1 | Existe | `users.job_title/area/superior_id`, `/api/people`, tela Equipe |
-| Perfis e permissões | 1 | Existe | EC11: só proprietários (todos administram a plataforma). Cliente: administrador principal, administrador, aprovador e membro; a EC11 define por empresa a matriz perfil × função (`shared/permissoes.js`, `organizations.permissions`, `test/mvp/permissoes.test.js`). Falta a comunicação por pessoa |
+| Perfis e permissões | 1 | Existe | EC11: proprietário (administra clientes e console) e os perfis Superior, Responsável de área e Colaborador (treinam os gestores, sem console). Cliente: Dono, Superior, Responsável de área e Colaborador; a EC11 define por empresa a matriz perfil × função (`shared/permissoes.js`, `organizations.permissions`, `test/mvp/permissoes.test.js`). Falta a comunicação por pessoa |
 | Marca própria e parceiros | 1 | Existe | white label do Squad AI, agora com tokens do PENN |
 | Tokens do PENN no front-end (T-104) | 1 | Existe | `src/styles/global.css`, dashboards claros, logo e ícones |
 | Auditoria imutável | 1 | Existe | `audit_log` com gatilho que nega UPDATE/DELETE; `server/audit.js`; tela Auditoria |
