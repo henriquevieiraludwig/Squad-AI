@@ -5,7 +5,8 @@
 export class RaciError extends Error {}
 
 const ids = (xs) => (Array.isArray(xs) ? xs.map(Number).filter(Boolean) : []);
-const ehDono = (user) => user?.role === 'owner' || Boolean(user?.isStudio);
+// Dono é o perfil 'owner' da empresa (na EC11, o proprietário); os demais perfis da EC11 não decidem como dono.
+const ehDono = (user) => user?.role === 'owner';
 
 // processo: { executorIds, decisorId, ownerApproval, title }
 export function podeExecutar(processo, responsibleId) {
