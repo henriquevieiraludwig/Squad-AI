@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 function useLoad(path) {
   const [d, setD] = useState(null);
@@ -229,13 +230,13 @@ export function BaseCompartilhada({ notify, user }) {
           {!edit.id && (
             <label className="field">
               <span className="field-label">Tipo</span>
-              <select className="input" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
+              <Select className="input" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
                 {d.tipos.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           <label className="field">

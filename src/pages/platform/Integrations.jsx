@@ -59,6 +59,7 @@ const FAMILY = {
   google: { account: 'Google', members: 'Gmail, Agenda, Drive, Chat, Planilhas, Docs, Apresentações e Formulários' },
 };
 import { can } from '../../auth.jsx';
+import Select from '../../components/Select.jsx';
 
 export default function Integrations({ user, notify, refreshSummary }) {
   const editable = can(user, 'integracoes');
@@ -495,14 +496,14 @@ function ChannelSetup({ p, agents, onRoute, notify }) {
     <div className="channel-setup">
       <div className="field">
         <label htmlFor={`route-${p.id}`}>Agente que responde neste canal</label>
-        <select id={`route-${p.id}`} className="input" value={p.routeAgentId || ''} onChange={(e) => onRoute(Number(e.target.value) || null)}>
+        <Select id={`route-${p.id}`} className="input" value={p.routeAgentId || ''} onChange={(e) => onRoute(Number(e.target.value) || null)}>
           <option value="">Nenhum (mensagens ficam sem resposta)</option>
           {agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name} ({a.area})
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       {p.id === 'whatsapp' && (
         <>

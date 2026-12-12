@@ -4,6 +4,7 @@ import { api } from '../../../api.js';
 import { can } from '../../../auth.jsx';
 import { formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 const brl = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const LOAD_TONE = { pendente: 'warn', aprovada: 'ok', recusada: 'danger' };
@@ -134,13 +135,13 @@ export default function Dados({ user, notify, onChange }) {
           {map.map((row, i) => (
             <div key={i} className="pdepara-row">
               <input className="input" aria-label={`Conta ${i + 1}`} placeholder="Conta (ex.: 3.1.01)" value={row.account} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, account: e.target.value } : x)))} />
-              <select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}>
+              <Select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}>
                 {Object.entries(model.categorias).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
                 ))}
-              </select>
+              </Select>
               {admin && (
                 <button type="button" className="btn btn-ghost btn-sm" aria-label={`Tirar a conta ${i + 1}`} onClick={() => setMap((m) => m.filter((_, j) => j !== i))}>
                   Tirar
@@ -376,13 +377,13 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
               ))}
               <label className="field">
                 <span className="field-label">Regime</span>
-                <select className="input" value={cred.regime} onChange={(e) => setCred((x) => ({ ...x, regime: e.target.value }))}>
+                <Select className="input" value={cred.regime} onChange={(e) => setCred((x) => ({ ...x, regime: e.target.value }))}>
                   {Object.entries(regimes).map(([id, label]) => (
                     <option key={id} value={id}>
                       {label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 Testar e conectar

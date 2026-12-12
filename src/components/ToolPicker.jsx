@@ -1,4 +1,5 @@
 import { PROVIDERS, ACTIONS, connectionFor, defaultMode } from '../../shared/catalog.js';
+import Select from './Select.jsx';
 
 // Escolha das ferramentas que o agente pode usar. "value" é { actionId: 'auto' | 'approval' }.
 export default function ToolPicker({ value, onChange, connected = new Set() }) {
@@ -45,10 +46,10 @@ export default function ToolPicker({ value, onChange, connected = new Set() }) {
                     </span>
                   </label>
                   {value[a.id] && (
-                    <select className="input input-sm" value={value[a.id]} onChange={(e) => setMode(a, e.target.value)} aria-label={`Modo de ${a.label}`}>
+                    <Select className="input input-sm" value={value[a.id]} onChange={(e) => setMode(a, e.target.value)} aria-label={`Modo de ${a.label}`}>
                       <option value="approval">Pede aprovação</option>
                       <option value="auto">Automática</option>
-                    </select>
+                    </Select>
                   )}
                 </li>
               ))}

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { SourceTag } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const PORTA_KIND = { api: 'nativo', planilha: 'importado', pdf: 'extraido' };
@@ -61,13 +62,13 @@ export default function Financeiro({ embedded = false }) {
         {periods.length > 1 && (
           <label className="field fin-period">
             <span className="field-label">Mês</span>
-            <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <Select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
               {periods.map((p) => (
                 <option key={p} value={p}>
                   {mesLabel(p)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
       </PageHead>

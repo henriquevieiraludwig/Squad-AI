@@ -7,6 +7,7 @@ import { api } from '../../../api.js';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import { SWOT, PESTEL } from '../../../../domain/conselho.js';
+import Select from '../../../components/Select.jsx';
 
 const TIPO = {
   fiscal: { label: 'Conselho Fiscal', to: '/app/conselho', lede: 'O fechamento do mês: os números com origem, a discussão e as decisões, que viram tarefas com responsável.', vazio: 'Abra o Conselho do mês que acabou. Os números vêm das cargas aprovadas na Fundação.' },
@@ -177,14 +178,14 @@ function Editor({ id, people, notify, onBack, kind }) {
                 </label>
                 <label className="field">
                   <span className="field-label">Responsável</span>
-                  <select className="input" value={d.responsibleId || ''} onChange={(e) => setDec(i, { responsibleId: Number(e.target.value) || '' })}>
+                  <Select className="input" value={d.responsibleId || ''} onChange={(e) => setDec(i, { responsibleId: Number(e.target.value) || '' })}>
                     <option value="">Escolha</option>
                     {people.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <label className="field">
                   <span className="field-label">Prazo</span>
@@ -192,11 +193,11 @@ function Editor({ id, people, notify, onBack, kind }) {
                 </label>
                 <label className="field">
                   <span className="field-label">Nível</span>
-                  <select className="input" value={d.level} onChange={(e) => setDec(i, { level: e.target.value })}>
+                  <Select className="input" value={d.level} onChange={(e) => setDec(i, { level: e.target.value })}>
                     <option value="critico">Crítico</option>
                     <option value="importante">Importante</option>
                     <option value="rotina">Rotina</option>
-                  </select>
+                  </Select>
                 </label>
                 <label className="field">
                   <span className="field-label">Como (opcional)</span>

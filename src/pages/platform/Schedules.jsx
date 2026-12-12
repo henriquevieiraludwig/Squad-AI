@@ -5,6 +5,7 @@ import { can } from '../../auth.jsx';
 import { IconClock, IconPlus, IconTrash } from '../../components/Icons.jsx';
 import AgentAvatar from '../../components/AgentAvatar.jsx';
 import { PageHead, EmptyState, ErrorState, LoadingRows, formatDate } from './common.jsx';
+import Select from '../../components/Select.jsx';
 
 const FREQ = [
   ['diario', 'Todo dia'],
@@ -222,13 +223,13 @@ function ScheduleDialog({ initial, agents, onClose, onSaved, notify }) {
             </div>
             <div className="field">
               <label htmlFor="s-agent">Agente</label>
-              <select id="s-agent" className="input" value={v.agentId} onChange={(e) => set('agentId', e.target.value)}>
+              <Select id="s-agent" className="input" value={v.agentId} onChange={(e) => set('agentId', e.target.value)}>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.area})
                   </option>
                 ))}
-              </select>
+              </Select>
               {err('agentId')}
             </div>
           </div>

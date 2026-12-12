@@ -5,6 +5,8 @@ import { can } from '../../../auth.jsx';
 import AgentAvatar from '../../../components/AgentAvatar.jsx';
 import { GESTORES } from '../../../../shared/gestores.js';
 import { AutonomyLevel, Pill } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
+import { CARGOS, AREAS_EQUIPE } from '../../../../shared/cargos.js';
 
 const ROLE = { owner: 'Dono', superior: 'Superior', responsavel: 'Responsável de área', colaborador: 'Colaborador' };
 
@@ -55,13 +57,35 @@ export function MapaResponsaveis({ user, notify }) {
                 <tr key={p.id}>
                   <td>{p.name}</td>
                   <td>
-                    <input className="input" value={editing.jobTitle} onChange={(e) => setEditing({ ...editing, jobTitle: e.target.value })} aria-label="Cargo" />
+                    <Select allowCustom placeholder="Escolha o cargo" searchPlaceholder="Buscar ou digitar o cargo…" value={editing.jobTitle || ''} onChange={(e) => setEditing({ ...editing, jobTitle: e.target.value })} aria-label="Cargo">
+                      <option value="">—</option>
+                      {Object.entries(CARGOS).map(([grupo, lista]) => (
+                        <optgroup key={grupo} label={grupo}>
+                          {lista.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </Select>
                   </td>
                   <td>
-                    <input className="input" value={editing.area} onChange={(e) => setEditing({ ...editing, area: e.target.value })} aria-label="Área" />
+                    <Select allowCustom placeholder="Escolha a área" searchPlaceholder="Buscar ou digitar a área…" value={editing.area || ''} onChange={(e) => setEditing({ ...editing, area: e.target.value })} aria-label="Área">
+                      <option value="">—</option>
+                      {[...new Set(AREAS_EQUIPE.map((a) => a.grupo))].map((g) => (
+                        <optgroup key={g} label={g}>
+                          {AREAS_EQUIPE.filter((a) => a.grupo === g).map((a) => (
+                            <option key={a.label} value={a.label}>
+                              {a.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </Select>
                   </td>
                   <td>
-                    <select className="input" value={editing.superiorId || ''} onChange={(e) => setEditing({ ...editing, superiorId: Number(e.target.value) || null })} aria-label="Superior imediato">
+                    <Select className="input" value={editing.superiorId || ''} onChange={(e) => setEditing({ ...editing, superiorId: Number(e.target.value) || null })} aria-label="Superior imediato">
                       <option value="">—</option>
                       {people
                         .filter((x) => x.id !== p.id)
@@ -70,7 +94,7 @@ export function MapaResponsaveis({ user, notify }) {
                             {x.name}
                           </option>
                         ))}
-                    </select>
+                    </Select>
                   </td>
                   <td>
                     <textarea className="input" rows={2} value={editing.responsibilities || ''} onChange={(e) => setEditing({ ...editing, responsibilities: e.target.value })} aria-label="Responsabilidades" placeholder="Ex.: fecha o caixa; aprova compras até R$ 2 mil" />

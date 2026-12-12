@@ -4,6 +4,7 @@ import { api } from '../../../api.js';
 import { can } from '../../../auth.jsx';
 import { ErrorState, LoadingRows, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 const tone = (p) => (p >= 80 ? 'ok' : p >= 40 ? 'warn' : 'neutral');
 
@@ -111,13 +112,13 @@ function NewFragment({ onSaved, notify }) {
   }
   return (
     <form className="pinline-form" onSubmit={save}>
-      <select className="input" value={chapter} onChange={(e) => setChapter(e.target.value)} aria-label="Capítulo">
+      <Select className="input" value={chapter} onChange={(e) => setChapter(e.target.value)} aria-label="Capítulo">
         {Array.from({ length: 9 }, (_, i) => (
           <option key={i} value={i + 1}>
             Capítulo {i + 1}
           </option>
         ))}
-      </select>
+      </Select>
       <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Acrescentar ao capítulo" aria-label="Texto do fragmento" />
       <button className="btn btn-secondary" type="submit" disabled={text.trim().length < 5}>
         Acrescentar

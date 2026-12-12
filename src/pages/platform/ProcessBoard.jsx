@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api } from '../../api.js';
 import { NODE_TYPES, NOTE_COLORS, diagramFromSteps, stepsFromDiagram } from '../../../shared/fluxograma.js';
 import './process-board.css';
+import Select from '../../components/Select.jsx';
 
 const GRID = 10;
 const snap = (v) => Math.round(v / GRID) * GRID;
@@ -706,14 +707,14 @@ export default function ProcessBoard({ process, agents = [], editable, onClose, 
                 {selectedNode.type === 'step' && agents.length > 0 && (
                   <label className="field">
                     <span className="label">Gestor que faz esta etapa</span>
-                    <select className="input" value={selectedNode.agentId || ''} onChange={(e) => updateNode(selectedNode.id, { agentId: e.target.value ? Number(e.target.value) : undefined })}>
+                    <Select className="input" value={selectedNode.agentId || ''} onChange={(e) => updateNode(selectedNode.id, { agentId: e.target.value ? Number(e.target.value) : undefined })}>
                       <option value="">Quem segue o processo</option>
                       {agents.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 )}
                 {selectedNode.type === 'note' && (

@@ -5,6 +5,7 @@ import { api } from '../../../api.js';
 import { can, useAuth } from '../../../auth.jsx';
 import { PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 const baixar = (nome, dados) => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' }));
@@ -196,14 +197,14 @@ function Privacidade({ user, notify }) {
           <h3 className="psection-title">Anonimizar quem saiu da empresa</h3>
           <p className="muted">Nome e e-mail somem e o acesso cai. As tarefas e a auditoria ficam, sem identificar a pessoa. Não tem volta.</p>
           <div className="pconta-linha">
-            <select className="input" aria-label="Pessoa" value={anon.id} onChange={(e) => setAnon({ ...anon, id: e.target.value })}>
+            <Select className="input" aria-label="Pessoa" value={anon.id} onChange={(e) => setAnon({ ...anon, id: e.target.value })}>
               <option value="">Escolha a pessoa</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
             <input className="input" aria-label="Confirmação" placeholder="Digite ANONIMIZAR" value={anon.confirm} onChange={(e) => setAnon({ ...anon, confirm: e.target.value })} />
             <button className="btn btn-secondary btn-sm" disabled={!anon.id || anon.confirm !== 'ANONIMIZAR'}>
               Anonimizar

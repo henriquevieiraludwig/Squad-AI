@@ -13,6 +13,7 @@ import {
   LoadingRows,
   formatDate,
 } from "./common.jsx";
+import Select from '../../components/Select.jsx';
 
 const toForm = (p) => ({
   ...p,
@@ -559,7 +560,7 @@ function ProcessDialog({ initial, agents, onClose, onSaved, notify }) {
             </div>
             <div className="field">
               <label htmlFor="p-agent">Quem segue</label>
-              <select
+              <Select
                 id="p-agent"
                 className="input"
                 value={v.agentId}
@@ -571,7 +572,7 @@ function ProcessDialog({ initial, agents, onClose, onSaved, notify }) {
                     {a.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
           <div className="field">
@@ -631,7 +632,7 @@ function ProcessDialog({ initial, agents, onClose, onSaved, notify }) {
                     }
                   />
                   {agents.length > 1 && (
-                    <select
+                    <Select
                       className="input step-agent"
                       value={v.stepAgents[i] || ""}
                       onChange={(e) => setStepAgent(i, e.target.value)}
@@ -643,7 +644,7 @@ function ProcessDialog({ initial, agents, onClose, onSaved, notify }) {
                           {a.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
                   <button
                     type="button"

@@ -10,6 +10,7 @@ import Financeiro from './Financeiro.jsx';
 import Plano from './Plano.jsx';
 import TestChat from '../TestChat.jsx';
 import { Estrategia, ProcessosArea, AtencaoArea, PainelDono } from './Organizacao.jsx';
+import Select from '../../../components/Select.jsx';
 
 const ABAS = [
   { id: 'bi', label: 'BI' },
@@ -250,10 +251,10 @@ function AbaConfig({ area, notify }) {
     <form className="panel area-config" onSubmit={salvar}>
       <label className="field">
         <span className="field-label">Rigor de prova</span>
-        <select className="input" value={s.rigor} onChange={(e) => setS({ ...s, rigor: e.target.value })}>
+        <Select className="input" value={s.rigor} onChange={(e) => setS({ ...s, rigor: e.target.value })}>
           <option value="padrao">Padrão (régua da tarefa)</option>
           <option value="reforcado">Reforçado (sempre com evidência)</option>
-        </select>
+        </Select>
       </label>
       <label className="check">
         <input type="checkbox" checked={s.evidenceRequired} onChange={(e) => setS({ ...s, evidenceRequired: e.target.checked })} /> Exigir anexo ao confirmar
@@ -270,14 +271,14 @@ function AbaConfig({ area, notify }) {
           <div key={i} className="area-livre">
             <input className="input" aria-label="Nome do indicador" value={k.label} maxLength={60} onChange={(e) => muda(i, 'label', e.target.value)} />
             {temFontes && (
-              <select className="input" aria-label="Fonte do indicador" value={k.fonte || ''} onChange={(e) => muda(i, 'fonte', e.target.value || null)}>
+              <Select className="input" aria-label="Fonte do indicador" value={k.fonte || ''} onChange={(e) => muda(i, 'fonte', e.target.value || null)}>
                 <option value="">Sem fonte ainda</option>
                 {Object.entries(fontes).map(([id, label]) => (
                   <option key={id} value={id}>
                     Soma de {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLivres((l) => l.filter((_, j) => j !== i))}>
               Remover

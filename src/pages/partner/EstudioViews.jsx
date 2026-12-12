@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { PageHead, SearchInput, EmptyState } from '../platform/common.jsx';
+import Select from '../../components/Select.jsx';
 
 // Acessos de um cliente, definidos pela EC11: quais gestores ele recebe e o que cada perfil pode fazer.
 // O cliente não vê esta tela nem a matriz; ele só percebe o que está liberado para ele.
@@ -248,7 +249,7 @@ export function Pessoas({ notify }) {
                         </span>
                       </td>
                       <td>
-                        <select className="input" aria-label={`Empresa de destino de ${u.name}`} value={d.orgId || ''} onChange={(e) => set({ orgId: e.target.value })}>
+                        <Select className="input" aria-label={`Empresa de destino de ${u.name}`} value={d.orgId || ''} onChange={(e) => set({ orgId: e.target.value })}>
                           <option value="">Escolha…</option>
                           {orgs
                             .filter((o) => o.id !== u.orgId)
@@ -257,17 +258,17 @@ export function Pessoas({ notify }) {
                                 {o.name}
                               </option>
                             ))}
-                        </select>
+                        </Select>
                         {orgs.find((o) => o.id === Number(d.orgId))?.isStudio ? (
                           <span className="muted cell-sub">Entra como proprietário da EC11</span>
                         ) : (
-                          <select className="input" aria-label={`Perfil de ${u.name}`} value={d.role || 'superior'} onChange={(e) => set({ role: e.target.value })} style={{ marginTop: 6 }}>
+                          <Select className="input" aria-label={`Perfil de ${u.name}`} value={d.role || 'superior'} onChange={(e) => set({ role: e.target.value })} style={{ marginTop: 6 }}>
                             {PAPEIS.map(([v, l]) => (
                               <option key={v} value={v}>
                                 {l}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         )}
                       </td>
                       <td className="num">

@@ -115,7 +115,9 @@ export const AREA_BY_ID = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a]));
 export const AREA_IDS = AREAS_PENN.map((a) => a.id);
 
 // Mapa de responsáveis grava a área como texto livre ("Operação", "RH"…): traduz para o id do catálogo.
-const ALIAS = { operacao: 'operacoes', operacional: 'operacoes', producao: 'operacoes', rh: 'pessoas', 'recursos humanos': 'pessoas', vendas: 'comercial', financas: 'financeiro', contabil: 'fiscal', contabilidade: 'fiscal', compras: 'estoque', legal: 'juridico' };
+const ALIAS = { operacao: 'operacoes', operacional: 'operacoes', producao: 'operacoes', rh: 'pessoas', 'recursos humanos': 'pessoas', vendas: 'comercial', financas: 'financeiro', contabil: 'fiscal', contabilidade: 'fiscal', compras: 'estoque', legal: 'juridico',
+  // Áreas da lista da Equipe (shared/cargos.js) que caem numa das oito.
+  atendimento: 'comercial', 'sucesso do cliente': 'comercial', 'pos-venda': 'comercial', controladoria: 'financeiro', tesouraria: 'financeiro', expedicao: 'estoque', logistica: 'operacoes', manutencao: 'operacoes', qualidade: 'operacoes', engenharia: 'operacoes', facilities: 'operacoes', 'seguranca do trabalho': 'pessoas' };
 const chave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 export function areaIdDe(texto) {
   const k = chave(texto);

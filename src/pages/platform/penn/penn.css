@@ -1642,3 +1642,4 @@
 }
 .arq-top { align-items: start; }
 .arq-a0 > .arq-cod { justify-self: start; }
+.ptable .sel-trigger { min-width: 180px; }

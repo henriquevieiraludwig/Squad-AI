@@ -5,6 +5,7 @@ import { can } from '../../../auth.jsx';
 import { ErrorState, LoadingRows, EmptyState } from '../common.jsx';
 import { IconListCheck, IconPlus } from '../../../components/Icons.jsx';
 import { Pill, LEVEL_TONE, TaskStepper } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 const fmtDue = (d) => d.split('-').reverse().slice(0, 2).join('/');
 const FILTERS = [
@@ -95,14 +96,14 @@ export default function Plano({ user, notify }) {
                 {l}
               </button>
             ))}
-            <select className="input pselect" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Filtrar por pessoa">
+            <Select className="input pselect" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Filtrar por pessoa">
               <option value="">Todas as pessoas</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <ul className="pkpis">
@@ -284,14 +285,14 @@ function NewTask({ people, onClose, onCreated, notify }) {
           <div className="pform-2">
             <div className="field">
               <label htmlFor="nt-who">Responsável</label>
-              <select id="nt-who" className="input" value={v.responsibleId} onChange={set('responsibleId')} required>
+              <Select id="nt-who" className="input" value={v.responsibleId} onChange={set('responsibleId')} required>
                 <option value="">Escolha a pessoa</option>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="field">
               <label htmlFor="nt-due">Prazo</label>
@@ -300,11 +301,11 @@ function NewTask({ people, onClose, onCreated, notify }) {
           </div>
           <div className="field">
             <label htmlFor="nt-level">Nível</label>
-            <select id="nt-level" className="input" value={v.level} onChange={set('level')}>
+            <Select id="nt-level" className="input" value={v.level} onChange={set('level')}>
               <option value="critico">Crítico: evidência verificável no ERP ou em documento</option>
               <option value="importante">Importante: declaração com anexo simples</option>
               <option value="rotina">Rotina: confirmação prática</option>
-            </select>
+            </Select>
           </div>
           <div className="field">
             <label htmlFor="nt-how">Como (opcional)</label>

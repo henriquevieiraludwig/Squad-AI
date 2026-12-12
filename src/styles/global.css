@@ -364,12 +364,122 @@ textarea.input {
   line-height: 1.5;
 }
 
-select.input {
+select.input,
+.sel-trigger {
   appearance: none;
   padding-right: 36px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2312251d' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
+}
+
+/* Lista suspensa com busca (src/components/Select.jsx) */
+.sel-trigger {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.sel-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.sel-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sel-value.is-placeholder {
+  color: var(--ink-faint);
+}
+.sel-required {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.sel-pop {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-input);
+  box-shadow: 0 12px 32px rgba(11, 15, 20, 0.14);
+  overflow: hidden;
+}
+.sel-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-faint);
+}
+.sel-search input,
+.sel-search input:focus,
+.sel-search input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+.sel-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  padding: 4px 0;
+}
+.sel-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sel-opt {
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  line-height: 1.35;
+}
+.sel-opt.is-active {
+  background: var(--soft);
+  color: var(--ink);
+}
+.sel-opt.is-selected {
+  font-weight: 600;
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.sel-opt[aria-disabled='true'] {
+  color: var(--ink-faint);
+  cursor: default;
+}
+.sel-opt.is-custom {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.sel-group {
+  padding: 10px 10px 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.sel-empty {
+  padding: 10px;
+  color: var(--ink-faint);
 }
 
 .input[aria-invalid='true'] {

@@ -4,6 +4,7 @@ import { can } from '../../auth.jsx';
 import { PageHead, ErrorState, LoadingRows, formatDate } from './common.jsx';
 import { MapaResponsaveis } from './penn/Mapa.jsx';
 import PasswordField from '../../components/PasswordField.jsx';
+import Select from '../../components/Select.jsx';
 
 const STUDIO_HELP = {
   owner: 'Proprietário: treina os gestores, administra os clientes e o console da EC11.',
@@ -120,13 +121,13 @@ export default function Team({ user, notify }) {
             </div>
             <div className="field">
               <label htmlFor="invite-role">Papel</label>
-              <select id="invite-role" className="input" value={role} onChange={(e) => setRole(e.target.value)}>
+              <Select id="invite-role" className="input" value={role} onChange={(e) => setRole(e.target.value)}>
                 {(data?.inviteRoles || ['colaborador', 'responsavel', 'superior']).map((k) => (
                   <option key={k} value={k}>
                     {data?.roles?.[k] || k}
                   </option>
                 ))}
-              </select>
+              </Select>
               {fields.role && <span className="field-error">{fields.role}</span>}
             </div>
             {modo === 'senha' && <PasswordField id="invite-password" label="Senha inicial" value={senha} onChange={setSenha} error={fields.password} autoComplete="new-password" />}
@@ -182,7 +183,7 @@ export default function Team({ user, notify }) {
                   </span>
                 </div>
                 {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
-                  <select
+                  <Select
                     className="input input-sm"
                     value={m.role}
                     aria-label={`Papel de ${m.name}`}
@@ -193,7 +194,7 @@ export default function Team({ user, notify }) {
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : (
                   <span className="pill pill-neutral">{m.roleLabel}</span>
                 )}

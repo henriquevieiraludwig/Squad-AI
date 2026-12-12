@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import Select from '../../../components/Select.jsx';
 
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const pct = (x) => `${Math.round(Number(x) * 100)}%`;
@@ -97,26 +98,26 @@ function NovaMeta({ objetivo, indicadores, onDone, notify }) {
   return (
     <form className="org-form" onSubmit={salvar}>
       <input className="input" placeholder="Meta (ex.: Faturar R$ 1,2 mi no ano)" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} aria-label="Meta" />
-      <select className="input" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value })} aria-label="Como medir">
+      <Select className="input" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value })} aria-label="Como medir">
         <option value="tarefas">Medir pelas tarefas ligadas</option>
         <option value="indicador">Medir por um indicador</option>
-      </select>
+      </Select>
       {v.kind === 'indicador' && (
         <>
-          <select className="input" value={v.kpi} onChange={(e) => setV({ ...v, kpi: e.target.value })} aria-label="Indicador">
+          <Select className="input" value={v.kpi} onChange={(e) => setV({ ...v, kpi: e.target.value })} aria-label="Indicador">
             <option value="">Escolha o indicador</option>
             {opcoes.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
           <input className="input" type="number" placeholder="Alvo" value={v.target} onChange={(e) => setV({ ...v, target: e.target.value })} aria-label="Alvo" />
           <input className="input" type="number" placeholder="Ponto de partida" value={v.baseline} onChange={(e) => setV({ ...v, baseline: e.target.value })} aria-label="Ponto de partida" />
-          <select className="input" value={v.direction} onChange={(e) => setV({ ...v, direction: e.target.value })} aria-label="Direção">
+          <Select className="input" value={v.direction} onChange={(e) => setV({ ...v, direction: e.target.value })} aria-label="Direção">
             <option value="subir">Quanto maior, melhor</option>
             <option value="descer">Quanto menor, melhor</option>
-          </select>
+          </Select>
         </>
       )}
       <button className="btn btn-secondary btn-sm">Adicionar meta</button>
@@ -156,14 +157,14 @@ function NovoObjetivo({ area, pais, people, onDone, notify }) {
       {area && (
         <label className="field">
           <span className="field-label">Desdobra qual objetivo da empresa?</span>
-          <select className="input" value={v.parentId} onChange={(e) => setV({ ...v, parentId: e.target.value })}>
+          <Select className="input" value={v.parentId} onChange={(e) => setV({ ...v, parentId: e.target.value })}>
             <option value="">Escolha</option>
             {pais.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       <label className="field">
@@ -185,14 +186,14 @@ function NovoObjetivo({ area, pais, people, onDone, notify }) {
         </label>
         <label className="field">
           <span className="field-label">Dono do objetivo</span>
-          <select className="input" value={v.ownerId} onChange={(e) => setV({ ...v, ownerId: e.target.value })}>
+          <Select className="input" value={v.ownerId} onChange={(e) => setV({ ...v, ownerId: e.target.value })}>
             <option value="">Eu</option>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
       {err && (
@@ -518,7 +519,7 @@ export function Departamentos({ notify }) {
                     </label>
                   </td>
                   <td>
-                    <select className="input" value={a.responsavelId || ''} disabled={busy === a.id} onChange={(e) => salvar(a.id, { responsavelId: Number(e.target.value) || null })} aria-label={`Responsável por ${a.label}`}>
+                    <Select className="input" value={a.responsavelId || ''} disabled={busy === a.id} onChange={(e) => salvar(a.id, { responsavelId: Number(e.target.value) || null })} aria-label={`Responsável por ${a.label}`}>
                       <option value="">Sem responsável</option>
                       {d.people.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -526,7 +527,7 @@ export function Departamentos({ notify }) {
                           {p.jobTitle ? ` · ${p.jobTitle}` : ''}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </td>
                   <td>{a.colaboradores}</td>
                 </tr>
@@ -589,14 +590,14 @@ function ProcessoForm({ area, inicial, people, onDone, onCancel, notify }) {
       </fieldset>
       <label className="field">
         <span className="field-label">Quem decide (valida as tarefas do processo)</span>
-        <select className="input" value={v.decisorId} onChange={(e) => setV({ ...v, decisorId: Number(e.target.value) || '' })}>
+        <Select className="input" value={v.decisorId} onChange={(e) => setV({ ...v, decisorId: Number(e.target.value) || '' })}>
           <option value="">Escolha</option>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="check-line">
         <input type="checkbox" checked={v.ownerApproval} onChange={(e) => setV({ ...v, ownerApproval: e.target.checked })} />
