@@ -54,6 +54,7 @@ function view(r, user) {
   return {
     ...t,
     origin: r.origin,
+    area: r.area || null,
     agentName: r.agent_name || null,
     responsibleName: r.responsible_name,
     confirmedByName: r.confirmed_name || null,

@@ -107,8 +107,11 @@ function cenario(nome, criarDono) {
       const areas = (await c.get('/api/areas')).body.areas;
       assert.deepEqual(areas.map((a) => a.id).sort(), ['financeiro', ...AFETA.financeiro].sort());
       assert.ok(areas.every((a) => a.acesso !== 'nada'));
-      // Tarefas: só as do Financeiro.
-      assert.deepEqual((await c.get('/api/tasks')).body.tasks.map((t) => t.id), [ctx.tarefas.fin]);
+      // Tarefas: só as do Financeiro (com a área, para a aba Planos filtrar).
+      const tarefas = (await c.get('/api/tasks')).body.tasks;
+      assert.deepEqual(tarefas.map((t) => t.id), [ctx.tarefas.fin]);
+      assert.equal(tarefas[0].area, 'financeiro');
+      assert.equal(bi.numeros, 'ok');
     });
 
     it('responsável do Comercial: tarefas do Comercial e só os indicadores do Financeiro (sem DRE, cargas nem lançamentos)', async () => {
@@ -170,6 +173,7 @@ function cenario(nome, criarDono) {
       assert.equal((await c.get(`/api/finance/kpis?period=${PERIODO}`)).status, 403, 'colaborador não tem "financeiro" no padrão');
       const bi = (await c.get(`/api/areas/financeiro/bi?period=${PERIODO}`)).body;
       assert.ok(bi.indicadores.every((i) => i.valor === null));
+      assert.equal(bi.numeros, 'sem_acesso', 'a tela explica por que não há número');
       assert.equal((await c.get('/api/data-sources')).status, 403);
     });
   });

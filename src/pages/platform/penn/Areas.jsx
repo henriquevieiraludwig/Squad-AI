@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import { api } from '../../../api.js';
+import { can } from '../../../auth.jsx';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { IconLock } from '../../../components/Icons.jsx';
 import { Pill } from './ui.jsx';
@@ -69,10 +70,19 @@ export function AreasLista() {
   const { d, error } = useAreas();
   if (error) return <ErrorState message={error} onRetry={() => window.location.reload()} />;
   if (!d) return <LoadingRows rows={4} />;
-  const visiveis = d.areas.filter((a) => !a.contratada || a.acesso !== 'nada');
+  // A API já recorta: quem não é dono só recebe as áreas a que tem acesso.
+  const dono = d.posicao === 'dono';
+  const visiveis = d.areas.filter((a) => dono || a.acesso !== 'nada');
   return (
     <>
-      <PageHead title="Áreas" lede='Cada área tem a mesma tela: indicadores, ações, planos, pessoas e agentes, configurações. Indicador sem fonte de dados aparece como "Aguardando fonte".' />
+      <PageHead
+        title={dono ? 'Áreas' : 'Minhas áreas'}
+        lede={
+          dono
+            ? 'Cada área tem a mesma tela: indicadores, ações, planos, pessoas e agentes, configurações. Indicador sem fonte de dados aparece como "Aguardando fonte".'
+            : 'A sua área e, das que afetam a sua, só os indicadores. Indicador sem fonte de dados aparece como "Aguardando fonte".'
+        }
+      />
       <ul className="area-grid">
         {visiveis.map((a) => (
           <AreaCard key={a.id} a={a} />
@@ -95,7 +105,7 @@ function Bloqueada({ area }) {
   );
 }
 
-function AbaBI({ area }) {
+function AbaBI({ area, user }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -105,14 +115,18 @@ function AbaBI({ area }) {
   if (!d) return <LoadingRows rows={2} />;
   return (
     <>
-      {area.id === 'financeiro' && area.acesso !== 'indicadores' ? (
+      {area.id === 'financeiro' && area.acesso !== 'indicadores' && can(user, 'financeiro') ? (
         <Financeiro embedded />
       ) : (
         <section className="panel">
           <div className="panel-head">
             <h2>Indicadores obrigatórios</h2>
           </div>
-          <p className="muted">Definidos pela EC11 para toda empresa. Sem fonte de dados ligada, nenhum número é mostrado.</p>
+          <p className="muted">
+            {d.numeros === 'sem_acesso'
+              ? 'Os números do financeiro aparecem para quem tem acesso a eles. Fale com o responsável pela área se precisar.'
+              : 'Definidos pela EC11 para toda empresa. Sem fonte de dados ligada, nenhum número é mostrado.'}
+          </p>
           <div className="rkpis">
             {d.indicadores.map((k) => (
               <KpiCard key={k.id} k={k} />
@@ -325,12 +339,12 @@ export function AreaPage(shared) {
           </NavLink>
         ))}
       </nav>
-      {atual === 'bi' && <AbaBI area={area} />}
+      {atual === 'bi' && <AbaBI area={area} user={shared.user} />}
       {atual === 'acoes' && <AbaAcoes area={area} />}
       {atual === 'planos' && (
         <>
           <Estrategia area={area} notify={shared.notify} embedded />
-          <Plano user={shared.user} notify={shared.notify} />
+          <Plano user={shared.user} notify={shared.notify} area={area} />
         </>
       )}
       {atual === 'processos' && <ProcessosArea area={area} notify={shared.notify} />}

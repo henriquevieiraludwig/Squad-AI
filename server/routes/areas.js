@@ -1,6 +1,7 @@
 // Áreas (arquitetura dos três andares): uma tela de 5 abas para todas, mudando só os dados.
 // Acesso entre áreas: indicador (agregado com origem) × registro (linha). Regra em domain/acesso.js.
-// Quem não tem acesso a registros de uma área recebe 404 (não revela que existem).
+// Quem não tem o nível pedido numa área recebe 404 em /api/areas/:id/* (o mesmo vale nas rotas de processos e
+// atenção da área). Números do financeiro, em qualquer rota, exigem também a capacidade da matriz (server/escopo.js).
 import { db, json } from '../db.js';
 import { requireOrg } from '../auth.js';
 import { h } from './org.js';
@@ -79,7 +80,8 @@ export function registerAreaRoutes(app) {
     let avisos = [];
     let leitura = null;
     // Número do financeiro: capacidade da matriz e escopo sobre a área (o pode() acima já garante 'indicadores').
-    if (c.area.id === 'financeiro' && (await veFinanceiro(req.user, 'indicadores', c.esc))) {
+    const veNumeros = c.area.id !== 'financeiro' || (await veFinanceiro(req.user, 'indicadores', c.esc));
+    if (c.area.id === 'financeiro' && veNumeros) {
       leitura = await leituraFinanceira(req.user.orgId, periodo);
       kpis = leitura.kpis || {};
       avisos = leitura.avisos || [];
@@ -97,6 +99,8 @@ export function registerAreaRoutes(app) {
       indicadores: c.area.piso.map((p) => indicador({ id: p.id, label: p.label, kpi: kpis[p.id] })),
       livres: limparConfig(cfg?.settings || {}).freeKpis.map((k, i) => indicador({ id: `livre-${i}`, label: k.label, kpi: kpiLivre(k) })),
       avisos,
+      // Sem a capacidade 'financeiro' da matriz, o indicador fica sem número e a tela explica o porquê.
+      numeros: veNumeros ? 'ok' : 'sem_acesso',
     });
   }));
 
