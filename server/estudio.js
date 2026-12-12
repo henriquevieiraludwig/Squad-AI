@@ -17,11 +17,12 @@ export async function isStudioOrg(orgId) {
   return (await studioOrgIds()).includes(Number(orgId));
 }
 
-// Rotas de treino (criar/editar gestor, contexto, processos, skills, memória): só no estúdio.
+// Rotas de treino (criar/editar gestor, contexto, processos, skills, memória): só o proprietário da EC11.
+// Os demais perfis da EC11 usam os gestores como num cliente; não treinam nem liberam.
 // Com a Fase 1 completa ligada (suíte antiga), o comportamento antigo continua.
 export const TREINO_MSG = 'Os gestores são criados e treinados pela EC11. Para pedir um ajuste, fale com a EC11.';
 export function requireStudio(req, res, next) {
-  if (FASE1_LIGADA || req.user?.isStudio) return next();
+  if (FASE1_LIGADA || req.user?.isProprietario) return next();
   return res.status(403).json({ error: TREINO_MSG, code: 'treino_ec11' });
 }
 

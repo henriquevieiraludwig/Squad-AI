@@ -1,6 +1,9 @@
 // Permissões por empresa cliente. A EC11 (empresa mãe) define, para cada cliente, o que cada perfil pode fazer:
-// é a matriz de permissionamento do console. Na EC11 o proprietário pode tudo e os demais perfis seguem o padrão.
-// Sem matriz gravada, vale o padrão abaixo (o mesmo comportamento que os perfis sempre tiveram).
+// é a matriz de permissionamento do console. Sem matriz gravada, vale o padrão abaixo (PADRAO).
+// Na EC11: o proprietário (perfil 'owner' da EC11, user.isProprietario) pode tudo, inclusive "configurar" e a
+// manutenção da plataforma (console, clientes, pessoas, matriz, criar e treinar gestores). Os demais perfis da EC11
+// (superior, responsável, colaborador) seguem exatamente a coluna PADRAO do perfil, sem "configurar": usam a
+// plataforma como o mesmo perfil num cliente, com o mesmo recorte por área (domain/acesso.js).
 
 export const CAPACIDADES = [
   { id: 'conversar', label: 'Conversar com os gestores liberados' },
@@ -56,7 +59,7 @@ export function matrizEfetiva(gravada) {
   return gravada ? limparMatriz(gravada) : limparMatriz(PADRAO);
 }
 
-// Rótulos dos perfis: na EC11 o owner é o Proprietário; no cliente, o Dono.
+// Rótulos dos perfis: na EC11 o owner é o Proprietário (dono da plataforma); no cliente, o Dono da empresa.
 const ROTULOS = { owner: 'Dono', superior: 'Superior', responsavel: 'Responsável de área', colaborador: 'Colaborador' };
 export function rotuloPerfil(role, isStudio) {
   if (isStudio && role === 'owner') return 'Proprietário';

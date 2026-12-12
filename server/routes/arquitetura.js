@@ -19,8 +19,9 @@ const hb = (fn) =>
       throw err;
     }
   });
-// Base compartilhada: só quem trabalha na EC11 escreve e faz a curadoria.
-const soEstudio = (req, res, next) => (req.user?.isStudio ? next() : res.status(403).json({ error: 'A base compartilhada é mantida pela EC11, com curadoria humana.' }));
+// Base compartilhada: só o proprietário da EC11 escreve e faz a curadoria (manutenção da plataforma). Os demais
+// perfis da EC11 leem a base aprovada, como um cliente.
+const soEstudio = (req, res, next) => (req.user?.isProprietario ? next() : res.status(403).json({ error: 'A base compartilhada é mantida pela EC11, com curadoria humana.' }));
 
 const entradaView = (r) => ({ id: r.id, kind: r.kind, kindLabel: TIPOS_BASE[r.kind]?.label, title: r.title, content: r.content, status: r.status, version: r.version, createdBy: r.created_by, createdByName: r.created_by_name || null, approvedByName: r.approved_by_name || null, approvedAt: r.approved_at, updatedAt: r.updated_at });
 
@@ -58,7 +59,7 @@ export function registerArquiteturaRoutes(app) {
               : null,
       })),
       podeEditarMemoria: can(req.user, 'diretrizes'),
-      ec11: Boolean(req.user.isStudio),
+      ec11: Boolean(req.user.isProprietario),
     });
   }));
 
@@ -93,16 +94,16 @@ export function registerArquiteturaRoutes(app) {
   // ---------- Base compartilhada da EC11 ----------
   app.get('/api/base', requireOrg(), h(async (req, res) => {
     const ids = await studioOrgIds();
-    if (!ids.length) return res.json({ entradas: [], tipos: Object.values(TIPOS_BASE), ec11: Boolean(req.user.isStudio) });
+    if (!ids.length) return res.json({ entradas: [], tipos: Object.values(TIPOS_BASE), ec11: Boolean(req.user.isProprietario) });
     const rows = await db.all(
       `SELECT b.*, c.name AS created_by_name, a.name AS approved_by_name FROM shared_base b
          LEFT JOIN users c ON c.id = b.created_by LEFT JOIN users a ON a.id = b.approved_by
-        WHERE b.org_id = ANY($1::int[]) ${req.user.isStudio ? '' : "AND b.status = 'aprovada'"} ORDER BY b.kind, b.status, b.title`,
+        WHERE b.org_id = ANY($1::int[]) ${req.user.isProprietario ? '' : "AND b.status = 'aprovada'"} ORDER BY b.kind, b.status, b.title`,
       [ids],
     );
     // O cliente lê o conteúdo aprovado sem saber quem da EC11 escreveu.
-    const view = (r) => (req.user.isStudio ? entradaView(r) : { ...entradaView(r), createdBy: null, createdByName: null, approvedByName: null });
-    res.json({ entradas: rows.map(view), tipos: Object.values(TIPOS_BASE), ec11: Boolean(req.user.isStudio) });
+    const view = (r) => (req.user.isProprietario ? entradaView(r) : { ...entradaView(r), createdBy: null, createdByName: null, approvedByName: null });
+    res.json({ entradas: rows.map(view), tipos: Object.values(TIPOS_BASE), ec11: Boolean(req.user.isProprietario) });
   }));
 
   app.post('/api/base', requireOrg(), soEstudio, hb(async (req, res) => {

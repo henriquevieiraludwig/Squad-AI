@@ -123,7 +123,8 @@ describe('permissões: EC11 acima dos clientes', () => {
     const meu = (await ec11.get('/api/auth/me')).body.user.orgId;
     assert.equal((await ec11.put(`/api/platform/orgs/${meu}/acessos`, { matriz: {} })).status, 400);
 
-    // Colaborador na EC11: treina os gestores, mas não administra clientes, console nem equipe.
+    // Colaborador na EC11: perfil comum (como num cliente). Não treina gestores, não administra clientes,
+    // console nem equipe: manutenção da plataforma é só do proprietário.
     assert.equal((await ec11.post('/api/team/invites', { email: 'colab@ec11.com', role: 'colaborador' })).status, 201);
     await P.drainJobs();
     const colab = P.client();
@@ -132,7 +133,9 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal(me.role, 'colaborador');
     assert.equal(me.isStudio, true);
     assert.equal(me.isPlatformAdmin, false);
-    assert.ok(me.permissions.includes('configurar'), 'treina os gestores');
+    assert.equal(me.isProprietario, false);
+    assert.ok(!me.permissions.includes('configurar'), 'não treina os gestores');
+    assert.equal((await colab.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
     assert.ok(!me.permissions.includes('equipe'));
     assert.equal((await colab.get('/api/platform/clientes')).status, 403);
     assert.equal((await colab.post('/api/team/invites', { email: 'x@ec11.com', role: 'owner' })).status, 403);
@@ -149,6 +152,9 @@ describe('permissões: EC11 acima dos clientes', () => {
     // Promover a proprietário na EC11 não rebaixa quem já é.
     assert.equal((await ec11.put(`/api/team/members/${colabId}`, { role: 'owner' })).status, 200);
     assert.equal((await ec11.get('/api/auth/me')).body.user.role, 'owner');
-    assert.equal((await colab.get('/api/auth/me')).body.user.isPlatformAdmin, true);
+    const promovido = (await colab.get('/api/auth/me')).body.user;
+    assert.equal(promovido.isPlatformAdmin, true);
+    assert.equal(promovido.isProprietario, true);
+    assert.ok(promovido.permissions.includes('configurar'));
   });
 });

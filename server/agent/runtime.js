@@ -354,8 +354,6 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   if (agent.status === 'retirado') throw new AgentError('Este gestor não está liberado para a empresa. Fale com a EC11.', 403);
   // Gestor liberado pela EC11: instruções, contexto, processos, ferramentas e skills vêm do modelo.
   const fonte = await fonteDoGestor(agent);
-  // Habilidade só é proposta onde há curadoria: no estúdio da EC11 (o cliente não treina gestores).
-  const podeProporHabilidade = fonte.knowledgeOrgId === orgId && (await isStudioOrg(orgId));
   await assertCanRunAgent(orgId);
   const org = await db.get('SELECT name, partner_id FROM organizations WHERE id = $1', [orgId]);
   const partner = await partnerById(org.partner_id);
@@ -365,6 +363,14 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   // Ou quem escreveu agora pela plataforma (por exemplo, conversando na conversa de uma tarefa agendada).
   const userMatch = conv.channel === 'teste' && /^user:(\d+)$/.exec(conv.external_id || '');
   const teamUserId = actorUserId || (userMatch ? Number(userMatch[1]) : null);
+  // Habilidade só é proposta onde há curadoria: no estúdio da EC11 (o cliente não treina gestores) e só na conversa
+  // com um proprietário. Propor habilidade é manutenção da plataforma: o colaborador da EC11 usa o gestor como num
+  // cliente e não alimenta o treino.
+  const podeProporHabilidade =
+    fonte.knowledgeOrgId === orgId &&
+    Boolean(teamUserId) &&
+    (await isStudioOrg(orgId)) &&
+    Boolean(await db.get("SELECT 1 FROM users WHERE id = $1 AND org_id = $2 AND role = 'owner'", [teamUserId, orgId]));
 
   const [tools, knowledge, memories, others, skills] = await Promise.all([
     enabledTools(agent, partner, fonte.toolsAgentId),

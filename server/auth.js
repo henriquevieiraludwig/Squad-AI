@@ -61,15 +61,16 @@ export const ROLES = {
   colaborador: 'Colaborador',
 };
 
-// Permissões: na EC11 (estúdio) o proprietário pode tudo; os demais perfis da EC11 seguem o padrão do perfil e
-// também treinam os gestores ("configurar"), mas não administram clientes nem o console (isso é do proprietário).
-// No cliente, valem a matriz que a EC11 definiu para a empresa (organizations.permissions) ou o padrão de cada
-// perfil (shared/permissoes.js). "configurar" (gestores, dashboards) fica com administradores; o treino dos
-// gestores ainda passa por requireStudio.
+// Permissões. Na EC11 (estúdio) só o proprietário (perfil 'owner' da EC11) mantém a plataforma: pode tudo e
+// "configurar" (gestores, treino, console, matriz dos clientes). Os demais perfis da EC11 (superior, responsável,
+// colaborador) seguem exatamente o padrão do perfil (shared/permissoes.js PADRAO), sem "configurar": usam a
+// plataforma como o mesmo perfil num cliente, sem manutenção. No cliente valem a matriz que a EC11 definiu para a
+// empresa (organizations.permissions) ou o padrão; "configurar" (dashboards da empresa) fica com dono e superior.
+// O treino dos gestores ainda passa por requireStudio (só proprietário).
 export function permissionsFor(role, matriz = null, isStudio = false) {
   if (!role) return [];
   if (isStudio && role === 'owner') return [...IDS, 'configurar'];
-  if (isStudio) return [...(matrizEfetiva(null)[colunaDo(role)] || []), 'configurar'];
+  if (isStudio) return [...(matrizEfetiva(null)[colunaDo(role)] || [])];
   const lista = matrizEfetiva(matriz)[colunaDo(role)] || [];
   return ['owner', 'superior'].includes(normalizarPerfil(role)) ? [...lista, 'configurar'] : lista;
 }
@@ -77,8 +78,13 @@ export const can = (user, perm) => Boolean(user?.orgId) && (user.permissions || 
 
 function shapeUser(row) {
   const studio = Boolean(row.org_id && row.org_is_studio);
-  // Todo proprietário da EC11 faz parte da equipe da plataforma (console, liberação de gestores, matriz).
-  const ec11 = Boolean(studio && row.role === 'owner' && row.partner_is_default);
+  // Proprietário: o perfil 'owner' da EC11. Só ele mantém a plataforma (console, clientes, pessoas, matriz,
+  // gestores). Os demais perfis da EC11 são colaboradores comuns, com as regras do mesmo perfil num cliente.
+  const proprietario = Boolean(studio && row.role === 'owner');
+  // Equipe da plataforma: o proprietário da EC11 (parceiro padrão) ou o administrador do parceiro padrão ainda sem
+  // empresa. Um administrador do parceiro que está na EC11 com outro perfil não leva o console junto.
+  const ec11 = Boolean(proprietario && row.partner_is_default);
+  const adminParceiro = Boolean(row.is_partner_admin && (!studio || proprietario));
   return {
     id: row.id,
     name: row.name,
@@ -90,10 +96,11 @@ function shapeUser(row) {
     orgSlug: row.org_slug || null,
     orgStatus: row.org_status || null,
     partnerId: row.partner_id,
-    isPartnerAdmin: Boolean(row.is_partner_admin || ec11),
-    isPlatformAdmin: Boolean((row.is_partner_admin && row.partner_is_default) || ec11),
-    // Estúdio: a empresa da EC11, onde os gestores são criados e treinados.
+    isPartnerAdmin: Boolean(adminParceiro || ec11),
+    isPlatformAdmin: Boolean((adminParceiro && row.partner_is_default) || ec11),
+    // Estúdio: a empresa da EC11 (portal da empresa proprietária da plataforma). Não dá privilégio sozinho.
     isStudio: studio,
+    isProprietario: proprietario,
     emailVerified: Boolean(row.email_verified_at),
     twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'superior'].includes(row.role)) },
     permissions: row.org_id ? permissionsFor(row.role, row.org_permissions, studio) : [],

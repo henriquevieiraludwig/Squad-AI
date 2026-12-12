@@ -45,7 +45,8 @@ describe('habilidades e PENN: API e comportamento', () => {
     await ec11.post(`/api/invites/${raw}/accept`, { name: 'Henrique', password: 'senhaforte1' });
     await ec11.post('/api/platform/my-company', { name: 'EC11' });
     fin = (await ec11.get('/api/agents')).body.agents.find((a) => a.gestor === 'financeiro');
-    await ec11.post('/api/team/invites', { email: 'curadora@ec11.com', role: 'superior' });
+    // Curadoria é manutenção da plataforma: quem aprova é outro proprietário da EC11.
+    await ec11.post('/api/team/invites', { email: 'curadora@ec11.com', role: 'owner' });
     await P.drainJobs();
     colega = P.client();
     await colega.post(`/api/invites/${P.lastLink('curadora@ec11.com', '/convite')}/accept`, { name: 'Curadora', password: 'senhaforte1' });

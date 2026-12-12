@@ -23,7 +23,7 @@ import { buildUserContent, AttachmentError } from '../agent/attachments.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 // Perfis que quem administra a equipe pode dar: os do cliente; Proprietário só na EC11 e só por outro proprietário.
-const papelPermitido = (user, role) => ['superior', 'responsavel', 'colaborador'].includes(role) || (role === 'owner' && user.isStudio && user.role === 'owner');
+const papelPermitido = (user, role) => ['superior', 'responsavel', 'colaborador'].includes(role) || (role === 'owner' && user.isProprietario);
 const DAY = 86_400_000;
 
 export function sendError(res, err) {
@@ -84,6 +84,7 @@ export function registerOrgRoutes(app) {
 
   app.get('/api/agents', requireOrg(), h(async (req, res) => {
     // O estúdio (EC11) começa com os gestores prontos da Documentação Técnica para treinar e liberar.
+    // É preparação da empresa EC11 (vale para qualquer perfil dela); treinar continua só com o proprietário.
     if (!FASE1_LIGADA && req.user.isStudio) await garantirGestores(req.user.orgId, req.user.id);
     // Cliente vê só os gestores liberados (o retirado some da lista; o histórico continua guardado).
     const rows = await db.all("SELECT * FROM agents WHERE org_id = $1 AND status <> 'retirado' ORDER BY created_at DESC, id DESC", [req.user.orgId]);
@@ -115,8 +116,12 @@ export function registerOrgRoutes(app) {
     // Gestor liberado pela EC11: processos, ferramentas e instruções vêm do modelo (o cliente só vê).
     const fonte = await fonteDoGestor(agent);
     const processes = await db.all('SELECT id, title FROM processes WHERE org_id = $1 AND active AND (agent_id IS NULL OR agent_id = $2) ORDER BY id', [fonte.knowledgeOrgId, fonte.knowledgeAgentId]);
+    // Quem não é proprietário da EC11 não treina: vê o gestor como gerido pela EC11. Na EC11, o colaborador
+    // também não vê as instruções (são material de treino), como num cliente.
+    const geridoPelaEc11 = Boolean(agent.template_id) || (!FASE1_LIGADA && !req.user.isProprietario);
+    const escondeInstrucoes = Boolean(agent.template_id) || (!FASE1_LIGADA && req.user.isStudio && !req.user.isProprietario);
     res.json({
-      agent: { ...agentView(agent), roleDescription: agent.template_id ? '' : agent.role_description, managedByEc11: Boolean(agent.template_id) || (!FASE1_LIGADA && !req.user.isStudio) },
+      agent: { ...agentView(agent), roleDescription: escondeInstrucoes ? '' : agent.role_description, managedByEc11: geridoPelaEc11 },
       tools: await agentToolModes(fonte.toolsAgentId),
       channels: channels.map((c) => c.provider),
       processes: agent.template_id ? [] : processes,
@@ -288,7 +293,7 @@ export function registerOrgRoutes(app) {
       invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, roleLabel: rotulos[i.role], createdAt: i.created_at, expiresAt: i.expires_at })),
       roles: rotulos,
       // Na EC11 o proprietário também convida proprietários; no cliente, colaborador, responsável de área ou superior.
-      inviteRoles: st && req.user.role === 'owner' ? ['owner', 'superior', 'responsavel', 'colaborador'] : ['colaborador', 'responsavel', 'superior'],
+      inviteRoles: req.user.isProprietario ? ['owner', 'superior', 'responsavel', 'colaborador'] : ['colaborador', 'responsavel', 'superior'],
       studio: st,
     });
   }));
@@ -357,7 +362,7 @@ export function registerOrgRoutes(app) {
     await db.tx(async (t) => {
       // No cliente há um só dono: transferir a propriedade faz o dono atual virar superior.
       // Na EC11 pode haver vários proprietários; quem muda o papel já é proprietário, então nunca fica sem nenhum.
-      if (role === 'owner' && !req.user.isStudio) await t.run(`UPDATE users SET role = 'superior' WHERE org_id = $1 AND role = 'owner'`, [req.user.orgId]);
+      if (role === 'owner' && !req.user.isProprietario) await t.run(`UPDATE users SET role = 'superior' WHERE org_id = $1 AND role = 'owner'`, [req.user.orgId]);
       await t.run('UPDATE users SET role = $1 WHERE id = $2', [role, target.id]);
     });
     res.json({ ok: true });
@@ -368,8 +373,11 @@ export function registerOrgRoutes(app) {
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode remover a si mesmo.' });
     if (req.user.isStudio && target.is_partner_admin) return res.status(400).json({ error: 'Esta pessoa administra a plataforma e não pode ser removida por aqui.' });
-    if (target.role === 'owner' && !req.user.isStudio) return res.status(400).json({ error: 'Transfira a propriedade antes de remover o proprietário.' });
-    if (target.role === 'owner' && req.user.role !== 'owner') return res.status(403).json({ error: 'Só um proprietário pode remover outro proprietário.' });
+    if (target.role === 'owner' && !req.user.isProprietario) {
+      // Na EC11 só um proprietário remove outro; no cliente, o dono é único e precisa transferir antes.
+      if (req.user.isStudio) return res.status(403).json({ error: 'Só um proprietário pode remover outro proprietário.' });
+      return res.status(400).json({ error: 'Transfira a propriedade antes de remover o proprietário.' });
+    }
     await db.run('DELETE FROM users WHERE id = $1', [target.id]);
     res.json({ ok: true });
   }));
@@ -770,9 +778,9 @@ export function registerOrgRoutes(app) {
     });
   }));
 
-  // Consumo da IA (tokens e custo) é informação da EC11: o cliente não vê.
+  // Consumo da IA (tokens e custo) é informação dos proprietários da EC11: cliente e colaborador da EC11 não veem.
   app.get('/api/usage/report', requireOrg(), h(async (req, res) => {
-    if (!FASE1_LIGADA && !req.user.isStudio) return res.status(403).json({ error: 'Seu perfil não tem acesso a esta função.' });
+    if (!FASE1_LIGADA && !req.user.isProprietario) return res.status(403).json({ error: 'Seu perfil não tem acesso a esta função.' });
     res.json(await usageReport(req.user.orgId, req.query.days));
   }));
   app.get('/api/usage', requireOrg(), h(async (req, res) => res.json(await usageSummary(req.user.orgId))));
