@@ -12,6 +12,7 @@ import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { newTask, schedule, advanceByDate, confirm, validate, escalation, situation, TaskError, LEVELS, STATES } from '../../domain/tasks.js';
 import { podeAgendar, podeValidar, motivo, exigirExecutor, RaciError } from '../../domain/raci.js';
 import { completeness, CHAPTERS } from '../../domain/penn.js';
+import { superioresDa } from '../superiores.js';
 
 const PENN_ROLE = [
   'Você é o PENN, o interlocutor único do dono e da equipe. Recebe a pergunta, consulta quem sabe (os gestores de IA da empresa, com a ferramenta passar_tarefa), aponta contradições e responde uma vez só.',
@@ -118,13 +119,21 @@ const fail = (res, err) => {
 export function registerPennRoutes(app) {
   // ---------- Pessoas e mapa de responsáveis ----------
   app.get('/api/people', requireOrg(), h(async (req, res) => {
-    const rows = await db.all(
-      `SELECT u.id, u.name, u.email, u.role, u.job_title, u.area, u.superior_id, u.responsibilities, s.name AS superior_name
-         FROM users u LEFT JOIN users s ON s.id = u.superior_id WHERE u.org_id = $1 ORDER BY u.name`,
-      [req.user.orgId],
-    );
+    const [rows, sups] = await Promise.all([
+      db.all('SELECT id, name, email, role, job_title, area, superior_id, responsibilities FROM users WHERE org_id = $1 ORDER BY name', [req.user.orgId]),
+      superioresDa(req.user.orgId),
+    ]);
+    const nome = Object.fromEntries(rows.map((r) => [r.id, r.name]));
     res.json({
-      people: rows.map((r) => ({ id: r.id, name: r.name, email: r.email, role: r.role, jobTitle: r.job_title, area: r.area, superiorId: r.superior_id, superiorName: r.superior_name, responsibilities: r.responsibilities || '' })),
+      people: rows.map((r) => {
+        const ids = sups.get(r.id) || (r.superior_id ? [r.superior_id] : []);
+        return {
+          id: r.id, name: r.name, email: r.email, role: r.role, jobTitle: r.job_title, area: r.area,
+          superiorId: ids[0] || null, superiorName: ids[0] ? nome[ids[0]] || null : null,
+          superiorIds: ids, superiorNames: ids.map((s) => nome[s]).filter(Boolean),
+          responsibilities: r.responsibilities || '',
+        };
+      }),
     });
   }));
 
@@ -132,14 +141,35 @@ export function registerPennRoutes(app) {
     const id = Number(req.params.id);
     const before = await db.get('SELECT id, job_title, area, superior_id, responsibilities FROM users WHERE id = $1 AND org_id = $2', [id, req.user.orgId]);
     if (!before) return res.status(404).json({ error: 'Pessoa não encontrada.' });
-    const superiorId = req.body?.superiorId ? Number(req.body.superiorId) : null;
-    if (superiorId === id) return res.status(400).json({ error: 'A pessoa não pode ser superior de si mesma.' });
-    if (superiorId && !(await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [superiorId, req.user.orgId]))) {
-      return res.status(400).json({ error: 'Superior não encontrado na equipe.' });
+    // Vários superiores: superiorIds (lista, o primeiro é o principal). superiorId sozinho continua aceito.
+    const pedidos = Array.isArray(req.body?.superiorIds) ? req.body.superiorIds : req.body?.superiorId ? [req.body.superiorId] : [];
+    const superiorIds = [...new Set(pedidos.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10);
+    if (superiorIds.includes(id)) return res.status(400).json({ error: 'A pessoa não pode ser superior de si mesma.' });
+    if (superiorIds.length) {
+      const achados = await db.all('SELECT id FROM users WHERE org_id = $1 AND id = ANY($2::int[])', [req.user.orgId, superiorIds]);
+      if (achados.length !== superiorIds.length) return res.status(400).json({ error: 'Superior não encontrado na equipe.' });
+      // Sem ciclo: ninguém pode ser superior de quem está acima dele.
+      const sups = await superioresDa(req.user.orgId);
+      const acima = new Set();
+      const fila = [...superiorIds];
+      while (fila.length) {
+        const x = fila.shift();
+        if (x === id) return res.status(400).json({ error: 'Essa escolha cria um ciclo: alguém acima desta pessoa ficaria abaixo dela.' });
+        if (acima.has(x)) continue;
+        acima.add(x);
+        fila.push(...(sups.get(x) || []));
+      }
     }
-    const after = { job_title: clean(req.body?.jobTitle, 80), area: clean(req.body?.area, 60), superior_id: superiorId, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
-    await db.run('UPDATE users SET job_title = $2, area = $3, superior_id = $4, responsibilities = $5 WHERE id = $1', [id, after.job_title, after.area, after.superior_id, after.responsibilities]);
-    await audit({ ...actor(req), action: 'mapa_responsaveis_alterado', entity: 'user', entityId: id, before, after });
+    const antes = { ...before, superior_ids: (await superioresDa(req.user.orgId)).get(id) || (before.superior_id ? [before.superior_id] : []) };
+    const after = { job_title: clean(req.body?.jobTitle, 80), area: clean(req.body?.area, 60), superior_id: superiorIds[0] || null, superior_ids: superiorIds, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
+    await db.tx(async (t) => {
+      await t.run('UPDATE users SET job_title = $2, area = $3, superior_id = $4, responsibilities = $5 WHERE id = $1', [id, after.job_title, after.area, after.superior_id, after.responsibilities]);
+      await t.run('DELETE FROM user_superiors WHERE user_id = $1', [id]);
+      for (const [i, s] of superiorIds.entries()) {
+        await t.run('INSERT INTO user_superiors (org_id, user_id, superior_id, position) VALUES ($1, $2, $3, $4)', [req.user.orgId, id, s, i]);
+      }
+    });
+    await audit({ ...actor(req), action: 'mapa_responsaveis_alterado', entity: 'user', entityId: id, before: antes, after });
     res.json({ ok: true });
   }));
 

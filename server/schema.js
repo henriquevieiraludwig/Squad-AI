@@ -776,4 +776,22 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS shared_base_status ON shared_base (status, kind);
   ALTER TABLE shared_base ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Mapa de responsáveis com mais de um superior por pessoa. users.superior_id continua como o principal
+  -- (o primeiro da lista), para a régua e as telas antigas.
+  CREATE TABLE IF NOT EXISTS user_superiors (
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    superior_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    position INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, superior_id),
+    CHECK (user_id <> superior_id)
+  );
+  CREATE INDEX IF NOT EXISTS user_superiors_org ON user_superiors (org_id);
+  ALTER TABLE user_superiors ENABLE ROW LEVEL SECURITY;
+  INSERT INTO user_superiors (org_id, user_id, superior_id, position)
+    SELECT u.org_id, u.id, u.superior_id, 0 FROM users u JOIN users s ON s.id = u.superior_id AND s.org_id = u.org_id
+     WHERE u.org_id IS NOT NULL AND u.superior_id IS NOT NULL AND u.superior_id <> u.id
+  ON CONFLICT DO NOTHING;
+  `,
 ];

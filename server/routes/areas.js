@@ -6,6 +6,7 @@ import { requireOrg, can } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
+import { superioresDa } from '../superiores.js';
 import { leituraFinanceira } from '../dados.js';
 import { CATEGORIAS } from '../../domain/cargas.js';
 import { AREAS_PENN, AREA_BY_ID, AREA_IDS, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
@@ -21,7 +22,8 @@ export async function escopoDe(user) {
     db.all('SELECT id, area, superior_id FROM users WHERE org_id = $1', [user.orgId]),
     db.all('SELECT area, active, responsavel_id FROM area_settings WHERE org_id = $1', [user.orgId]),
   ]);
-  const pessoas = rows.map((r) => ({ id: r.id, superiorId: r.superior_id, areaId: areaIdDe(r.area) }));
+  const sups = await superioresDa(user.orgId);
+  const pessoas = rows.map((r) => ({ id: r.id, superiorIds: sups.get(r.id) || (r.superior_id ? [r.superior_id] : []), areaId: areaIdDe(r.area) }));
   const eu = pessoas.find((p) => p.id === user.id);
   // Departamentos configurados pelo dono: responsável nomeado age na área; área desativada some para os outros.
   const responsavelDe = cfg.filter((c) => c.responsavel_id === user.id && c.active !== false).map((c) => c.area);

@@ -8,7 +8,7 @@
 export const NIVEIS = ['nada', 'indicadores', 'registros', 'agir'];
 const ordem = (n) => NIVEIS.indexOf(n);
 
-// pessoas: [{ id, superiorId, areaId }] · afeta: { areaId: [areaIds] } · todas: lista de ids de área.
+// pessoas: [{ id, superiorIds (ou superiorId), areaId }]: uma pessoa pode ter mais de um superior. · afeta: { areaId: [areaIds] } · todas: lista de ids de área.
 // responsavelDe: áreas em que o dono nomeou esta pessoa responsável (age nelas, qualquer que seja o perfil).
 // inativas: áreas que o dono desativou; para quem não é dono, ficam sem acesso.
 export function escopo(args) {
@@ -60,9 +60,10 @@ export const pode = (esc, areaId, precisa) => ordem(esc.nivel[areaId] || 'nada')
 function descendentes(id, pessoas) {
   const filhos = new Map();
   for (const p of pessoas) {
-    if (!p.superiorId) continue;
-    if (!filhos.has(p.superiorId)) filhos.set(p.superiorId, []);
-    filhos.get(p.superiorId).push(p.id);
+    for (const s of p.superiorIds || (p.superiorId ? [p.superiorId] : [])) {
+      if (!filhos.has(s)) filhos.set(s, []);
+      filhos.get(s).push(p.id);
+    }
   }
   const vistos = new Set();
   const fila = [...(filhos.get(id) || [])];

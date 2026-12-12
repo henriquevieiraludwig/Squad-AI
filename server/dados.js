@@ -23,7 +23,11 @@ export async function fonteLiberada(orgId) {
 
 // Trava 2 (RN-14): todas as pessoas com cargo e, exceto o dono, com superior imediato.
 export async function mapaCompleto(orgId) {
-  const people = await db.all('SELECT role, job_title, superior_id FROM users WHERE org_id = $1', [orgId]);
+  const people = await db.all(
+    `SELECT u.role, u.job_title, COALESCE(u.superior_id, (SELECT s.superior_id FROM user_superiors s WHERE s.user_id = u.id ORDER BY s.position LIMIT 1)) AS superior_id
+       FROM users u WHERE u.org_id = $1`,
+    [orgId],
+  );
   const semCargo = people.filter((p) => !p.job_title).length;
   const semSuperior = people.filter((p) => p.role !== 'owner' && !p.superior_id).length;
   return { ok: people.length > 1 && !semCargo && !semSuperior, pessoas: people.length, semCargo, semSuperior };

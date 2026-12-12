@@ -192,6 +192,9 @@ export function registerEstudioRoutes(app) {
       if (resto.n > 0 && !outroDono) return res.status(400).json({ error: `${u.name} é dono da ${origem.name}, que tem outras pessoas. Passe a propriedade para alguém antes.` });
     }
     await db.run('UPDATE users SET org_id = $2, role = $3, superior_id = NULL WHERE id = $1', [u.id, dest.id, role]);
+    // Sai do mapa de responsáveis da empresa de origem (como subordinado e como superior).
+    await db.run('DELETE FROM user_superiors WHERE user_id = $1 OR superior_id = $1', [u.id]);
+    if (origem) await db.run('UPDATE users SET superior_id = (SELECT s.superior_id FROM user_superiors s WHERE s.user_id = users.id ORDER BY s.position LIMIT 1) WHERE org_id = $1 AND superior_id = $2', [origem.id, u.id]);
     await destroyUserSessions(u.id);
     await audit({ orgId: dest.id, actorType: 'pessoa', actorId: req.user.id, actorLabel: destStudio ? `${req.user.name} (EC11)` : 'EC11', action: `trouxe ${u.name} de outra empresa`, entity: 'pessoa', entityId: u.id, after: { de: origem?.name || null, papel: role } });
     if (origem) await audit({ orgId: origem.id, actorType: 'pessoa', actorId: req.user.id, actorLabel: (await isStudioOrg(origem.id)) ? `${req.user.name} (EC11)` : 'EC11', action: `levou ${u.name} para outra empresa`, entity: 'pessoa', entityId: u.id });

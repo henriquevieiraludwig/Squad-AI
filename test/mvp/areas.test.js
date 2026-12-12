@@ -26,6 +26,13 @@ describe('áreas: domínio de acesso', () => {
     assert.ok(pode(e, 'financeiro', 'agir'));
     assert.equal(pode(e, 'juridico', 'indicadores'), false);
   });
+  it('com dois superiores, os dois agem na área de quem está abaixo', () => {
+    const duas = [...pessoas, { id: 6, superiorIds: [2, 5], areaId: 'estoque' }];
+    const e2 = escopo({ ...base, user: { id: 2, role: 'superior', areaId: 'operacoes' }, pessoas: duas });
+    const e5 = escopo({ ...base, user: { id: 5, role: 'superior', areaId: 'juridico' }, pessoas: duas });
+    assert.ok(pode(e2, 'estoque', 'agir'));
+    assert.ok(pode(e5, 'estoque', 'agir'));
+  });
   it('responsável age na própria área e só vê indicadores das que afetam a sua', () => {
     const e = escopo({ ...base, user: { id: 3, role: 'responsavel', areaId: 'financeiro' }, pessoas });
     assert.ok(pode(e, 'financeiro', 'agir'));
@@ -126,5 +133,31 @@ describe('áreas: API', () => {
     // Isolamento: a outra empresa vê o padrão e nenhuma tarefa da primeira.
     assert.equal((await outra.get('/api/areas/financeiro/config')).body.settings.rigor, 'padrao');
     assert.equal((await outra.get('/api/areas/financeiro/acoes')).body.tasks.length, 0);
+  });
+
+  it('mapa de responsáveis aceita mais de um superior, sem ciclo e sem gente de fora', async () => {
+    const donoId = (await dono.get('/api/auth/me')).body.user.id;
+    await dono.post('/api/team/members', { name: 'Sócio Dois', email: 'socio2@areas.com', role: 'superior', password: 'senhaforte1' });
+    const pessoas = (await dono.get('/api/people')).body.people;
+    const socio = pessoas.find((p) => p.name === 'Sócio Dois');
+    const r = await dono.put(`/api/people/${colabId}`, { area: 'Financeiro', jobTitle: 'Auxiliar', superiorIds: [donoId, socio.id] });
+    assert.equal(r.status, 200);
+    const colabView = (await dono.get('/api/people')).body.people.find((p) => p.id === colabId);
+    assert.deepEqual(colabView.superiorIds, [donoId, socio.id]);
+    assert.deepEqual(colabView.superiorNames, ['Dona', 'Sócio Dois']);
+    assert.equal(colabView.superiorId, donoId, 'o primeiro é o principal');
+    // Ciclo: o colaborador não pode ficar acima de quem já está acima dele.
+    assert.equal((await dono.put(`/api/people/${socio.id}`, { jobTitle: 'Sócio(a)', superiorIds: [colabId] })).status, 400);
+    assert.equal((await dono.put(`/api/people/${colabId}`, { superiorIds: [colabId] })).status, 400);
+    // Pessoa de outra empresa não entra como superior.
+    const outroId = (await outra.get('/api/auth/me')).body.user.id;
+    assert.equal((await dono.put(`/api/people/${colabId}`, { superiorIds: [socio.id, outroId] })).status, 400);
+    // O sócio, como superior do colaborador, age no Financeiro.
+    const s2 = P.client();
+    await s2.post('/api/auth/login', { email: 'socio2@areas.com', password: 'senhaforte1' });
+    assert.equal((await s2.get('/api/areas/financeiro/acoes')).status, 200);
+    // Tirar todos os superiores volta a deixar o mapa pendente.
+    await dono.put(`/api/people/${colabId}`, { area: 'Financeiro', jobTitle: 'Auxiliar', superiorIds: [] });
+    assert.deepEqual((await dono.get('/api/people')).body.people.find((p) => p.id === colabId).superiorIds, []);
   });
 });

@@ -19,11 +19,13 @@ export function MapaResponsaveis({ user, notify }) {
     load();
   }, [load]);
   if (!people) return null;
-  const missing = people.filter((p) => (!p.superiorId && p.role !== 'owner') || !p.jobTitle).length;
+  const supsDe = (p) => p.superiorIds || (p.superiorId ? [p.superiorId] : []);
+  const nomeDe = Object.fromEntries(people.map((p) => [p.id, p.name]));
+  const missing = people.filter((p) => (!supsDe(p).length && p.role !== 'owner') || !p.jobTitle).length;
 
   async function save() {
     try {
-      await api(`/people/${editing.id}`, { method: 'PUT', body: { jobTitle: editing.jobTitle, area: editing.area, superiorId: editing.superiorId || null, responsibilities: editing.responsibilities || '' } });
+      await api(`/people/${editing.id}`, { method: 'PUT', body: { jobTitle: editing.jobTitle, area: editing.area, superiorIds: editing.superiorIds, superiorId: editing.superiorIds[0] || null, responsibilities: editing.responsibilities || '' } });
       notify('Mapa de responsáveis atualizado.');
       setEditing(null);
       load();
@@ -45,7 +47,7 @@ export function MapaResponsaveis({ user, notify }) {
               <th>Pessoa</th>
               <th>Cargo</th>
               <th>Área</th>
-              <th>Superior</th>
+              <th>Superiores</th>
               <th>Responsabilidades</th>
               <th>Papel</th>
               {editable && <th aria-label="Ações" />}
@@ -85,16 +87,39 @@ export function MapaResponsaveis({ user, notify }) {
                     </Select>
                   </td>
                   <td>
-                    <Select className="input" value={editing.superiorId || ''} onChange={(e) => setEditing({ ...editing, superiorId: Number(e.target.value) || null })} aria-label="Superior imediato">
-                      <option value="">—</option>
-                      {people
-                        .filter((x) => x.id !== p.id)
-                        .map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {x.name}
-                          </option>
-                        ))}
-                    </Select>
+                    <div className="sup-edit">
+                      {editing.superiorIds.length > 0 && (
+                        <ul className="sup-chips" aria-label="Superiores escolhidos">
+                          {editing.superiorIds.map((s, i) => (
+                            <li key={s} className="sup-chip">
+                              <span>
+                                {nomeDe[s] || 'Pessoa'}
+                                {i === 0 && editing.superiorIds.length > 1 && <span className="muted"> · principal</span>}
+                              </span>
+                              <button type="button" aria-label={`Tirar ${nomeDe[s] || 'pessoa'} dos superiores`} onClick={() => setEditing({ ...editing, superiorIds: editing.superiorIds.filter((x) => x !== s) })}>
+                                ×
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {people.some((x) => x.id !== p.id && !editing.superiorIds.includes(x.id)) && (
+                        <Select
+                          value=""
+                          placeholder={editing.superiorIds.length ? 'Adicionar outro superior' : 'Escolha o superior'}
+                          onChange={(e) => Number(e.target.value) && setEditing({ ...editing, superiorIds: [...editing.superiorIds, Number(e.target.value)] })}
+                          aria-label={editing.superiorIds.length ? 'Adicionar outro superior' : 'Superior imediato'}
+                        >
+                          {people
+                            .filter((x) => x.id !== p.id && !editing.superiorIds.includes(x.id))
+                            .map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name}
+                              </option>
+                            ))}
+                        </Select>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <textarea className="input" rows={2} value={editing.responsibilities || ''} onChange={(e) => setEditing({ ...editing, responsibilities: e.target.value })} aria-label="Responsabilidades" placeholder="Ex.: fecha o caixa; aprova compras até R$ 2 mil" />
@@ -114,12 +139,22 @@ export function MapaResponsaveis({ user, notify }) {
                   <td>{p.name}</td>
                   <td>{p.jobTitle || <span className="muted">—</span>}</td>
                   <td>{p.area || <span className="muted">—</span>}</td>
-                  <td>{p.superiorName || <span className="muted">—</span>}</td>
+                  <td>
+                    {supsDe(p).length ? (
+                      supsDe(p).map((s) => (
+                        <span key={s} className="sup-line">
+                          {nomeDe[s] || '—'}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
                   <td>{p.responsibilities || <span className="muted">—</span>}</td>
                   <td>{ROLE[p.role]}</td>
                   {editable && (
                     <td>
-                      <button className="btn btn-ghost btn-sm" onClick={() => setEditing({ ...p })}>
+                      <button className="btn btn-ghost btn-sm" onClick={() => setEditing({ ...p, superiorIds: supsDe(p) })}>
                         Editar
                       </button>
                     </td>
