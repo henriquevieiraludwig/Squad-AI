@@ -808,4 +808,12 @@ export const MIGRATIONS = [
   -- Organograma como quadro livre (domain/organograma.js): blocos com posição e setas entre eles.
   ALTER TABLE org_charts ADD COLUMN IF NOT EXISTS edges JSONB NOT NULL DEFAULT '[]'::jsonb;
   `,
+  `
+  -- EC11 (estúdio) passa a ser só organizations.is_studio: o código deixou de deduzir o estúdio de um
+  -- administrador do parceiro padrão na empresa. Quem hoje é estúdio por essa regra fica marcado, para nada mudar.
+  UPDATE organizations o SET is_studio = true
+   WHERE NOT o.is_studio
+     AND EXISTS (SELECT 1 FROM users u JOIN partners p ON p.id = u.partner_id
+                  WHERE u.org_id = o.id AND u.is_partner_admin AND p.is_default);
+  `,
 ];
