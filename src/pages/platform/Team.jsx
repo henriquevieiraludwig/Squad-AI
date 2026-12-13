@@ -7,10 +7,10 @@ import PasswordField from '../../components/PasswordField.jsx';
 import Select from '../../components/Select.jsx';
 
 const STUDIO_HELP = {
-  owner: 'Proprietário: treina os gestores, administra os clientes e o console da EC11.',
-  superior: 'Treina os gestores e usa tudo no app da EC11, sem administrar clientes nem o console.',
-  responsavel: 'Treina os gestores e age na própria área, sem administrar clientes nem o console.',
-  colaborador: 'Treina os gestores e age nas próprias tarefas, sem administrar clientes nem o console.',
+  owner: 'Proprietário da plataforma: treina os gestores, administra os clientes e o console da EC11.',
+  superior: 'Age nas áreas abaixo dele na EC11 e vê o consolidado delas. Não treina gestores nem administra clientes.',
+  responsavel: 'Age na própria área da EC11, com visão direta ao ponto. Não treina gestores nem administra clientes.',
+  colaborador: 'Age nas próprias tarefas da EC11. Não treina gestores nem administra clientes.',
 };
 const ROLE_HELP = {
   owner: 'Dono: vê a empresa inteira, decide, aprova e responde pelos conselhos.',
