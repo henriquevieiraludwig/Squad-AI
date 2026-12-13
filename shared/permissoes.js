@@ -2,8 +2,10 @@
 // é a matriz de permissionamento do console. Sem matriz gravada, vale o padrão abaixo (PADRAO).
 // Na EC11: o proprietário (perfil 'owner' da EC11, user.isProprietario) pode tudo, inclusive "configurar" e a
 // manutenção da plataforma (console, clientes, pessoas, matriz, criar e treinar gestores). Os demais perfis da EC11
-// (superior, responsável, colaborador) seguem exatamente a coluna PADRAO do perfil, sem "configurar": usam a
-// plataforma como o mesmo perfil num cliente, com o mesmo recorte por área (domain/acesso.js).
+// (superior, responsável, colaborador) recebem exatamente o mesmo que o perfil num cliente sem matriz: a coluna
+// PADRAO e, para o superior, "configurar" (dashboards da empresa). "configurar" não é manutenção da plataforma: o
+// treino dos gestores passa por requireStudio e o console por isPlatformAdmin, os dois só do proprietário. Mesmo
+// recorte por área de um cliente (domain/acesso.js). A empresa pode ter vários donos (sócios).
 
 export const CAPACIDADES = [
   { id: 'conversar', label: 'Conversar com os gestores liberados' },

@@ -810,10 +810,26 @@ export const MIGRATIONS = [
   `,
   `
   -- EC11 (estúdio) passa a ser só organizations.is_studio: o código deixou de deduzir o estúdio de um
-  -- administrador do parceiro padrão na empresa. Quem hoje é estúdio por essa regra fica marcado, para nada mudar.
-  UPDATE organizations o SET is_studio = true
-   WHERE NOT o.is_studio
-     AND EXISTS (SELECT 1 FROM users u JOIN partners p ON p.id = u.partner_id
-                  WHERE u.org_id = o.id AND u.is_partner_admin AND p.is_default);
+  -- administrador do parceiro padrão na empresa. Marca no máximo UMA empresa por parceiro padrão, e só se ele
+  -- ainda não tem estúdio: a de nome "EC11..." ou, sem ela, a mais antiga com um administrador do parceiro.
+  UPDATE organizations SET is_studio = true
+   WHERE id IN (
+     SELECT DISTINCT ON (c.partner_id) c.id FROM organizations c
+      WHERE c.partner_id IN (SELECT id FROM partners WHERE is_default)
+        AND NOT EXISTS (SELECT 1 FROM organizations s WHERE s.partner_id = c.partner_id AND s.is_studio)
+        AND (lower(trim(c.name)) LIKE 'ec11%'
+             OR EXISTS (SELECT 1 FROM users u WHERE u.org_id = c.id AND u.partner_id = c.partner_id AND u.is_partner_admin))
+      ORDER BY c.partner_id, (lower(trim(c.name)) LIKE 'ec11%') DESC, c.id);
+  `,
+  `
+  -- Proprietário = perfil 'owner' da EC11. Migrações antigas deram 'owner' a todos da EC11; quem não é
+  -- administrador do parceiro padrão volta a 'superior' (menos privilégio; um proprietário promove de novo em
+  -- Equipe). Só onde continua ao menos um proprietário que administra o parceiro padrão; senão, nada muda.
+  UPDATE users u SET role = 'superior'
+   WHERE u.role = 'owner'
+     AND u.org_id IN (SELECT id FROM organizations WHERE is_studio)
+     AND NOT (u.is_partner_admin AND EXISTS (SELECT 1 FROM partners p WHERE p.id = u.partner_id AND p.is_default))
+     AND EXISTS (SELECT 1 FROM users a JOIN partners pa ON pa.id = a.partner_id
+                  WHERE a.org_id = u.org_id AND a.role = 'owner' AND a.is_partner_admin AND pa.is_default);
   `,
 ];
