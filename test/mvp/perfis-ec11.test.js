@@ -251,6 +251,147 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     assert.equal(r.status, 403);
     assert.equal(r.body.code, 'treino_ec11', 'quem barrou foi requireStudio');
   });
+
+  it('cliente com vários sócios donos: dono adiciona dono; ninguém é rebaixado; superior nunca dá o perfil de dono', async () => {
+    const meAntes = (await cliente.get('/api/auth/me')).body.user;
+    const socio = await pessoa(cliente, { name: 'Sócio', email: 'socio@perfis.com', role: 'owner' });
+    assert.equal((await socio.c.get('/api/auth/me')).body.user.role, 'owner');
+    assert.equal((await socio.c.get('/api/dono/painel')).status, 200);
+    assert.equal((await cliente.get('/api/dono/painel')).status, 200);
+    assert.equal((await cliente.get('/api/auth/me')).body.user.role, 'owner', 'o dono original continua dono');
+    // Promover a dono pelo papel também não rebaixa ninguém.
+    const resp2 = await pessoa(cliente, { name: 'Resp Dois', email: 'resp2@perfis.com', role: 'responsavel' });
+    assert.equal((await socio.c.put(`/api/team/members/${resp2.id}`, { role: 'owner' })).status, 200);
+    const donos = await P.db.all("SELECT id FROM users WHERE org_id = $1 AND role = 'owner' ORDER BY id", [clienteOrg]);
+    assert.deepEqual(donos.map((d) => d.id).sort(), [meAntes.id, socio.id, resp2.id].sort());
+    // Convite de dono pelo dono.
+    assert.equal((await cliente.post('/api/team/invites', { email: 'socio3@perfis.com', role: 'owner' })).status, 201);
+    // O superior (que administra a equipe) nunca dá o perfil de dono nem mexe em dono.
+    const sup = (await clienteSup.get('/api/auth/me')).body.user;
+    assert.ok(sup.permissions.includes('equipe'));
+    assert.equal((await clienteSup.post('/api/team/members', { name: 'X', email: 'x9@perfis.com', role: 'owner', password: 'senhaforte1' })).status, 400);
+    assert.equal((await clienteSup.post('/api/team/invites', { email: 'x8@perfis.com', role: 'owner' })).status, 400);
+    assert.equal((await clienteSup.put(`/api/team/members/${resp2.id}`, { role: 'superior' })).status, 403);
+    assert.equal((await clienteSup.del(`/api/team/members/${resp2.id}`)).status, 403);
+    assert.ok(!(await clienteSup.get('/api/team')).body.inviteRoles.includes('owner'));
+    // Um dono tira o perfil de outro (sobram donos) e remove outro dono.
+    assert.equal((await cliente.put(`/api/team/members/${resp2.id}`, { role: 'superior' })).status, 200);
+    assert.equal((await cliente.del(`/api/team/members/${socio.id}`)).status, 200);
+    assert.equal((await cliente.get('/api/auth/me')).body.user.role, 'owner');
+  });
+
+  it('na EC11 o proprietário promove a proprietário em Equipe; Pessoas traz para a EC11 como colaborador', async () => {
+    const p = await pessoa(dono, { name: 'José Luiz', email: 'jose.luiz@ec11.com', role: 'superior' });
+    assert.equal((await dono.put(`/api/team/members/${p.id}`, { role: 'owner' })).status, 200);
+    const me = (await p.c.get('/api/auth/me')).body.user;
+    assert.equal(me.isProprietario, true);
+    assert.equal(me.isPlatformAdmin, true);
+    assert.equal((await dono.get('/api/auth/me')).body.user.role, 'owner', 'o outro proprietário continua');
+    // A equipe da plataforma no console lista os proprietários, marcados.
+    const team = (await dono.get('/api/partner/me/team')).body.members;
+    const jose = team.find((m) => m.id === p.id);
+    assert.ok(jose, 'proprietário aparece na equipe da plataforma');
+    assert.equal(jose.proprietario, true);
+    assert.equal(jose.partnerAdmin, false);
+    assert.equal(team.find((m) => m.email === 'henrique@ec11.com').proprietario, true);
+
+    // Pessoas: sem perfil escolhido, quem chega na EC11 é colaborador (não proprietário).
+    const vem = await pessoa(cliente, { name: 'Vem', email: 'vem@perfis.com', role: 'colaborador' });
+    assert.equal((await dono.post(`/api/platform/users/${vem.id}/move`, { orgId: ec11Org })).status, 200);
+    assert.equal((await P.db.get('SELECT role FROM users WHERE id = $1', [vem.id])).role, 'colaborador');
+  });
+
+  it('auditoria da EC11: o espelho do console (empresas clientes) é só dos proprietários', async () => {
+    assert.equal((await dono.put(`/api/partner/me/clients/${clienteOrg}`, { name: 'Cantina Perfis' })).status, 200);
+    const doDono = (await dono.get('/api/audit')).body.entries;
+    assert.ok(doDono.some((e) => e.entity === 'organizacao' && /pelo console/.test(e.action)), 'o proprietário vê o espelho');
+    const sup = await ec11.superior.get('/api/audit');
+    assert.equal(sup.status, 200);
+    assert.ok(!sup.body.entries.some((e) => e.entity === 'organizacao'), 'o superior da EC11 não vê');
+    assert.ok(!JSON.stringify(sup.body).includes('ana@perfis.com'));
+  });
+
+  it('o console não suspende, não muda o plano nem exclui a EC11', async () => {
+    assert.equal((await dono.put(`/api/partner/me/clients/${ec11Org}`, { status: 'suspensa' })).status, 409);
+    assert.equal((await dono.put(`/api/partner/me/clients/${ec11Org}`, { limits: { members: 3 } })).status, 409);
+    assert.equal((await dono.del(`/api/partner/me/clients/${ec11Org}`, { confirm: 'EC11' })).status, 409);
+    const org = await P.db.get('SELECT status, limits FROM organizations WHERE id = $1', [ec11Org]);
+    assert.equal(org.status, 'ativa');
+    assert.equal((await dono.get('/api/auth/me')).body.user.orgStatus, 'ativa');
+  });
+
+  it('PENN: várias chamadas ao mesmo tempo criam um só interlocutor', async () => {
+    const c = P.client();
+    await c.post('/api/auth/signup', { name: 'Gil', company: 'Oficina Penn', email: 'gil@penn.com', password: 'senhaforte1' });
+    const org = (await c.get('/api/auth/me')).body.user.orgId;
+    const rs = await Promise.all(Array.from({ length: 6 }, () => c.post('/api/penn/agent')));
+    assert.ok(rs.every((r) => r.status === 200));
+    assert.equal(new Set(rs.map((r) => r.body.agent.id)).size, 1);
+    assert.equal((await P.db.get("SELECT COUNT(*)::int AS n FROM agents WHERE org_id = $1 AND area = 'Interlocutor'", [org])).n, 1);
+  });
+});
+
+describe('migrações: EC11 marcada uma vez e proprietário só para quem administra a plataforma', () => {
+  let P;
+  let MIGRATIONS;
+  before(async () => {
+    P = await startPlatform();
+    ({ MIGRATIONS } = await import('../../server/schema.js'));
+  });
+  after(async () => {
+    await P.stop();
+  });
+  const rodar = async (marca) => {
+    const sql = MIGRATIONS.find((m) => m.includes(marca));
+    assert.ok(sql, marca);
+    for (const stmt of sql.split(/;\s*\n/).map((x) => x.trim()).filter(Boolean)) await P.db.run(stmt);
+  };
+  const MARCA_EC11 = 'Marca no máximo UMA empresa por parceiro padrão';
+  const MARCA_DONOS = "Proprietário = perfil 'owner' da EC11";
+  const empresa = async (name) => (await P.db.get('INSERT INTO organizations (partner_id, name, slug) VALUES ($1, $2, $3) RETURNING id', [P.platform.id, name, name.toLowerCase().replace(/\W+/g, '-')])).id;
+  const gente = async (orgId, email, role, admin = false) =>
+    (await P.db.get('INSERT INTO users (partner_id, org_id, name, email, password_hash, role, is_partner_admin) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id', [P.platform.id, orgId, email, email, 'x', role, admin])).id;
+  const estudios = async () => (await P.db.all('SELECT name FROM organizations WHERE is_studio ORDER BY id')).map((o) => o.name);
+
+  it('backfill do is_studio: no máximo uma, preferindo "EC11..."; sem ela, a mais antiga com administrador', async () => {
+    const alfa = await empresa('Alfa');
+    await gente(alfa, 'adm@alfa.com', 'owner', true);
+    const ec = await empresa('EC11 Inteligência');
+    const gama = await empresa('Gama');
+    await gente(gama, 'adm@gama.com', 'owner', true);
+    await rodar(MARCA_EC11);
+    assert.deepEqual(await estudios(), ['EC11 Inteligência']);
+    await rodar(MARCA_EC11);
+    assert.deepEqual(await estudios(), ['EC11 Inteligência'], 'com estúdio, não marca outra');
+
+    await P.db.run('UPDATE organizations SET is_studio = false');
+    await P.db.run("UPDATE organizations SET name = 'Beta' WHERE id = $1", [ec]);
+    await rodar(MARCA_EC11);
+    assert.deepEqual(await estudios(), ['Alfa'], 'a mais antiga com administrador do parceiro');
+  });
+
+  it('rebaixa a superior os donos da EC11 que não administram a plataforma, se sobra um proprietário', async () => {
+    await P.db.run('UPDATE organizations SET is_studio = false');
+    const ec = await empresa('EC11 Matriz');
+    await P.db.run('UPDATE organizations SET is_studio = true WHERE id = $1', [ec]);
+    const henrique = await gente(ec, 'h@ec11m.com', 'owner', true);
+    const leonir = await gente(ec, 'l@ec11m.com', 'owner');
+    const ana = await gente(ec, 'a@ec11m.com', 'colaborador');
+    // Outra empresa marcada como estúdio sem nenhum administrador do parceiro: nada muda.
+    const solta = await empresa('Estúdio Solto');
+    await P.db.run('UPDATE organizations SET is_studio = true WHERE id = $1', [solta]);
+    const so = await gente(solta, 's@solto.com', 'owner');
+    // Cliente: dono continua dono.
+    const cli = await empresa('Cliente Mig');
+    const donoCli = await gente(cli, 'd@cli.com', 'owner');
+    await rodar(MARCA_DONOS);
+    const role = async (id) => (await P.db.get('SELECT role FROM users WHERE id = $1', [id])).role;
+    assert.equal(await role(henrique), 'owner');
+    assert.equal(await role(leonir), 'superior');
+    assert.equal(await role(ana), 'colaborador');
+    assert.equal(await role(so), 'owner', 'sem proprietário administrador, nada muda');
+    assert.equal(await role(donoCli), 'owner', 'cliente não é afetado');
+  });
 });
 
 describe('console da plataforma: só o proprietário; EC11 só por is_studio', () => {

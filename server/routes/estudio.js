@@ -182,10 +182,10 @@ export function registerEstudioRoutes(app) {
     const destStudio = await isStudioOrg(dest.id);
     // Quem administra a plataforma fica na EC11: numa empresa cliente, ela passaria a ser tratada como estúdio.
     if (u.is_partner_admin && !destStudio) return res.status(400).json({ error: `${u.name} administra a plataforma e fica na EC11.` });
-    // Perfil escolhido; sem escolha, proprietário na EC11 e superior no cliente. Proprietário só existe na EC11
-    // como perfil livre; no cliente, quem chega como dono é o administrador da empresa.
+    // Perfil escolhido; sem escolha, colaborador na EC11 (proprietário só quando pedido de forma explícita: é quem
+    // mantém a plataforma) e superior no cliente.
     const pedido = normalizarPerfil(req.body?.role);
-    const role = ROLES_OK.includes(pedido) ? pedido : destStudio ? 'owner' : 'superior';
+    const role = ROLES_OK.includes(pedido) ? pedido : destStudio ? 'colaborador' : 'superior';
     const origem = u.org_id ? await db.get('SELECT id, name FROM organizations WHERE id = $1', [u.org_id]) : null;
     // A empresa de origem não pode ficar sem dono se ainda tiver outras pessoas.
     if (origem && u.role === 'owner') {

@@ -379,7 +379,13 @@ export function registerPennRoutes(app) {
 
   // ---------- Auditoria (só leitura) ----------
   app.get('/api/audit', requireOrg('auditoria'), h(async (req, res) => {
-    const rows = await db.all('SELECT * FROM audit_log WHERE org_id = $1 ORDER BY id DESC LIMIT 200', [req.user.orgId]);
+    // Na EC11, o espelho das ações do console (entity 'organizacao': empresas clientes, e-mail do dono, plano) é
+    // informação dos proprietários; os demais perfis da EC11 não veem.
+    const semConsole = req.user.isStudio && !req.user.isProprietario;
+    const rows = await db.all(
+      `SELECT * FROM audit_log WHERE org_id = $1 ${semConsole ? "AND entity IS DISTINCT FROM 'organizacao'" : ''} ORDER BY id DESC LIMIT 200`,
+      [req.user.orgId],
+    );
     // Valores do financeiro (totais de carga, valores de pendência, de-para) só para quem vê o financeiro.
     const ve = await veFinanceiro(req.user);
     const oculta = (r) => !ve && FINANCEIRAS.includes(r.entity);
@@ -413,16 +419,26 @@ export function registerPennRoutes(app) {
   // O chat principal conversa com o PENN. Ele encaminha aos gestores especialistas (passar_tarefa),
   // consolida e mostra divergências, sem decidir pelo dono.
   app.post('/api/penn/agent', requireOrg(), h(async (req, res) => {
-    let a = await db.get("SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1", [req.user.orgId]);
+    const SQL_PENN = "SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1";
+    let a = await db.get(SQL_PENN, [req.user.orgId]);
     if (!a) {
       // No cliente, o PENN é uma cópia do PENN treinado pela EC11 (quando a EC11 já tem o dela).
       // Preparação por empresa (EC11 tem o próprio PENN, que é o modelo); não dá privilégio a ninguém.
       const modelo = req.user.isStudio ? null : await interlocutorModelo();
-      a = await db.get(
-        `INSERT INTO agents (org_id, name, area, role_description, avatar, template_id, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3, $4) RETURNING id, name, area`,
-        [req.user.orgId, PENN_ROLE, modelo?.id ?? null, req.user.id],
-      );
-      await audit({ ...actor(req), action: 'interlocutor_criado', entity: 'agent', entityId: a.id });
+      // Idempotente sob concorrência: a linha da empresa fica travada na transação e quem chega depois encontra o
+      // PENN já criado. O log vem depois da transação (PGlite tem uma conexão só).
+      let criado = false;
+      a = await db.tx(async (t) => {
+        await t.get('SELECT id FROM organizations WHERE id = $1 FOR UPDATE', [req.user.orgId]);
+        const ja = await t.get(SQL_PENN, [req.user.orgId]);
+        if (ja) return ja;
+        criado = true;
+        return t.get(
+          `INSERT INTO agents (org_id, name, area, role_description, avatar, template_id, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3, $4) RETURNING id, name, area`,
+          [req.user.orgId, PENN_ROLE, modelo?.id ?? null, req.user.id],
+        );
+      });
+      if (criado) await audit({ ...actor(req), action: 'interlocutor_criado', entity: 'agent', entityId: a.id });
     }
     if (req.user.isStudio) await garantirGestores(req.user.orgId, req.user.id);
     res.json({ agent: a });

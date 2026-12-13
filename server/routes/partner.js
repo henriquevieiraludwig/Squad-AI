@@ -218,6 +218,10 @@ export function registerPartnerRoutes(app) {
     if (!p) return;
     const org = await db.get('SELECT * FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.params.orgId), p.id]);
     if (!org) return res.status(404).json({ error: 'Cliente não encontrado.' });
+    // A EC11 não é cliente: não se suspende nem muda de plano pelo console.
+    if (org.is_studio && ((req.body?.status && req.body.status !== org.status) || req.body?.limits)) {
+      return res.status(409).json({ error: 'A EC11 é a empresa proprietária da plataforma: não se suspende nem muda de plano pelo console.' });
+    }
     const name = req.body?.name !== undefined ? clean(req.body.name, 120) || org.name : org.name;
     const repetida = name !== org.name ? await nomeEmUso(p.id, name, org.id) : null;
     if (repetida) return res.status(409).json({ error: MSG_NOME_REPETIDO(repetida.name), fields: { name: 'Empresa já cadastrada.' } });
@@ -232,8 +236,9 @@ export function registerPartnerRoutes(app) {
   app.delete('/api/partner/:pid/clients/:orgId', wrap(async (req, res) => {
     const p = await targetPartner(req, res);
     if (!p) return;
-    const org = await db.get('SELECT id, name FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.params.orgId), p.id]);
+    const org = await db.get('SELECT id, name, is_studio FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.params.orgId), p.id]);
     if (!org) return res.status(404).json({ error: 'Cliente não encontrado.' });
+    if (org.is_studio) return res.status(409).json({ error: 'A EC11 é a empresa proprietária da plataforma e não pode ser excluída pelo console.' });
     if (clean(req.body?.confirm, 120) !== org.name) return res.status(400).json({ error: 'Digite o nome exato da empresa para confirmar a exclusão.', fields: { confirm: 'O nome não confere.' } });
     await db.run('DELETE FROM organizations WHERE id = $1', [org.id]);
     // O log não tem chave estrangeira de empresa: o registro da exclusão sobrevive a ela.
@@ -254,7 +259,17 @@ export function registerPartnerRoutes(app) {
   app.get('/api/partner/:pid/team', wrap(async (req, res) => {
     const p = await targetPartner(req, res);
     if (!p) return;
-    const members = await db.all('SELECT id, name, email, created_at FROM users WHERE partner_id = $1 AND is_partner_admin ORDER BY created_at', [p.id]);
+    // No parceiro padrão, a equipe da plataforma inclui os proprietários (perfil 'owner' da EC11), marcados.
+    const members = (
+      await db.all(
+        `SELECT u.id, u.name, u.email, u.created_at, u.is_partner_admin,
+                (u.role = 'owner' AND COALESCE(o.is_studio, false)) AS proprietario
+           FROM users u LEFT JOIN organizations o ON o.id = u.org_id
+          WHERE u.partner_id = $1 AND (u.is_partner_admin OR ($2 AND u.role = 'owner' AND COALESCE(o.is_studio, false)))
+          ORDER BY u.created_at`,
+        [p.id, Boolean(p.is_default)],
+      )
+    ).map((m) => ({ id: m.id, name: m.name, email: m.email, created_at: m.created_at, partnerAdmin: m.is_partner_admin, proprietario: m.proprietario }));
     const invites = await db.all(
       `SELECT id, email, created_at FROM tokens WHERE partner_id = $1 AND org_id IS NULL AND kind = 'convite' AND used_at IS NULL AND expires_at > now()`,
       [p.id],

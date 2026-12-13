@@ -52,10 +52,10 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal((await adm.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
     assert.equal((await adm.get(`/api/platform/orgs/${orgId}/acessos`)).status, 403);
     assert.equal((await adm.get('/api/partner/me/clients')).status, 403);
-    // Na equipe dele, só os perfis do cliente.
+    // Na equipe dele, os perfis do cliente e o de dono (a empresa pode ter vários sócios donos).
     const team = (await adm.get('/api/team')).body;
-    assert.deepEqual(team.inviteRoles.sort(), ['colaborador', 'responsavel', 'superior']);
-    assert.equal((await adm.post('/api/team/invites', { email: 'dono2@teste.com', role: 'owner' })).status, 400);
+    assert.deepEqual(team.inviteRoles.sort(), ['colaborador', 'owner', 'responsavel', 'superior']);
+    assert.equal((await adm.post('/api/team/invites', { email: 'dono2@teste.com', role: 'owner' })).status, 201);
   });
 
   it('a matriz da EC11 manda no que cada perfil do cliente faz, na hora', async () => {
@@ -98,8 +98,8 @@ describe('permissões: EC11 acima dos clientes', () => {
     const ruim = await adm.post('/api/team/members', { name: '', email: 'x', role: 'colaborador', password: '123' });
     assert.equal(ruim.status, 400);
     assert.ok(ruim.body.fields.name && ruim.body.fields.email && ruim.body.fields.password);
-    // Cliente não cria proprietário; quem não administra a equipe não cadastra.
-    assert.equal((await adm.post('/api/team/members', { name: 'D', email: 'd@teste.com', role: 'owner', password: 'senhaforte1' })).status, 400);
+    // Quem não é dono não cria dono; quem não administra a equipe não cadastra.
+    assert.equal((await aprov.post('/api/team/members', { name: 'D', email: 'd@teste.com', role: 'owner', password: 'senhaforte1' })).status, 403);
     assert.equal((await aprov.post('/api/team/members', { name: 'Z', email: 'z@teste.com', role: 'colaborador', password: 'senhaforte1' })).status, 403);
 
     const r = await adm.post('/api/team/members', { name: 'Maria Manual', email: 'Maria@Teste.com', role: 'responsavel', password: 'senhaforte1' });

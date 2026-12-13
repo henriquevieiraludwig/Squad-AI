@@ -23,8 +23,10 @@ import { saveMemory, deleteMemory, MEMORY_MAX_CHARS } from '../agent/memory.js';
 import { buildUserContent, AttachmentError } from '../agent/attachments.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
-// Perfis que quem administra a equipe pode dar: os do cliente; Proprietário só na EC11 e só por outro proprietário.
-const papelPermitido = (user, role) => ['superior', 'responsavel', 'colaborador'].includes(role) || (role === 'owner' && user.isProprietario);
+// Perfis que quem administra a equipe pode dar: os do cliente e, só por um dono, o de dono. A empresa pode ter
+// vários sócios donos (no cliente, "Dono"; na EC11, "Proprietário"). Quem não é dono nunca dá o perfil de dono.
+const papelPermitido = (user, role) => ['superior', 'responsavel', 'colaborador'].includes(role) || (role === 'owner' && user.role === 'owner');
+const DONOS_SQL = "SELECT COUNT(*)::int AS n FROM users WHERE org_id = $1 AND role = 'owner' AND id <> $2";
 const DAY = 86_400_000;
 
 export function sendError(res, err) {
@@ -301,8 +303,8 @@ export function registerOrgRoutes(app) {
       members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, roleLabel: rotulos[m.role], verified: Boolean(m.email_verified_at), createdAt: m.created_at })),
       invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, roleLabel: rotulos[i.role], createdAt: i.created_at, expiresAt: i.expires_at })),
       roles: rotulos,
-      // Na EC11 o proprietário também convida proprietários; no cliente, colaborador, responsável de área ou superior.
-      inviteRoles: req.user.isProprietario ? ['owner', 'superior', 'responsavel', 'colaborador'] : ['colaborador', 'responsavel', 'superior'],
+      // O dono (no cliente ou na EC11) também convida outros donos (sócios); os demais, só os perfis comuns.
+      inviteRoles: req.user.role === 'owner' ? ['owner', 'superior', 'responsavel', 'colaborador'] : ['colaborador', 'responsavel', 'superior'],
       studio: st,
     });
   }));
@@ -366,14 +368,13 @@ export function registerOrgRoutes(app) {
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     const role = normalizarPerfil(req.body.role);
     if (!PERFIS.includes(role)) return res.status(400).json({ error: 'Perfil inválido.' });
-    if ((target.role === 'owner' || role === 'owner') && req.user.role !== 'owner') return res.status(403).json({ error: 'Só o proprietário pode transferir ou mudar a propriedade.' });
+    if ((target.role === 'owner' || role === 'owner') && req.user.role !== 'owner') return res.status(403).json({ error: 'Só um dono pode dar ou tirar o perfil de dono.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode mudar o próprio papel. Peça para outro administrador.' });
-    await db.tx(async (t) => {
-      // No cliente há um só dono: transferir a propriedade faz o dono atual virar superior.
-      // Na EC11 pode haver vários proprietários; quem muda o papel já é proprietário, então nunca fica sem nenhum.
-      if (role === 'owner' && !req.user.isProprietario) await t.run(`UPDATE users SET role = 'superior' WHERE org_id = $1 AND role = 'owner'`, [req.user.orgId]);
-      await t.run('UPDATE users SET role = $1 WHERE id = $2', [role, target.id]);
-    });
+    // Vários sócios donos: promover alguém a dono não rebaixa os donos atuais. O último dono não perde o perfil.
+    if (target.role === 'owner' && role !== 'owner' && (await db.get(DONOS_SQL, [req.user.orgId, target.id])).n === 0) {
+      return res.status(400).json({ error: 'A empresa precisa de ao menos um dono. Promova outra pessoa antes.' });
+    }
+    await db.run('UPDATE users SET role = $1 WHERE id = $2 AND org_id = $3', [role, target.id, req.user.orgId]);
     res.json({ ok: true });
   }));
 
@@ -382,10 +383,10 @@ export function registerOrgRoutes(app) {
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode remover a si mesmo.' });
     if (req.user.isStudio && target.is_partner_admin) return res.status(400).json({ error: 'Esta pessoa administra a plataforma e não pode ser removida por aqui.' });
-    if (target.role === 'owner' && !req.user.isProprietario) {
-      // Na EC11 só um proprietário remove outro; no cliente, o dono é único e precisa transferir antes.
-      if (req.user.isStudio) return res.status(403).json({ error: 'Só um proprietário pode remover outro proprietário.' });
-      return res.status(400).json({ error: 'Transfira a propriedade antes de remover o proprietário.' });
+    if (target.role === 'owner') {
+      // Só um dono remove outro dono; o último dono nunca sai.
+      if (req.user.role !== 'owner') return res.status(403).json({ error: 'Só um dono pode remover outro dono.' });
+      if ((await db.get(DONOS_SQL, [req.user.orgId, target.id])).n === 0) return res.status(400).json({ error: 'A empresa precisa de ao menos um dono.' });
     }
     await db.run('DELETE FROM users WHERE id = $1', [target.id]);
     res.json({ ok: true });
