@@ -14,7 +14,7 @@ import { podeAgendar, podeValidar, motivo, exigirExecutor, RaciError } from '../
 import { completeness, CHAPTERS } from '../../domain/penn.js';
 import { superioresDa } from '../superiores.js';
 import { sincronizarOrganograma } from './organograma.js';
-import { escopoDe, tarefaVisivel, tarefaAgivel, filtroTarefasSql, conversasVisiveis, runVisivel, runNoEscopo, filtroRunsSql, veFinanceiro } from '../escopo.js';
+import { escopoDe, pessoaEditavel, ehDonoDoEscopo, tarefaVisivel, tarefaAgivel, filtroTarefasSql, conversasVisiveis, runVisivel, runNoEscopo, filtroRunsSql, veFinanceiro } from '../escopo.js';
 import { pode } from '../../domain/acesso.js';
 
 const PENN_ROLE = [
@@ -173,9 +173,22 @@ export function registerPennRoutes(app) {
     const id = Number(req.params.id);
     const before = await db.get('SELECT id, job_title, area, superior_id, responsibilities FROM users WHERE id = $1 AND org_id = $2', [id, req.user.orgId]);
     if (!before) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+    const esc = await escopoDe(req.user);
+    const dono = ehDonoDoEscopo(esc);
+    if (!pessoaEditavel(esc, before)) return res.status(403).json({ error: 'Você só edita o cargo de quem é de uma área em que você age (e não o seu).' });
+    const supsAtuais = (await superioresDa(req.user.orgId)).get(id) || (before.superior_id ? [before.superior_id] : []);
     // Vários superiores: superiorIds (lista, o primeiro é o principal). superiorId sozinho continua aceito.
+    const informouSup = Array.isArray(req.body?.superiorIds) || 'superiorId' in (req.body || {});
     const pedidos = Array.isArray(req.body?.superiorIds) ? req.body.superiorIds : req.body?.superiorId ? [req.body.superiorId] : [];
-    const superiorIds = [...new Set(pedidos.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10);
+    let superiorIds = [...new Set(pedidos.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10);
+    // Área, superiores e responsabilidades mudam o escopo da pessoa: só o dono (role 'owner') altera.
+    if (!dono) {
+      const mudaArea = req.body && 'area' in req.body && clean(req.body.area, 60) !== (before.area || '');
+      const mudaSup = informouSup && JSON.stringify(superiorIds) !== JSON.stringify(supsAtuais);
+      const mudaResp = req.body?.responsibilities !== undefined && clean(req.body.responsibilities, 600) !== (before.responsibilities || '');
+      if (mudaArea || mudaSup || mudaResp) return res.status(403).json({ error: 'Só o dono muda área, superiores e responsabilidades.' });
+      superiorIds = supsAtuais;
+    }
     if (superiorIds.includes(id)) return res.status(400).json({ error: 'A pessoa não pode ser superior de si mesma.' });
     if (superiorIds.length) {
       const achados = await db.all('SELECT id FROM users WHERE org_id = $1 AND id = ANY($2::int[])', [req.user.orgId, superiorIds]);
@@ -192,8 +205,8 @@ export function registerPennRoutes(app) {
         fila.push(...(sups.get(x) || []));
       }
     }
-    const antes = { ...before, superior_ids: (await superioresDa(req.user.orgId)).get(id) || (before.superior_id ? [before.superior_id] : []) };
-    const after = { job_title: clean(req.body?.jobTitle, 80), area: clean(req.body?.area, 60), superior_id: superiorIds[0] || null, superior_ids: superiorIds, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
+    const antes = { ...before, superior_ids: supsAtuais };
+    const after = { job_title: req.body?.jobTitle === undefined && !dono ? before.job_title : clean(req.body?.jobTitle, 80), area: dono ? clean(req.body?.area, 60) : before.area, superior_id: superiorIds[0] || null, superior_ids: superiorIds, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
     await db.tx(async (t) => {
       await t.run('UPDATE users SET job_title = $2, area = $3, superior_id = $4, responsibilities = $5 WHERE id = $1', [id, after.job_title, after.area, after.superior_id, after.responsibilities]);
       await t.run('DELETE FROM user_superiors WHERE user_id = $1', [id]);

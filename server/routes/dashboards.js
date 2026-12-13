@@ -52,8 +52,11 @@ export function registerDashboardRoutes(app) {
 
   // Liga ou desliga o link público (quem tiver o link vê o painel, sem entrar na plataforma).
   app.post('/api/dashboards/:id/share', requireOrg('configurar'), h(async (req, res) => {
-    const r = await db.get('SELECT id, share_token FROM dashboards WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
-    if (!r) return res.status(404).json({ error: 'Dashboard não encontrado.' });
+    const r = await db.get(`${SELECT} WHERE d.id = $1 AND d.org_id = $2`, [Number(req.params.id), req.user.orgId]);
+    const { ve, numeros } = await recorte(req);
+    if (!r || !ve(r)) return res.status(404).json({ error: 'Dashboard não encontrado.' });
+    // O link público mostra os números: só quem os vê pode publicá-lo.
+    if (!numeros) return res.status(403).json({ error: 'Os números deste painel são vistos por quem tem acesso à área Financeiro.' });
     const token = req.body?.enabled === false ? null : r.share_token || newShareToken();
     await db.run('UPDATE dashboards SET share_token = $2, updated_at = now() WHERE id = $1', [r.id, token]);
     res.json({ shareToken: token });
@@ -73,8 +76,10 @@ export function registerDashboardRoutes(app) {
   }));
 
   app.delete('/api/dashboards/:id', requireOrg('configurar'), h(async (req, res) => {
-    const r = await db.get('DELETE FROM dashboards WHERE id = $1 AND org_id = $2 RETURNING id', [Number(req.params.id), req.user.orgId]);
-    if (!r) return res.status(404).json({ error: 'Dashboard não encontrado.' });
+    const r = await db.get(`${SELECT} WHERE d.id = $1 AND d.org_id = $2`, [Number(req.params.id), req.user.orgId]);
+    const { ve } = await recorte(req);
+    if (!r || !ve(r)) return res.status(404).json({ error: 'Dashboard não encontrado.' });
+    await db.run('DELETE FROM dashboards WHERE id = $1 AND org_id = $2', [r.id, req.user.orgId]);
     res.json({ ok: true });
   }));
 

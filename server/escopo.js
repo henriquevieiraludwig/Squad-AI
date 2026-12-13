@@ -181,3 +181,13 @@ export async function usuarioDaEquipe(orgId, userId) {
   const isStudio = Boolean(r.studio);
   return { id: r.id, name: r.name, role: r.role, orgId: r.org_id, isStudio, permissions: permissionsFor(r.role, r.permissions, isStudio) };
 }
+
+// Cadastro de pessoas: área, superiores e responsabilidades definem o escopo, então só o dono muda. Quem tem a função
+// Equipe mexe nos demais campos (cargo) de quem está abaixo dela ou é de uma área em que age, nunca em si mesmo.
+export function pessoaEditavel(esc, alvo) {
+  if (ehDonoDoEscopo(esc)) return true;
+  if (!alvo || alvo.id === esc.userId) return false;
+  if (esc.abaixo.includes(alvo.id)) return true;
+  const area = areaIdDe(alvo.area);
+  return Boolean(area) && pode(esc, area, 'agir');
+}

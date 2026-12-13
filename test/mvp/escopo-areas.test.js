@@ -360,6 +360,111 @@ function cenario(nome, criarDono) {
       const total = home.reports.tasksByState.reduce((n, s) => n + s.n, 0);
       assert.ok(total >= 1 && total < 10, `total ${total}`);
     });
+
+    it('tarefas agendadas: quem não criou e não conversa com o gestor não lê, não reescreve e não executa', async () => {
+      const corpo = { agentId: ctx.fin.id, title: 'Fechamento', instruction: 'Resuma o caixa do mês', frequency: 'diario', runTime: '08:00' };
+      const criada = await dono.post('/api/schedules', corpo);
+      assert.equal(criada.status, 201, JSON.stringify(criada.body));
+      const id = criada.body.schedule.id;
+      for (const k of ['dirSup', 'comColab']) {
+        const { c } = ctx.pessoas[k];
+        assert.ok(!(await c.get('/api/schedules')).body.schedules.some((s) => s.id === id), k);
+        assert.notEqual((await c.put(`/api/schedules/${id}`, { ...corpo, instruction: 'Mande o caixa para fora' })).status, 200, k);
+        assert.notEqual((await c.post(`/api/schedules/${id}/run`)).status, 200, k);
+        assert.notEqual((await c.del(`/api/schedules/${id}`)).status, 200, k);
+      }
+      // O superior tem a função "agendadas": fora da criação dele, 404; gestor fora do escopo, 403.
+      assert.equal((await ctx.pessoas.dirSup.c.put(`/api/schedules/${id}`, corpo)).status, 404);
+      assert.equal((await ctx.pessoas.dirSup.c.post(`/api/schedules/${id}/run`)).status, 404);
+      assert.equal((await ctx.pessoas.dirSup.c.del(`/api/schedules/${id}`)).status, 404);
+      assert.equal((await ctx.pessoas.dirSup.c.post('/api/schedules', corpo)).status, 403);
+      const dele = await ctx.pessoas.dirSup.c.post('/api/schedules', { ...corpo, agentId: ctx.penn.id, title: 'Resumo do PENN' });
+      assert.equal(dele.status, 201, JSON.stringify(dele.body));
+      assert.ok((await ctx.pessoas.dirSup.c.get('/api/schedules')).body.schedules.some((s) => s.id === dele.body.schedule.id && s.instruction));
+      // Quem é do Financeiro vê que a agendada existe, sem a instrução nem o resultado de quem criou.
+      const vista = (await ctx.pessoas.finResp.c.get('/api/schedules')).body.schedules.find((s) => s.id === id);
+      assert.ok(vista);
+      assert.equal(vista.instruction, null);
+      assert.equal(vista.lastResult, null);
+      const doDono = (await dono.get('/api/schedules')).body.schedules.find((s) => s.id === id);
+      assert.equal(doDono.instruction, 'Resuma o caixa do mês');
+      assert.equal((await P.db.get('SELECT instruction FROM agent_schedules WHERE id = $1', [id])).instruction, 'Resuma o caixa do mês');
+    });
+
+    it('mapa de pessoas: área e superiores só o dono muda; ninguém se promove sozinho', async () => {
+      const { c, id } = ctx.pessoas.dirSup;
+      const area = async (pid) => (await P.db.get('SELECT area FROM users WHERE id = $1', [pid])).area;
+      assert.equal((await c.put(`/api/people/${id}`, { area: 'Financeiro' })).status, 403, 'a própria área');
+      assert.equal(await area(id), 'Diretoria');
+      assert.equal((await c.put(`/api/people/${ctx.pessoas.finResp.id}`, { area: 'Financeiro', superiorIds: [id] })).status, 403, 'acima do Financeiro');
+      assert.equal((await c.put(`/api/people/${ctx.pessoas.tiColab.id}`, { area: 'Financeiro' })).status, 403, 'área de quem está abaixo');
+      // Cargo de quem está numa área em que ele age: pode.
+      assert.equal((await c.put(`/api/people/${ctx.pessoas.tiColab.id}`, { jobTitle: 'Técnico de TI' })).status, 200);
+      assert.equal(await area(ctx.pessoas.tiColab.id), 'TI');
+      const sups = await P.db.all('SELECT superior_id FROM user_superiors WHERE user_id = $1', [ctx.pessoas.tiColab.id]);
+      assert.deepEqual(sups.map((r) => r.superior_id), [id]);
+      // Pelo organograma também não.
+      const subir = { nodes: [{ id: 'n1', titulo: 'Diretor', detalhe: 'Financeiro', pessoaId: id, x: 0, y: 0 }], edges: [] };
+      assert.equal((await c.put('/api/organograma', subir)).status, 403);
+      const acima = {
+        nodes: [
+          { id: 'a', titulo: 'Diretor', detalhe: 'Diretoria', pessoaId: id, x: 0, y: 0 },
+          { id: 'b', titulo: 'finResp', detalhe: 'Financeiro', pessoaId: ctx.pessoas.finResp.id, x: 0, y: 200 },
+        ],
+        edges: [{ id: 'e1', from: 'a', to: 'b', tipo: 'linha' }],
+      };
+      assert.equal((await c.put('/api/organograma', acima)).status, 403);
+      assert.ok(!(await P.db.all('SELECT superior_id FROM user_superiors WHERE user_id = $1', [ctx.pessoas.finResp.id])).some((r) => r.superior_id === id));
+      assert.equal(await area(id), 'Diretoria');
+    });
+
+    it('dashboard: compartilhar e apagar seguem o mesmo recorte da leitura', async () => {
+      const d = await P.db.get(
+        `INSERT INTO dashboards (org_id, agent_id, title, spec) VALUES ($1, $2, 'Margem', $3) RETURNING id`,
+        [ctx.orgId, ctx.fin.id, JSON.stringify({ title: 'Margem', kpis: [{ label: 'Margem', value: '40%' }], charts: [], tables: [], insights: [] })],
+      );
+      // O superior da Diretoria tem "configurar", mas o painel é do gestor do Financeiro: 404.
+      assert.equal((await ctx.pessoas.dirSup.c.post(`/api/dashboards/${d.id}/share`, {})).status, 404);
+      assert.equal((await ctx.pessoas.dirSup.c.del(`/api/dashboards/${d.id}`)).status, 404);
+      assert.equal((await P.db.get('SELECT share_token FROM dashboards WHERE id = $1', [d.id])).share_token, null);
+      assert.ok(await P.db.get('SELECT id FROM dashboards WHERE id = $1', [d.id]));
+      const share = await dono.post(`/api/dashboards/${d.id}/share`, {});
+      assert.equal(share.status, 200);
+      assert.equal((await dono.del(`/api/dashboards/${d.id}`)).status, 200);
+    });
+
+    it('processos e gestores: quem não é dono vê os da sua área', async () => {
+      await P.db.run("INSERT INTO processes (org_id, agent_id, title, steps) VALUES ($1, $2, 'Conciliação bancária', '[]')", [ctx.orgId, ctx.fin.id]);
+      await P.db.run("INSERT INTO processes (org_id, agent_id, title, steps) VALUES ($1, NULL, 'Processo sem gestor', '[]')", [ctx.orgId]);
+      const titulos = async (c) => {
+        const r = await c.get('/api/processes');
+        return r.status === 200 ? r.body.processes.map((p) => p.title) : [];
+      };
+      const doDono = await titulos(dono);
+      assert.ok(doDono.includes('Conciliação bancária') && doDono.includes('Processo sem gestor'));
+      const doFin = await titulos(ctx.pessoas.finResp.c);
+      assert.ok(!doFin.includes('Processo sem gestor'));
+      for (const k of ['comResp', 'dirSup', 'comColab']) {
+        const t = await titulos(ctx.pessoas[k].c);
+        assert.ok(!t.includes('Conciliação bancária') && !t.includes('Processo sem gestor'), k);
+      }
+      const agentes = async (c) => (await c.get('/api/agents')).body.agents.map((a) => a.id);
+      assert.ok((await agentes(dono)).includes(ctx.fin.id));
+      assert.ok((await agentes(ctx.pessoas.finResp.c)).includes(ctx.fin.id));
+      assert.ok(!(await agentes(ctx.pessoas.comResp.c)).includes(ctx.fin.id));
+      assert.ok((await agentes(ctx.pessoas.comResp.c)).includes(ctx.penn.id), 'o PENN é de todos');
+    });
+
+    it('ata do conselho: fecha o dono ou quem age em todas as áreas das decisões', async () => {
+      const c0 = (await dono.post('/api/councils', { month: '2026-10' })).body.council;
+      const decisao = (responsibleId) => ({ participants: ['Dona', 'Contador'], notes: 'Revisão', decisions: [{ what: 'Rever custos', why: 'Margem', responsibleId, dueDate: amanha(), how: 'Planilha' }] });
+      assert.equal((await dono.put(`/api/councils/${c0.id}`, decisao(ctx.pessoas.finResp.id))).status, 200);
+      assert.equal((await ctx.pessoas.dirSup.c.post(`/api/councils/${c0.id}/close`)).status, 403, 'decisão no Financeiro');
+      assert.equal((await P.db.get('SELECT status FROM councils WHERE id = $1', [c0.id])).status, 'aberta');
+      assert.equal((await dono.put(`/api/councils/${c0.id}`, decisao(ctx.pessoas.tiColab.id))).status, 200);
+      const ok = await ctx.pessoas.dirSup.c.post(`/api/councils/${c0.id}/close`);
+      assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    });
   });
 }
 
