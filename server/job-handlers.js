@@ -36,6 +36,8 @@ export function registerJobHandlers() {
         conversationId,
         text: `Tarefa agendada "${s.title}" (${describeSchedule(s)}). Execute agora:\n\n${s.instruction}`,
         author: 'contato',
+        // Quem agendou é o leitor: o gestor só passa número que essa pessoa veria na tela.
+        leitorId: s.created_by || null,
       });
       result = out.reply;
     } catch (err) {

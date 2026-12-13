@@ -27,7 +27,7 @@ function baixarModelo(modelo) {
   URL.revokeObjectURL(a.href);
 }
 
-export default function Dados({ user, notify, onChange }) {
+export default function Dados({ user, notify, onChange, podeAgir = true }) {
   const [model, setModel] = useState(null);
   const [sources, setSources] = useState([]);
   const [loads, setLoads] = useState([]);
@@ -36,8 +36,9 @@ export default function Dados({ user, notify, onChange }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [form, setForm] = useState({ period: mesAnterior(), total: '', file: null, content: '' });
-  const admin = can(user, 'dados');
-  const approver = can(user, 'aprovar');
+  // Enviar e aprovar: capacidade da matriz e agir na área Financeiro (a API confere de novo).
+  const admin = can(user, 'dados') && podeAgir;
+  const approver = can(user, 'aprovar') && podeAgir;
 
   const load = useCallback(async () => {
     const [m, s, p, am] = await Promise.all([api('/data-model'), api('/data-sources'), api('/data-pending'), api('/account-map')]);

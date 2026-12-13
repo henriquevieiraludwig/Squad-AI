@@ -3,6 +3,7 @@
 import { db } from '../db.js';
 import { newTask, TaskError, LEVELS } from '../../domain/tasks.js';
 import { audit } from '../audit.js';
+import { areaIdDe } from '../../shared/catalogoAreas.js';
 
 export const TASK_TOOL = {
   name: 'criar_tarefa',
@@ -39,10 +40,12 @@ export async function runTaskTool(ctx, block) {
     if (err instanceof TaskError) return { result: { ...base, is_error: true, content: err.message } };
     throw err;
   }
+  // A tarefa fica na área de quem executa (escopo por área: Ações, Planos e quem aprova).
+  const resp = await db.get('SELECT area FROM users WHERE id = $1 AND org_id = $2', [t.responsibleId, ctx.orgId]);
   const row = await db.get(
-    `INSERT INTO tasks (org_id, what, why, how, responsible_id, level, state, due_date, origin, agent_id)
-     VALUES ($1, $2, $3, $4, $5, $6, 1, $7, 'agente', $8) RETURNING id`,
-    [ctx.orgId, t.what, t.why, t.how, t.responsibleId, t.level, t.dueDate, ctx.agentId],
+    `INSERT INTO tasks (org_id, what, why, how, responsible_id, level, state, due_date, origin, agent_id, area)
+     VALUES ($1, $2, $3, $4, $5, $6, 1, $7, 'agente', $8, $9) RETURNING id`,
+    [ctx.orgId, t.what, t.why, t.how, t.responsibleId, t.level, t.dueDate, ctx.agentId, areaIdDe(resp?.area) || null],
   );
   await audit({ orgId: ctx.orgId, actorType: 'agente', actorId: ctx.agentId, action: 'tarefa_proposta', entity: 'task', entityId: row.id, after: t });
   return {

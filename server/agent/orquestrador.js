@@ -139,6 +139,7 @@ export async function runConsulta(ctx, block, others, { runAgent, findOrCreateCo
         author: 'contato',
         depth: ctx.depth + 1,
         leitorId: ctx.leitorId,
+        leituraSistema: ctx.leituraSistema,
       });
       respostas.push({ nome: a.name, gestor: a.gestor, texto: out.reply });
       nested.push(...(out.actions || []));

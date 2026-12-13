@@ -29,20 +29,19 @@ const FINANCE_TOOL = {
   },
 };
 
+// Fecha por padrão: só devolve número se houver uma pessoa da equipe por trás do pedido (leitorId, que segue nas
+// consultas e passagens entre gestores e na tarefa agendada) e ela vê o financeiro na tela (capacidade da matriz e
+// registros na área Financeiro). Canal externo (WhatsApp, Telegram) não tem leitor da equipe: nunca recebe número.
+// leituraSistema: execução interna do sistema iniciada pelo dono (marcada explicitamente por quem chama).
+const SEM_ACESSO_FIN = 'Quem está conversando não tem acesso aos números do financeiro. Diga isso à pessoa, sem número, e sugira falar com o responsável pela área Financeiro.';
 async function runFinanceTool(ctx, block) {
   const periodo = /^\d{4}-(0[1-9]|1[0-2])$/.test(block.input?.periodo || '') ? block.input.periodo : new Date().toISOString().slice(0, 7);
-  // Quem conversa pela plataforma só recebe número do financeiro se o vê na tela: capacidade da matriz e escopo
-  // sobre a área Financeiro (vale também quando o pedido passa por outro gestor).
-  if (ctx.leitorId) {
+  let libera = Boolean(ctx.leituraSistema);
+  if (!libera && ctx.leitorId) {
     const u = await usuarioDaEquipe(ctx.orgId, ctx.leitorId);
-    if (!u || !(await veFinanceiro(u, 'indicadores'))) {
-      return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ status: 'sem_acesso', periodo, kpis: {}, dre: [], avisos: ['Quem está conversando não tem acesso aos números do financeiro. Diga isso à pessoa, sem número, e sugira falar com o responsável pela área Financeiro.'] }) };
-    }
-    if (!(await veFinanceiro(u, 'registros'))) {
-      const r = await leituraFinanceira(ctx.orgId, periodo);
-      return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ status: r.status, periodo: r.periodo, kpis: r.kpis, origem: r.origem, avisos: r.avisos, dre: [] }) };
-    }
+    libera = Boolean(u) && (await veFinanceiro(u));
   }
+  if (!libera) return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ status: 'sem_acesso', periodo, kpis: {}, dre: [], avisos: [SEM_ACESSO_FIN] }) };
   const r = await leituraFinanceira(ctx.orgId, periodo);
   return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(r) };
 }
@@ -347,6 +346,7 @@ async function runHandoff(ctx, block, others) {
       author: 'contato',
       depth: ctx.depth + 1,
       leitorId: ctx.leitorId,
+      leituraSistema: ctx.leituraSistema,
     });
     const acts = (out.actions || []).map((a) => `${a.label}: ${a.status}`).join('; ');
     return {
@@ -362,7 +362,7 @@ async function runHandoff(ctx, block, others) {
   }
 }
 
-async function runAgentUnlocked({ orgId, agentId, conversationId, text, content = null, author = 'contato', depth = 0, actorUserId = null, leitorId = null }) {
+async function runAgentUnlocked({ orgId, agentId, conversationId, text, content = null, author = 'contato', depth = 0, actorUserId = null, leitorId = null, leituraSistema = false }) {
   const agent = await db.get('SELECT * FROM agents WHERE id = $1 AND org_id = $2', [agentId, orgId]);
   if (!agent) throw new AgentError('Agente não encontrado.', 404);
   if (agent.status === 'retirado') throw new AgentError('Este gestor não está liberado para a empresa. Fale com a EC11.', 403);
@@ -460,7 +460,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   if (notes.length) messages.push({ role: 'system', content: notes.join('\n\n') });
 
   // leitorId: a pessoa da equipe para quem a resposta vai; segue nas consultas e passagens entre gestores.
-  const ctx = { orgId, agentId, agentName: agent.name, conversationId, contactKey, contactLabel: conv.contact_label, depth, userId: teamUserId, leitorId: leitorId || teamUserId };
+  const ctx = { orgId, agentId, agentName: agent.name, conversationId, contactKey, contactLabel: conv.contact_label, depth, userId: teamUserId, leitorId: leitorId || teamUserId, leituraSistema: Boolean(leituraSistema) };
   const runs = [];
   const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let reply = '';

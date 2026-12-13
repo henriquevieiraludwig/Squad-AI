@@ -79,8 +79,9 @@ export function registerAreaRoutes(app) {
     let kpis = {};
     let avisos = [];
     let leitura = null;
-    // Número do financeiro: capacidade da matriz e escopo sobre a área (o pode() acima já garante 'indicadores').
-    const veNumeros = c.area.id !== 'financeiro' || (await veFinanceiro(req.user, 'indicadores', c.esc));
+    // Número em dinheiro do financeiro: capacidade da matriz e registros na área Financeiro. Quem só vê indicadores
+    // (área afetada) recebe os indicadores sem número.
+    const veNumeros = c.area.id !== 'financeiro' || (await veFinanceiro(req.user, c.esc));
     if (c.area.id === 'financeiro' && veNumeros) {
       leitura = await leituraFinanceira(req.user.orgId, periodo);
       kpis = leitura.kpis || {};
@@ -101,6 +102,8 @@ export function registerAreaRoutes(app) {
       avisos,
       // Sem a capacidade 'financeiro' da matriz, o indicador fica sem número e a tela explica o porquê.
       numeros: veNumeros ? 'ok' : 'sem_acesso',
+      // Enviar e aprovar dados (botões da tela) é de quem age na área.
+      podeAgir: pode(c.esc, c.area.id, 'agir'),
     });
   }));
 
@@ -109,13 +112,14 @@ export function registerAreaRoutes(app) {
     const c = await contexto(req, res);
     if (!c) return;
     if (!pode(c.esc, c.area.id, 'registros')) return res.status(404).json({ error: 'Área não encontrada.' });
-    const params = [req.user.orgId, c.area.id];
-    const soMinhas = c.esc.soPropriasTarefas ? 'AND t.responsible_id = $3' : '';
+    // Tarefa sem área conta na área de quem a executa.
+    const params = [req.user.orgId, c.area.id, c.esc.pessoasDaArea(c.area.id)];
+    const soMinhas = c.esc.soPropriasTarefas ? 'AND t.responsible_id = $4' : '';
     if (soMinhas) params.push(req.user.id);
     const rows = await db.all(
       `SELECT t.id, t.what, t.state, t.level, t.due_date, t.requested_by_area, t.origin, r.name AS responsible_name
          FROM tasks t JOIN users r ON r.id = t.responsible_id
-        WHERE t.org_id = $1 AND t.area = $2 ${soMinhas}
+        WHERE t.org_id = $1 AND (t.area = $2 OR (t.area IS NULL AND t.responsible_id = ANY($3::int[]))) ${soMinhas}
         ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT 200`,
       params,
     );

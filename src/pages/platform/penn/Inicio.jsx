@@ -15,7 +15,7 @@ import { KpiCard } from './Areas.jsx';
 import { AREA_BY_ID } from '../../../../shared/catalogoAreas.js';
 
 // Conversa com o PENN (o interlocutor de IA), aberta a todos os perfis.
-const PENN_IA = '/app/chat';
+const PENN_IA = '/app/penn-ia';
 const greeting = () => {
   const h = new Date().getHours();
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -183,7 +183,7 @@ export default function Inicio({ user, notify }) {
   }, []);
   const first = user.name.split(/\s+/)[0];
   // Proprietário da plataforma (dono da EC11): só ele vê o relatório de uso da plataforma.
-  const proprietario = user.isProprietario ?? (user.isStudio && user.role === 'owner');
+  const proprietario = Boolean(user.isProprietario);
   // Quem não é dono (na EC11 ou no cliente) tem a visão direta da própria área.
   if (user.role !== 'owner') return <InicioSimples user={user} notify={notify} d={d} error={error} load={load} />;
 

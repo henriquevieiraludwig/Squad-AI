@@ -7,9 +7,9 @@ import { can } from '../../../auth.jsx';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { IconLock } from '../../../components/Icons.jsx';
 import { Pill } from './ui.jsx';
+import TestChat from '../TestChat.jsx';
 import Financeiro from './Financeiro.jsx';
 import Plano from './Plano.jsx';
-import TestChat from '../TestChat.jsx';
 import { Estrategia, ProcessosArea, AtencaoArea, PainelDono } from './Organizacao.jsx';
 import Select from '../../../components/Select.jsx';
 
@@ -115,8 +115,8 @@ function AbaBI({ area, user }) {
   if (!d) return <LoadingRows rows={2} />;
   return (
     <>
-      {area.id === 'financeiro' && area.acesso !== 'indicadores' && can(user, 'financeiro') ? (
-        <Financeiro embedded />
+      {area.id === 'financeiro' && area.acesso !== 'indicadores' && d.numeros === 'ok' && can(user, 'financeiro') ? (
+        <Financeiro embedded podeAgir={d.podeAgir} />
       ) : (
         <section className="panel">
           <div className="panel-head">
@@ -354,12 +354,7 @@ export function AreaPage(shared) {
   );
 }
 
-// Sala do Dono: painel do dono (Organizacao.jsx) e a conversa com o PENN (o interlocutor).
+// Sala do Dono: painel do dono (Organizacao.jsx). A conversa com o PENN tem rota própria no menu.
 export function SalaDoDono(shared) {
   return <PainelDono notify={shared.notify} />;
-}
-
-export function SalaPenn(shared) {
-  const penn = (shared.agents || []).find((a) => a.area === 'Interlocutor');
-  return <TestChat {...shared} fixedAgent={penn || undefined} title="PENN" lede="O PENN conversa sobre a empresa toda e encaminha cada assunto para a área certa. Nenhum número sai sem fonte." />;
 }

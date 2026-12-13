@@ -8,6 +8,7 @@ import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
 import { leituraFinanceira } from '../dados.js';
 import { escopoDe } from './areas.js';
+import { veFinanceiro, filtroRunsSql } from '../escopo.js';
 import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
 import { pode } from '../../domain/acesso.js';
 import { novoObjetivo, novaMeta, avaliarMeta, EstrategiaError } from '../../domain/estrategia.js';
@@ -27,8 +28,8 @@ const falha = (res, err) => {
 // ---------- Metas: medição com fonte ----------
 // Indicador: hoje só o Financeiro tem fonte (cargas aprovadas). Outras áreas: "Aguardando fonte".
 async function kpisDoMes(user, esc) {
-  // Número do financeiro: capacidade da matriz e escopo sobre a área Financeiro.
-  if (!can(user, 'financeiro') || !pode(esc, 'financeiro', 'indicadores')) return {};
+  // Número do financeiro: capacidade da matriz e registros na área Financeiro (server/escopo.js).
+  if (!(await veFinanceiro(user, esc))) return {};
   const l = await leituraFinanceira(user.orgId, mesAtual());
   return { financeiro: l.status === 'ok' ? l.kpis : {} };
 }
@@ -75,6 +76,9 @@ async function pontosDeAtencao(user, esc, { area = null } = {}) {
   const areasAgir = Object.entries(esc.nivel).filter(([, n]) => n === 'agir').map(([a]) => a);
   const dono = ehDono(user);
   const filtroArea = area ? [area] : dono ? null : areasAgir;
+  // Ações dos gestores e pendências de dado: só as do escopo da pessoa (as pendências são do Financeiro).
+  const fr = can(user, 'aprovar') ? await filtroRunsSql(user, esc, 2) : null;
+  const vePendencias = can(user, 'dados') && pode(esc, 'financeiro', 'agir');
   const [atrasadas, propostas, acoes, pend, cfg] = await Promise.all([
     db.all(
       `SELECT t.id, t.what, t.area, t.due_date, r.name AS responsible_name, (current_date - t.due_date) AS dias
@@ -84,8 +88,8 @@ async function pontosDeAtencao(user, esc, { area = null } = {}) {
       [o],
     ),
     db.all("SELECT id, what, area FROM tasks WHERE org_id = $1 AND state = 1 AND origin IN ('agente', 'conselho') ORDER BY id DESC LIMIT 50", [o]),
-    can(user, 'aprovar') ? db.get("SELECT COUNT(*)::int AS n FROM action_runs WHERE org_id = $1 AND status = 'pendente'", [o]) : { n: 0 },
-    can(user, 'dados') ? db.get("SELECT COUNT(*)::int AS n FROM data_pending WHERE org_id = $1 AND status = 'aberta'", [o]) : { n: 0 },
+    can(user, 'aprovar') ? db.get(`SELECT COUNT(*)::int AS n FROM action_runs r WHERE r.org_id = $1 AND r.status = 'pendente' ${fr ? `AND ${fr.sql}` : ''}`, [o, ...(fr ? fr.params : [])]) : { n: 0 },
+    vePendencias ? db.get("SELECT COUNT(*)::int AS n FROM data_pending WHERE org_id = $1 AND status = 'aberta'", [o]) : { n: 0 },
     db.all('SELECT area, active, responsavel_id FROM area_settings WHERE org_id = $1', [o]),
   ]);
   const naArea = (a) => !filtroArea || (a && filtroArea.includes(a));
@@ -345,7 +349,8 @@ export function registerOrganizacaoRoutes(app) {
       ),
       limitsFor(o),
       db.all("SELECT area, status, COUNT(*)::int AS n FROM processes WHERE org_id = $1 GROUP BY area, status", [o]),
-      can(req.user, 'financeiro') ? leituraFinanceira(o, mesAtual()) : null,
+      // Painel do dono: os números só com a capacidade 'financeiro' da matriz (veFinanceiro).
+      veFinanceiro(req.user, esc).then((ve) => (ve ? leituraFinanceira(o, mesAtual()) : null)),
     ]);
     const nome = (id) => people.find((p) => p.id === id)?.name || null;
     const areas = AREAS_PENN.map((a) => {

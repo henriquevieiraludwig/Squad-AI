@@ -58,7 +58,7 @@ function escopoBase({ user, pessoas = [], afeta = {}, todas = [] }) {
 
 export const pode = (esc, areaId, precisa) => ordem(esc.nivel[areaId] || 'nada') >= ordem(precisa);
 
-function descendentes(id, pessoas) {
+export function descendentes(id, pessoas) {
   const filhos = new Map();
   for (const p of pessoas) {
     for (const s of p.superiorIds || (p.superiorId ? [p.superiorId] : [])) {

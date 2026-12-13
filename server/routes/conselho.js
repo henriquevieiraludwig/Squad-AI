@@ -6,6 +6,7 @@ import { h } from './org.js';
 import { audit } from '../audit.js';
 import { leituraFinanceira } from '../dados.js';
 import { veFinanceiro } from '../escopo.js';
+import { areaIdDe } from '../../shared/catalogoAreas.js';
 import { ConselhoError, checarMes, limparRascunho, fecharAta, tipoConselho, TIPOS_CONSELHO, limparAnalise, objetivosDaAta } from '../../domain/conselho.js';
 
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -41,10 +42,10 @@ async function load(req) {
   return r;
 }
 
-// Números do mês só para quem vê o financeiro (capacidade da matriz e escopo sobre a área Financeiro).
+// Números do mês só para quem vê o financeiro (capacidade da matriz e registros na área Financeiro).
 const SEM_NUMEROS = { status: 'sem_acesso', kpis: {}, dre: [], avisos: ['Os números do financeiro são vistos por quem tem acesso à área Financeiro.'] };
 async function comNumeros(req, c) {
-  if (!c.numbers || (await veFinanceiro(req.user, 'indicadores'))) return c;
+  if (!c.numbers || (await veFinanceiro(req.user))) return c;
   return { ...c, numbers: SEM_NUMEROS };
 }
 
@@ -78,7 +79,7 @@ export function registerConselhoRoutes(app) {
   app.get('/api/councils', requireOrg('conselho'), hc(async (req, res) => {
     const kind = tipoConselho(req.query.kind);
     const rows = await db.all("SELECT * FROM councils WHERE org_id = $1 AND COALESCE(kind, 'fiscal') = $2 ORDER BY month DESC", [req.user.orgId, kind]);
-    const ve = await veFinanceiro(req.user, 'indicadores');
+    const ve = await veFinanceiro(req.user);
     res.json({ councils: rows.map(view).map((c) => (ve || !c.numbers ? c : { ...c, numbers: SEM_NUMEROS })) });
   }));
 
@@ -110,7 +111,10 @@ export function registerConselhoRoutes(app) {
   // Fechar a ata: valida, guarda os números do mês e cria as tarefas (estado 2, agenda).
   app.post('/api/councils/:id/close', requireOrg('conselho'), hc(async (req, res) => {
     const c = await load(req);
-    const equipe = (await db.all('SELECT id FROM users WHERE org_id = $1', [req.user.orgId])).map((u) => u.id);
+    const pessoas = await db.all('SELECT id, area FROM users WHERE org_id = $1', [req.user.orgId]);
+    const equipe = pessoas.map((u) => u.id);
+    // Cada decisão vira tarefa na área de quem a executa (escopo por área).
+    const areaDe = (id) => areaIdDe(pessoas.find((u) => u.id === id)?.area) || null;
     const tarefas = fecharAta({ status: c.status, participantes: c.participants, decisoes: c.decisions }, { equipe });
     const consultivo = c.kind === 'consultivo';
     const label = TIPOS_CONSELHO[tipoConselho(c.kind)].label;
@@ -122,9 +126,9 @@ export function registerConselhoRoutes(app) {
       for (let i = 0; i < tarefas.length; i++) {
         const s = tarefas[i];
         const row = await t.get(
-          `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'conselho', $11) RETURNING id`,
-          [req.user.orgId, s.what, s.why, s.where, s.how, s.howMuch, s.responsibleId, s.level, s.state, s.dueDate, req.user.id],
+          `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'conselho', $11, $12) RETURNING id`,
+          [req.user.orgId, s.what, s.why, s.where, s.how, s.howMuch, s.responsibleId, s.level, s.state, s.dueDate, req.user.id, areaDe(s.responsibleId)],
         );
         out.push({ ...c.decisions[i], taskId: row.id });
       }

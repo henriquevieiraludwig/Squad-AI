@@ -3,8 +3,9 @@
 // As regras ficam em domain/cargas.js e domain/financeiro.js; aqui só há leitura, gravação e auditoria.
 import { db, json } from '../db.js';
 import { requireOrg } from '../auth.js';
-import { requireArea } from '../escopo.js';
+import { requireArea, escopoDe } from '../escopo.js';
 import { pode } from '../../domain/acesso.js';
+import { can } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../../domain/cargas.js';
@@ -99,13 +100,12 @@ const pendingView = (r) => ({
 const periodoAtual = () => new Date().toISOString().slice(0, 7);
 
 // Todo dado carregado aqui é do Financeiro (lançamentos, cargas, de-para): além da capacidade da matriz, exige o
-// escopo sobre a área Financeiro (domain/acesso.js). Ler cargas e pendências é ler registro; enviar, aprovar e
-// decidir é agir. Os KPIs são indicadores: o responsável de uma área afetada pelo Financeiro também os vê.
+// escopo sobre a área Financeiro (domain/acesso.js). Ler números, cargas e pendências exige registros (o dono, quem é
+// do Financeiro ou o superior acima dele); enviar, aprovar e decidir é agir. "Afeta" não abre número em dinheiro.
 const FIN = 'financeiro';
 // Cargas, pendências e de-para trazem valores: quem lê precisa também de uma capacidade ligada a eles.
 const ler = requireArea(FIN, 'registros', { capacidade: ['financeiro', 'dados', 'aprovar'] });
 const agir = requireArea(FIN, 'agir');
-const indicadores = requireArea(FIN, 'indicadores');
 
 export function registerDadosRoutes(app) {
   // ---------- modelo, de-para ----------
@@ -302,7 +302,11 @@ export function registerDadosRoutes(app) {
       db.get("SELECT COUNT(*) AS n FROM data_pending p JOIN data_loads l ON l.id = p.load_id WHERE p.org_id = $1 AND p.status = 'aberta' AND l.status = 'pendente'", [req.user.orgId]),
     ]);
     const map = await dePara(req.user.orgId);
+    // Para a tela: o bloco de dados só aparece para quem tem o escopo do Financeiro (sem telas de 403).
+    const esc = await escopoDe(req.user);
+    const ler = pode(esc, FIN, 'registros') && ['financeiro', 'dados', 'aprovar'].some((c) => can(req.user, c));
     res.json({
+      dados: { ler, agir: ler && pode(esc, FIN, 'agir') },
       travas: { fonte, mapa: mapa.ok },
       liberado: fonte && mapa.ok,
       mapa,
@@ -312,12 +316,9 @@ export function registerDadosRoutes(app) {
     });
   }));
 
-  app.get('/api/finance/kpis', requireOrg('financeiro'), indicadores, hd(async (req, res) => {
+  app.get('/api/finance/kpis', requireOrg('financeiro'), ler, hd(async (req, res) => {
     const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : periodoAtual();
-    const r = await leituraFinanceira(req.user.orgId, period);
-    // Só indicadores (responsável de área afetada): KPIs com origem, sem DRE nem soma por categoria.
-    if (!pode(req.escopo, FIN, 'registros')) return res.json({ status: r.status, periodo: r.periodo, kpis: r.kpis, origem: r.origem, avisos: r.avisos, dre: [], soIndicadores: true });
-    res.json(r);
+    res.json(await leituraFinanceira(req.user.orgId, period));
   }));
 
   app.get('/api/finance/dre', requireOrg('financeiro'), ler, hd(async (req, res) => {
@@ -327,7 +328,7 @@ export function registerDadosRoutes(app) {
   }));
 
   // Períodos com carga aprovada (para o seletor do painel).
-  app.get('/api/finance/periods', requireOrg('financeiro'), indicadores, hd(async (req, res) => {
+  app.get('/api/finance/periods', requireOrg('financeiro'), ler, hd(async (req, res) => {
     const rows = await db.all("SELECT DISTINCT period FROM data_loads WHERE org_id = $1 AND status = 'aprovada' ORDER BY period DESC", [req.user.orgId]);
     res.json({ periods: rows.map((r) => r.period) });
   }));
