@@ -5,8 +5,7 @@ import { h } from './org.js';
 import { newShareToken } from '../agent/dashboards.js';
 import { exportToSheets, exportToSlides } from '../agent/googleExport.js';
 import { credentialsFor } from '../connectors/index.js';
-import { escopoDe, veFinanceiro, conversasVisiveis, areaDoAgente } from '../escopo.js';
-import { pode } from '../../domain/acesso.js';
+import { escopoDe, veFinanceiro, conversasVisiveis, areasDoAgente, agenteNoNivel } from '../escopo.js';
 
 // Escopo (quem não é dono): só os dashboards dos gestores das suas áreas (ou do PENN e transversais, nas conversas que a
 // pessoa começou); e os números só para quem vê o financeiro (o painel do gestor costuma trazer valores em dinheiro).
@@ -15,8 +14,8 @@ async function recorte(req) {
   if (esc.posicao === 'dono') return { ve: () => true, numeros: true };
   const [iniciadas, numeros] = await Promise.all([conversasVisiveis(req.user, esc, { iniciadas: true }), veFinanceiro(req.user, esc)]);
   const ve = (r) => {
-    const area = areaDoAgente({ area: r.agent_area, gestor: r.agent_gestor });
-    return area ? pode(esc, area, 'registros') : Boolean(r.conversation_id) && iniciadas.includes(r.conversation_id);
+    const agente = { area: r.agent_area, gestor: r.agent_gestor };
+    return areasDoAgente(agente).length ? agenteNoNivel(esc, agente, 'registros') : Boolean(r.conversation_id) && iniciadas.includes(r.conversation_id);
   };
   return { ve, numeros };
 }

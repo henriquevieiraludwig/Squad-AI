@@ -10,7 +10,7 @@ import { limitsFor } from '../usage.js';
 import { escopoDe, veFinanceiro } from '../escopo.js';
 import { leituraFinanceira } from '../dados.js';
 import { CATEGORIAS } from '../../domain/cargas.js';
-import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
+import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada, areasDoAgente } from '../../shared/catalogoAreas.js';
 import { pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
 import { TRANSVERSAIS } from '../../shared/gestores.js';
@@ -141,7 +141,7 @@ export function registerAreaRoutes(app) {
       area: c.area.id,
       gestores: c.area.gestores,
       people: users.filter((u) => areaIdDe(u.area) === c.area.id).map((u) => ({ id: u.id, name: u.name, role: normalizarPerfil(u.role), jobTitle: u.job_title })),
-      agents: agents.filter((a) => !TRANSVERSAIS.includes(a.gestor) && (c.area.gestores.includes(a.gestor) || areaIdDe(a.area) === c.area.id)).map((a) => ({ id: a.id, name: a.name, gestor: a.gestor })),
+      agents: agents.filter((a) => !TRANSVERSAIS.includes(a.gestor) && areasDoAgente(a).includes(c.area.id)).map((a) => ({ id: a.id, name: a.name, gestor: a.gestor })),
     });
   }));
 

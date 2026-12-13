@@ -455,6 +455,59 @@ function cenario(nome, criarDono) {
       assert.ok((await agentes(ctx.pessoas.comResp.c)).includes(ctx.penn.id), 'o PENN é de todos');
     });
 
+    it('gestor de duas áreas (Comercial e Marketing): aprovações, dashboards e agendadas chegam a quem é do Comercial', async () => {
+      const com =
+        (await P.db.get("SELECT id FROM agents WHERE org_id = $1 AND gestor = 'comercial'", [ctx.orgId])) ||
+        (await P.db.get("INSERT INTO agents (org_id, name, area, gestor) VALUES ($1, 'Comercial', 'Comercial e Marketing', 'comercial') RETURNING id", [ctx.orgId]));
+      const { c } = ctx.pessoas.comResp;
+      assert.ok((await c.get('/api/agents')).body.agents.some((a) => a.id === com.id), 'aparece para o Comercial');
+      assert.ok(!(await ctx.pessoas.finResp.c.get('/api/agents')).body.agents.some((a) => a.id === com.id), 'não aparece para o Financeiro');
+      const run = await P.db.get("INSERT INTO action_runs (org_id, agent_id, action_id, input, status) VALUES ($1, $2, 'gmail_send_email', '{}', 'pendente') RETURNING id", [ctx.orgId, com.id]);
+      assert.ok((await c.get('/api/approvals')).body.runs.some((r) => r.id === run.id));
+      assert.ok(!(await ctx.pessoas.finResp.c.get('/api/approvals')).body.runs.some((r) => r.id === run.id));
+      const d = await P.db.get(`INSERT INTO dashboards (org_id, agent_id, title, spec) VALUES ($1, $2, 'Funil', '{}') RETURNING id`, [ctx.orgId, com.id]);
+      assert.equal((await c.get(`/api/dashboards/${d.id}`)).status, 200);
+      assert.equal((await ctx.pessoas.finResp.c.get(`/api/dashboards/${d.id}`)).status, 404);
+      const s0 = await dono.post('/api/schedules', { agentId: com.id, title: 'Funil da semana', instruction: 'Resuma o funil', frequency: 'diario', runTime: '08:00' });
+      assert.equal(s0.status, 201);
+      assert.equal(s0.body.schedule.podeMexer, true);
+      const vista = (await c.get('/api/schedules')).body.schedules.find((x) => x.id === s0.body.schedule.id);
+      assert.ok(vista, 'agendada do gestor aparece para o Comercial');
+      assert.equal(vista.podeMexer, false);
+      assert.equal(vista.instruction, null);
+    });
+
+    it('equipe: quem não é dono não muda o perfil nem remove quem está fora do alcance dele', async () => {
+      const { c } = ctx.pessoas.dirSup;
+      const alvo = ctx.pessoas.finResp.id;
+      const antes = (await P.db.get('SELECT role FROM users WHERE id = $1', [alvo])).role;
+      assert.equal((await c.put(`/api/team/members/${alvo}`, { role: 'colaborador' })).status, 403);
+      assert.equal((await c.del(`/api/team/members/${alvo}`)).status, 403);
+      assert.equal((await P.db.get('SELECT role FROM users WHERE id = $1', [alvo])).role, antes);
+    });
+
+    it('organograma nunca salvo: o superior salva sem mudar nada', async () => {
+      await P.db.run('DELETE FROM org_charts WHERE org_id = $1', [ctx.orgId]);
+      const gerado = (await ctx.pessoas.dirSup.c.get('/api/organograma')).body;
+      assert.equal(gerado.salvo, false);
+      const r = await ctx.pessoas.dirSup.c.put('/api/organograma', { nodes: gerado.nodes, edges: gerado.edges });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.pessoasAtualizadas, 0);
+      assert.equal((await P.db.get('SELECT job_title FROM users WHERE id = $1', [ctx.me.id])).job_title || '', '', 'o cargo do dono não muda');
+    });
+
+    it('lista de gestores: instruções de treino só para quem as vê no detalhe', async () => {
+      const lista = async (c) => (await c.get('/api/agents')).body.agents.find((a) => a.id === ctx.fin.id);
+      if (ctx.me.isStudio) {
+        // EC11: quem não é proprietário não vê as instruções, nem na lista.
+        assert.equal((await lista(ctx.pessoas.finResp.c)).roleDescription, '');
+        assert.equal((await ctx.pessoas.finResp.c.get(`/api/agents/${ctx.fin.id}`)).body.agent.roleDescription, '');
+      } else {
+        await P.db.run("UPDATE agents SET role_description = 'Cuida do caixa.' WHERE id = $1", [ctx.fin.id]);
+        assert.equal((await lista(dono)).roleDescription, 'Cuida do caixa.');
+      }
+    });
+
     it('ata do conselho: fecha o dono ou quem age em todas as áreas das decisões', async () => {
       const c0 = (await dono.post('/api/councils', { month: '2026-10' })).body.council;
       const decisao = (responsibleId) => ({ participants: ['Dona', 'Contador'], notes: 'Revisão', decisions: [{ what: 'Rever custos', why: 'Margem', responsibleId, dueDate: amanha(), how: 'Planilha' }] });
@@ -534,5 +587,37 @@ describe('escopo por área: matriz do cliente não abre o que a área fecha', ()
     const ata = (await ctx.pessoas.opsResp.c.get(`/api/councils/${id}/minutes`)).body.text;
     assert.ok(!ata.includes('10.000'));
     assert.equal((await ctx.pessoas.finColab.c.get(`/api/councils/${id}`)).body.council.numbers.status, 'ok');
+  });
+});
+
+describe('escopo por área: todo gestor pronto tem área (ou é transversal de propósito)', () => {
+  it('cada gestor pronto e cada rótulo de área dos gestores resolve para uma área do catálogo', async () => {
+    const { GESTORES_PRONTOS } = await import('../../server/agent/gestoresProntos.js');
+    const { areasDoAgente, AREA_IDS, ROTULOS_TRANSVERSAIS } = await import('../../shared/catalogoAreas.js');
+    const { TRANSVERSAIS } = await import('../../shared/gestores.js');
+    // Lista explícita: sem área de propósito (o PENN e os transversais).
+    const SEM_AREA = ['orquestrador', ...TRANSVERSAIS];
+    for (const g of GESTORES_PRONTOS) {
+      const areas = areasDoAgente({ gestor: g.gestor, area: g.area });
+      if (SEM_AREA.includes(g.gestor)) assert.deepEqual(areas, [], g.gestor);
+      else {
+        assert.ok(areas.length > 0, `${g.gestor} (${g.area}) sem área`);
+        assert.ok(areas.every((a) => AREA_IDS.includes(a)), g.gestor);
+        // O rótulo sozinho (agente sem identificador de gestor) também resolve.
+        if (!ROTULOS_TRANSVERSAIS.includes(g.area)) assert.ok(areasDoAgente({ area: g.area }).length > 0, `rótulo ${g.area}`);
+      }
+    }
+    assert.deepEqual(areasDoAgente({ gestor: 'comercial', area: 'Comercial e Marketing' }).sort(), ['comercial', 'marketing']);
+    assert.deepEqual(areasDoAgente({ area: 'Comercial e Marketing' }).sort(), ['comercial', 'marketing']);
+    assert.deepEqual(areasDoAgente({ area: 'Pessoas e RH' }), ['pessoas']);
+    // Rótulos de área usados em shared/gestores.js (associação agente → gestor).
+    const fonte = (await import('node:fs')).readFileSync(new URL('../../shared/gestores.js', import.meta.url), 'utf8');
+    const bloco = fonte.slice(fonte.indexOf('const AREA_TO_GESTOR'), fonte.indexOf('};', fonte.indexOf('const AREA_TO_GESTOR')));
+    const rotulos = [...bloco.matchAll(/^\s*'?([^':\n]+?)'?:\s*'/gm)].map((m) => m[1]).filter((r) => !r.startsWith('const'));
+    assert.ok(rotulos.length >= 10, rotulos.join(','));
+    for (const r of rotulos) {
+      if (ROTULOS_TRANSVERSAIS.includes(r)) continue;
+      assert.ok(areasDoAgente({ area: r }).length > 0, `rótulo ${r}`);
+    }
   });
 });

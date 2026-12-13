@@ -16,8 +16,8 @@ const ehCriador = (req, r) => r.created_by === req.user.id;
 const visivel = (req, esc, r) => ehDonoDoEscopo(esc) || ehCriador(req, r) || podeConversarCom(esc, agenteDa(r));
 const verAgendada = (req, esc, r) => {
   const v = scheduleView(r);
-  if (ehDonoDoEscopo(esc) || ehCriador(req, r)) return v;
-  return { ...v, instruction: null, lastResult: null, conversationId: null };
+  if (ehDonoDoEscopo(esc) || ehCriador(req, r)) return { ...v, podeMexer: true };
+  return { ...v, instruction: null, lastResult: null, conversationId: null, podeMexer: false };
 };
 // A agendada que a pessoa pode mexer, ou null (a rota responde 404).
 async function agendadaDoCriador(req, esc) {
@@ -42,7 +42,7 @@ export function registerScheduleRoutes(app) {
     else if (!podeConversarCom(await escopoDe(req.user), agent)) return res.status(403).json({ error: 'Você não conversa com este gestor.' });
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
     const row = await createSchedule(req.user.orgId, agent.id, data, req.user.id);
-    res.status(201).json({ schedule: scheduleView(await db.get(`${SELECT} WHERE s.id = $1`, [row.id])) });
+    res.status(201).json({ schedule: { ...scheduleView(await db.get(`${SELECT} WHERE s.id = $1`, [row.id])), podeMexer: true } });
   }));
 
   app.put('/api/schedules/:id', requireOrg('agendadas'), h(async (req, res) => {
