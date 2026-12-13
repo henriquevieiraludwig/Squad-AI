@@ -30,7 +30,7 @@ export default function PennPage({ user, notify }) {
     <>
       <div className="page-head">
         <div className="page-head-text">
-          <h1>PENN</h1>
+          <h1>Diretrizes</h1>
           <p>O plano da empresa se constrói enquanto ela opera</p>
         </div>
       </div>

@@ -258,3 +258,10 @@ export const IconSliders = (p) => (
     <circle cx="10" cy="17" r="2" />
   </Svg>
 );
+// PENN, o interlocutor de IA: balão de conversa com um brilho (sem rosto).
+export const IconPenn = (p) => (
+  <Svg {...p}>
+    <path d="M4 5h16v11H9l-5 4z" />
+    <path d="M12 7.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" />
+  </Svg>
+);

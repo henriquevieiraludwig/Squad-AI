@@ -4,23 +4,36 @@ import ChatComposer from '../../components/ChatComposer.jsx';
 import AgentAvatar from '../../components/AgentAvatar.jsx';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, DEMO } from '../../api.js';
-import { IconChat, IconSend } from '../../components/Icons.jsx';
+import { IconChat, IconSend, IconPenn } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 import { ehTransversal } from '../../../shared/gestores.js';
+import { areaIdDe } from '../../../shared/catalogoAreas.js';
+import { ehDono, ehProprietario, ATUA } from './perfil.js';
 
-export default function TestChat({ user, agents, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
+export default function TestChat({ user, agents, areaAcesso, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
   const [params, setParams] = useSearchParams();
+  const proprietario = ehProprietario(user);
+  const pedido = Number(params.get('agente')) || null;
   // No Chat do PENN, a conversa é sempre com o interlocutor (fixedAgent).
   if (fixedAgent) agents = [fixedAgent];
-  // Agentes transversais (Secretária, Processos, Compliance, Comunicação) trabalham por trás: o cliente não
-  // conversa com eles no dia a dia; o PENN e os gestores os acionam. O estúdio da EC11 continua vendo todos.
-  else if (agents && !user?.isStudio && !params.get('agente')) agents = agents.filter((a) => !ehTransversal(a));
-  // Sem gestor escolhido, a conversa abre com o PENN, o interlocutor único.
+  else if (agents && !proprietario) {
+    // Agentes transversais (Secretária, Processos, Compliance, Comunicação) trabalham por trás: só os proprietários
+    // da EC11 (que os treinam) conversam com eles; nem por link direto (?agente=) os demais os abrem.
+    // Quem não é dono vê só o PENN e os gestores das áreas em que atua (nível de /api/areas).
+    const dono = ehDono(user);
+    const atuaNa = (a) => ATUA.includes(areaAcesso?.[areaIdDe(a.area)]);
+    agents = agents.filter((a) => a.area === 'Interlocutor' || (!ehTransversal(a) && (dono || atuaNa(a))));
+  }
+  // Sem gestor escolhido (ou fora do alcance da pessoa), a conversa abre com o PENN, o interlocutor único.
   const interlocutor = agents?.find((a) => a.area === 'Interlocutor');
-  const agentId = fixedAgent?.id || Number(params.get('agente')) || interlocutor?.id || agents?.[0]?.id || null;
+  const escolhido = agents?.find((a) => a.id === pedido);
+  const agentId = fixedAgent?.id || escolhido?.id || interlocutor?.id || agents?.[0]?.id || null;
   const agent = agents?.find((a) => a.id === agentId);
-  const [menuDe, setMenuDe] = useState(null); // gestor com o menu "⋯" aberto (só EC11)
-  const podeTreinar = Boolean(user?.isStudio);
+  // Link para um gestor fora do alcance da pessoa: avisa e segue com o PENN (espera o nível das áreas chegar).
+  const foraDoAlcance = Boolean(!fixedAgent && pedido && agents && !escolhido && (proprietario || ehDono(user) || areaAcesso));
+  const [menuDe, setMenuDe] = useState(null); // gestor com o menu "⋯" aberto (só proprietários)
+  // Treinar gestor (instruções, skills) é só dos proprietários da EC11.
+  const podeTreinar = proprietario;
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -119,7 +132,9 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
     );
 
   const suggestions = fixedAgent
-    ? ['Como está a minha semana? O que espera a minha decisão?', 'Combine com o Rafael a renegociação do fornecedor de hortifruti até sexta.', 'Nunca dê desconto acima de 10% sem falar comigo.']
+    ? ehDono(user)
+      ? ['Como está a minha semana? O que espera a minha decisão?', 'Combine com o Rafael a renegociação do fornecedor de hortifruti até sexta.', 'Nunca dê desconto acima de 10% sem falar comigo.']
+      : ['O que eu tenho para hoje?', 'Quais tarefas minhas estão atrasadas?', 'Me ajude a organizar a minha semana.']
     : [
     'Como fechou o financeiro do mês passado?',
     'Quais tarefas da equipe estão vencidas?',
@@ -130,6 +145,11 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
     <>
       {!hideHead && <PageHead title={title} lede={lede || 'As ações que pedem aprovação vão para a fila de aprovações, como aconteceria de verdade.'} />}
 
+      {foraDoAlcance && (
+        <div className="alert alert-info chat-aviso" role="status">
+          Esse gestor não está disponível para o seu perfil. A conversa segue com o PENN, que encaminha o assunto para a área certa.
+        </div>
+      )}
       <div className={`chat-layout ${fixedAgent ? 'chat-layout-penn' : ''}`}>
       {!fixedAgent && (
       <nav className="chat-agents" aria-label="Agentes">
@@ -143,7 +163,7 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
                 aria-current={a.id === agentId ? 'true' : undefined}
                 onClick={() => setParams({ agente: String(a.id) })}
               >
-                <AgentAvatar avatar={a.avatar} name={a.name} area={a.area} gestor={a.gestor} size={36} />
+                <Avatar a={a} size={36} />
                 <span>
                   <strong>{a.name}</strong>
                   <span className="muted">{a.area}</span>
@@ -197,7 +217,7 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
       <section className="chat-panel" aria-label={`Conversa com ${agent?.name}`}>
         <div className="chat-panel-head">
           <div className="chat-agent">
-            <AgentAvatar avatar={agent?.avatar} name={agent?.name} area={agent?.area} gestor={agent?.gestor} size={40} />
+            <Avatar a={agent} size={40} />
             <div>
               <strong>{agent?.name}</strong>
               <span className="muted">{agent?.area}</span>
@@ -299,4 +319,15 @@ export default function TestChat({ user, agents, openCreate, refreshSummary, rel
       </div>
     </>
   );
+}
+
+// O PENN (interlocutor) tem o próprio ícone; os gestores seguem com o retrato ou o ícone da área.
+function Avatar({ a, size }) {
+  if (a?.area === 'Interlocutor')
+    return (
+      <span className="gestor-icon is-dark penn-avatar" style={{ width: size, height: size }} aria-hidden="true">
+        <IconPenn size={Math.round(size * 0.55)} />
+      </span>
+    );
+  return <AgentAvatar avatar={a?.avatar} name={a?.name} area={a?.area} gestor={a?.gestor} size={size} />;
 }

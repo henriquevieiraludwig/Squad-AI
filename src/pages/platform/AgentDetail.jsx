@@ -4,6 +4,8 @@ import { api } from '../../api.js';
 import { PROVIDERS, PROVIDER_BY_ID, connectionFor, defaultMode } from '../../../shared/catalog.js';
 import { IconChat } from '../../components/Icons.jsx';
 import { can } from '../../auth.jsx';
+import { ehProprietario } from './perfil.js';
+import { podeAbrir } from './menu.js';
 import { PageHead, SearchInput, FilterChips, Monogram, ErrorState, LoadingRows, AGENT_STATUS, formatDate } from './common.jsx';
 import AgentAvatar from '../../components/AgentAvatar.jsx';
 import CreateAgentDialog from '../../components/CreateAgentDialog.jsx';
@@ -17,7 +19,10 @@ const MODE_OPTIONS = [
 ];
 
 export default function AgentDetail({ user, notify, refreshSummary }) {
-  const editable = can(user, 'configurar');
+  // Na EC11 só o proprietário mexe nas ferramentas e na memória do gestor; no cliente, quem tem 'configurar'.
+  const editable = can(user, 'configurar') && (!user?.isStudio || ehProprietario(user));
+  // Treinar (editar instruções, skills) é só dos proprietários da EC11; o dono do cliente ajusta ferramentas e memória.
+  const podeTreinar = ehProprietario(user);
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [catalog, setCatalog] = useState(null);
@@ -102,7 +107,7 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
         title={agent.name}
         lede={managed ? 'Gestor treinado pela EC11. As instruções, as skills e os processos são mantidos pela EC11; a sua empresa usa.' : agent.roleDescription || 'Sem descrição da função ainda.'}
       >
-        {editable && !managed && (
+        {podeTreinar && !managed && (
           <button type="button" className="btn btn-secondary" onClick={() => setEditOpen(true)}>
             Editar agente
           </button>
@@ -112,7 +117,7 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
           {managed ? 'Conversar' : 'Testar conversa'}
         </Link>
       </PageHead>
-      {editable && !managed && (
+      {podeTreinar && !managed && (
         <CreateAgentDialog
           open={editOpen}
           agent={agent}
@@ -154,9 +159,11 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
             <h2 id="know-title">O que este agente sabe</h2>
             <p className="panel-sub">Todo o Contexto da empresa, mais os processos abaixo.</p>
           </div>
-          <Link to="/app/processos" className="link">
-            Gerenciar processos
-          </Link>
+          {podeAbrir(user, '/app/processos') && (
+            <Link to="/app/processos" className="link">
+              Gerenciar processos
+            </Link>
+          )}
         </div>
         {processes.length ? (
           <ul className="tags">
@@ -266,7 +273,7 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
 
         </>
       )}
-      {user?.isStudio && <SkillsPanel agentId={agent.id} notify={notify} />}
+      {podeTreinar && <SkillsPanel agentId={agent.id} notify={notify} />}
 
       <section className="panel" aria-labelledby="channels-title">
         <div className="panel-head">
