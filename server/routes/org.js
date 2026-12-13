@@ -15,7 +15,8 @@ import { createToken, sendTemplate } from './auth.js';
 
 import { AREAS } from '../../shared/areas.js';
 import { audit } from '../audit.js';
-import { escopoDe, conversasVisiveis, filtroRunsSql, runNoEscopo, podeConversarCom } from '../escopo.js';
+import { escopoDe, ehDonoDoEscopo, areaDoAgente, conversasVisiveis, filtroRunsSql, runNoEscopo, podeConversarCom } from '../escopo.js';
+import { pode } from '../../domain/acesso.js';
 import { HabilidadeError, ESTADOS_HABILIDADE, decidir, enviar, novaVersao, aposentar } from '../../domain/habilidades.js';
 import { cleanDiagram, DiagramError, stepsFromDiagram } from '../../shared/fluxograma.js';
 import { accessUrlFor } from '../orgs.js';
@@ -91,7 +92,9 @@ export function registerOrgRoutes(app) {
     if (!FASE1_LIGADA && req.user.isStudio) await garantirGestores(req.user.orgId, req.user.id);
     // Cliente vê só os gestores liberados (o retirado some da lista; o histórico continua guardado).
     const rows = await db.all("SELECT * FROM agents WHERE org_id = $1 AND status <> 'retirado' ORDER BY created_at DESC, id DESC", [req.user.orgId]);
-    res.json({ agents: rows.map(agentView), areas: AREAS });
+    // Quem não é dono vê os gestores com quem pode conversar (PENN e os das áreas em que tem registros).
+    const esc = await escopoDe(req.user);
+    res.json({ agents: rows.filter((a) => podeConversarCom(esc, a)).map(agentView), areas: AREAS });
   }));
 
   app.post('/api/agents', requireOrg('configurar'), requireStudio, h(async (req, res) => {
@@ -492,10 +495,17 @@ export function registerOrgRoutes(app) {
 
   app.get('/api/processes', requireOrg(), requireLeituraDeTreino, h(async (req, res) => {
     const rows = await db.all(
-      `SELECT p.*, a.name AS agent_name FROM processes p LEFT JOIN agents a ON a.id = p.agent_id WHERE p.org_id = $1 ORDER BY p.updated_at DESC`,
+      `SELECT p.*, a.name AS agent_name, a.area AS agent_area, a.gestor AS agent_gestor FROM processes p LEFT JOIN agents a ON a.id = p.agent_id WHERE p.org_id = $1 ORDER BY p.updated_at DESC`,
       [req.user.orgId],
     );
-    res.json({ processes: rows.map(processView) });
+    // Quem não é dono vê os processos das áreas em que tem registros (a área vem do gestor; sem área, só o dono).
+    const esc = await escopoDe(req.user);
+    const ve = (r) => {
+      if (ehDonoDoEscopo(esc)) return true;
+      const area = areaDoAgente({ area: r.agent_area, gestor: r.agent_gestor });
+      return Boolean(area) && pode(esc, area, 'registros');
+    };
+    res.json({ processes: rows.filter(ve).map(processView) });
   }));
 
   app.post('/api/processes', requireOrg('configurar'), requireStudio, h(async (req, res) => {

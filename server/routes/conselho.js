@@ -5,7 +5,8 @@ import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { leituraFinanceira } from '../dados.js';
-import { veFinanceiro } from '../escopo.js';
+import { veFinanceiro, escopoDe, ehDonoDoEscopo } from '../escopo.js';
+import { pode } from '../../domain/acesso.js';
 import { areaIdDe } from '../../shared/catalogoAreas.js';
 import { ConselhoError, checarMes, limparRascunho, fecharAta, tipoConselho, TIPOS_CONSELHO, limparAnalise, objetivosDaAta } from '../../domain/conselho.js';
 
@@ -121,6 +122,17 @@ export function registerConselhoRoutes(app) {
     const numbers = consultivo ? null : await leituraFinanceira(req.user.orgId, c.month);
     // Consultivo: decisões marcadas viram objetivos da empresa (retroalimentam o planejamento estratégico).
     const objetivos = consultivo ? objetivosDaAta(c.decisions, { hoje: new Date().toISOString().slice(0, 10) }) : [];
+    // Quem fecha cria as tarefas: o dono, ou quem age em todas as áreas que as decisões tocam (mesma regra de
+    // POST /api/tasks). Objetivo da empresa é estratégia: só o dono.
+    const esc = await escopoDe(req.user);
+    if (!ehDonoDoEscopo(esc)) {
+      const fora = tarefas.some((s) => {
+        if (esc.abaixo.includes(s.responsibleId)) return false;
+        const area = areaDe(s.responsibleId);
+        return !area || !pode(esc, area, 'agir') || esc.soPropriasTarefas;
+      });
+      if (fora || objetivos.length) return res.status(403).json({ error: 'Só o dono, ou quem responde por todas as áreas das decisões, fecha esta ata.' });
+    }
     const decisions = await db.tx(async (t) => {
       const out = [];
       for (let i = 0; i < tarefas.length; i++) {
