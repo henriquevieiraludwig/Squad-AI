@@ -2305,7 +2305,18 @@
   flex: 1;
   min-width: 0;
   min-height: 46px;
+  height: 46px;
+  max-height: 180px;
+  padding-block: 11px;
+  line-height: 1.4;
   resize: none;
+  overflow-y: auto;
+}
+
+.composer-row .composer-send {
+  height: 46px;
+  min-height: 46px;
+  flex: none;
 }
 
 .composer-icon {

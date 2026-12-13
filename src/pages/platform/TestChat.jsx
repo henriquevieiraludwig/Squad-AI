@@ -150,7 +150,7 @@ export default function TestChat({ user, agents, areaAcesso, openCreate, refresh
           Esse gestor não está disponível para o seu perfil. A conversa segue com o PENN, que encaminha o assunto para a área certa.
         </div>
       )}
-      <div className={`chat-layout ${fixedAgent ? 'chat-layout-penn' : ''}`}>
+      <div className={`chat-layout ${fixedAgent ? (side ? 'chat-layout-penn' : 'chat-layout-solo') : ''}`}>
       {!fixedAgent && (
       <nav className="chat-agents" aria-label="Agentes">
         <span className="chat-agents-title">Gestores</span>

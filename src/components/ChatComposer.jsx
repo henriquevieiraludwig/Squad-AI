@@ -15,12 +15,21 @@ export default function ChatComposer({ id, value, onChange, onSend, sending, pla
   const [files, setFiles] = useState([]);
   const [listening, setListening] = useState(false);
   const fileRef = useRef(null);
+  const textRef = useRef(null);
   const recRef = useRef(null);
   const baseRef = useRef('');
   const valueRef = useRef(value);
   valueRef.current = value;
 
   useEffect(() => () => recRef.current?.abort(), []);
+
+  // Uma linha, na mesma altura dos botões; cresce com o texto até um limite e depois rola.
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight + 2, 180)}px`;
+  }, [value]);
 
   function addFiles(list) {
     const next = [...files];
@@ -143,9 +152,10 @@ export default function ChatComposer({ id, value, onChange, onSend, sending, pla
           Mensagem para o agente
         </label>
         <textarea
+          ref={textRef}
           id={id}
-          className="input"
-          rows={2}
+          className="input composer-text"
+          rows={1}
           value={value}
           placeholder={listening ? 'Ouvindo… fale a sua mensagem' : placeholder}
           onChange={(e) => onChange(e.target.value)}
@@ -160,7 +170,7 @@ export default function ChatComposer({ id, value, onChange, onSend, sending, pla
             if (e.key === 'Enter' && !e.shiftKey) submit(e);
           }}
         />
-        <button className="btn btn-primary" type="submit" disabled={sending || (!value.trim() && !files.length)}>
+        <button className="btn btn-primary composer-send" type="submit" disabled={sending || (!value.trim() && !files.length)}>
           {sending ? <span className="spinner" aria-hidden="true" /> : <IconSend />}
           <span className="composer-send-label">Enviar</span>
         </button>
