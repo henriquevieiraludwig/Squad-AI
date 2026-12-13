@@ -198,7 +198,7 @@ export default function Team({ user, notify }) {
                 ) : (
                   <span className="pill pill-neutral">{m.roleLabel}</span>
                 )}
-                {manage && m.id !== user.id && (m.role !== 'owner' || (data.studio && user.role === 'owner')) &&
+                {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') &&
                   (confirm === `m${m.id}` ? (
                     <span className="confirm-row">
                       <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>
