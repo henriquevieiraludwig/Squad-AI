@@ -66,7 +66,8 @@ export function RequirePartner({ children }) {
   const location = useLocation();
   if (loading) return <FullPageLoading />;
   if (!user) return <Navigate to="/entrar" replace state={{ from: location.pathname }} />;
-  if (!user.isPartnerAdmin) return <Navigate to={homeFor(user)} replace />;
+  // Console da plataforma: no portal da EC11, só o proprietário (o servidor nega o resto).
+  if (!user.isPartnerAdmin || (user.isStudio && !user.isProprietario)) return <Navigate to={homeFor(user)} replace />;
   return children;
 }
 

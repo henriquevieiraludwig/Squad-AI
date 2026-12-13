@@ -3,7 +3,6 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSe
 import Logo, { BrandMark } from '../components/Logo.jsx';
 import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
 import { IconHome, IconAgent, IconMenu, IconBank, IconListCheck, IconScale, IconBuilding, IconSliders, IconTeam, IconPenn, IconChart, IconCheckCircle } from '../components/Icons.jsx';
-import { can } from '../auth.jsx';
 import { useAuth } from '../auth.jsx';
 import { api } from '../api.js';
 import Inicio from './platform/penn/Inicio.jsx';
@@ -16,7 +15,9 @@ import Conselho from './platform/penn/Conselho.jsx';
 import Conta from './platform/penn/Conta.jsx';
 import { AreasLista, AreaPage, SalaDoDono } from './platform/penn/Areas.jsx';
 import PennConversa from './platform/PennConversa.jsx';
-import { ehDono, ehProprietario, visaoAmpla, ATUA } from './platform/perfil.js';
+import { ehProprietario } from './platform/perfil.js';
+import { menuFor, tabsFor, groupOf, inTab, itemAtivo, podeAbrir } from './platform/menu.js';
+import Dashboards from './platform/Dashboards.jsx';
 import { Estrategia, Departamentos } from './platform/penn/Organizacao.jsx';
 import Arquitetura, { BaseCompartilhada } from './platform/penn/Arquitetura.jsx';
 import './platform/penn/penn.css';
@@ -35,123 +36,8 @@ import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
 import { useTema } from '../theme.js';
 
-// Menu do PENN App: poucos itens macro, sem rolagem. As telas menos usadas ficam como abas dentro
-// do item macro (ex.: Empresa > Equipe, Diretrizes, Fundação). A barra pode ser recolhida (só ícones).
-// Marcas de cada aba: perm = capacidade da matriz; amplo = só dono e superior (ou quem tiver ouPerm);
-// proprietario = manutenção da plataforma (só os proprietários da EC11); dono = só o perfil 'owner'.
-const MENU = [
-  {
-    label: 'Início',
-    Icon: IconHome,
-    badge: 'pending',
-    tabs: [
-      { to: '/app', label: 'Hoje', end: true },
-      { to: '/app/aprovacoes', label: 'Aprovações', perm: 'aprovar' },
-      { to: '/app/todo', label: 'Meu ToDo' },
-      { to: '/app/plano', label: 'Plano de ação', amplo: true, ouPerm: 'tarefas' },
-    ],
-  },
-  // PENN, o interlocutor de IA: a um clique para todo perfil.
-  { to: '/app/penn-ia', label: 'PENN', Icon: IconPenn, match: ['/app/penn-ia'] },
-  {
-    // Sala do Dono: consolidado das áreas, estratégia e departamentos. Só o perfil 'owner'.
-    label: 'Sala do Dono',
-    Icon: IconChart,
-    dono: true,
-    tabs: [
-      { to: '/app/sala', label: 'Visão geral', end: true, dono: true },
-      { to: '/app/sala/estrategia', label: 'Estratégia', dono: true },
-      { to: '/app/sala/departamentos', label: 'Departamentos', dono: true },
-    ],
-  },
-  { areas: true }, // Áreas (dono) ou Minha área (demais): montado com /api/areas em itensDeArea()
-  {
-    label: 'Conselhos',
-    Icon: IconScale,
-    tabs: [
-      { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'conselho' },
-      { to: '/app/conselho-consultivo', label: 'Conselho Consultivo', perm: 'conselho' },
-    ],
-  },
-  {
-    label: 'Empresa',
-    Icon: IconBuilding,
-    tabs: [
-      { to: '/app/equipe', label: 'Equipe', amplo: true, ouPerm: 'equipe' },
-      // PENN informal e diretrizes (não é o PENN de IA).
-      { to: '/app/diretrizes', label: 'Diretrizes', amplo: true, ouPerm: 'diretrizes' },
-      { to: '/app/fundacao', label: 'Fundação', perm: 'dados' },
-      { to: '/app/conhecimento', label: 'Contexto da empresa', proprietario: true },
-    ],
-  },
-  {
-    // Só no portal da EC11 e só para os proprietários: clientes (acessos, matriz, plano) e pessoas entre empresas.
-    label: 'Clientes',
-    Icon: IconTeam,
-    tabs: [
-      { to: '/app/clientes', label: 'Clientes', proprietario: true },
-      { to: '/app/pessoas', label: 'Pessoas', proprietario: true },
-    ],
-  },
-  {
-    label: 'Configurações',
-    Icon: IconSliders,
-    tabs: [
-      { to: '/app/arquitetura', label: 'Como o PENN trabalha', amplo: true },
-      { to: '/app/agentes', label: 'Gestores', perm: 'conversar', amplo: true },
-      { to: '/app/base', label: 'Base compartilhada', amplo: true },
-      { to: '/app/processos', label: 'Processos', proprietario: true },
-      { to: '/app/integracoes', label: 'Integrações', perm: 'integracoes' },
-      { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'agendadas' },
-      { to: '/app/auditoria', label: 'Auditoria', perm: 'auditoria' },
-    ],
-  },
-];
-
-// A pessoa vê a aba? (vale para o menu e para a guarda das rotas)
-function podeVer(user, t) {
-  if (t.dono && !ehDono(user)) return false;
-  if (t.proprietario && !ehProprietario(user)) return false;
-  if (t.amplo && !visaoAmpla(user) && !(t.ouPerm && can(user, t.ouPerm))) return false;
-  if (t.perm && !can(user, t.perm)) return false;
-  return true;
-}
-
-// Áreas no menu. Dono: a lista de todas. Demais: só as áreas a que têm acesso (nível vindo de /api/areas);
-// quem responde por uma área só ganha o atalho direto "Minha área".
-function itensDeArea(user, areasInfo) {
-  if (ehDono(user)) return [{ to: '/app/areas', label: 'Áreas', Icon: IconBank, area: true, match: ['/app/areas', '/app/area/'] }];
-  if (!areasInfo) return [];
-  const acessiveis = areasInfo.areas.filter((a) => a.ativa !== false && a.acesso && a.acesso !== 'nada');
-  const minhas = acessiveis.filter((a) => ATUA.includes(a.acesso));
-  const outras = acessiveis.filter((a) => !ATUA.includes(a.acesso) && a.contratada);
-  const rota = (a) => `/app/area/${a.id}`;
-  // Superior com mais de uma área abaixo dele (ou quem atua em muitas): a lista, só com as áreas dele.
-  if ((visaoAmpla(user) && minhas.length > 1) || minhas.length > 2)
-    return [{ to: '/app/areas', label: 'Áreas', Icon: IconBank, area: true, match: ['/app/areas', ...acessiveis.map(rota)] }];
-  const itens = minhas.map((a) =>
-    minhas.length === 1
-      ? { to: rota(a), label: 'Minha área', sub: a.label, Icon: IconBank, area: true, match: [rota(a)] }
-      : { to: rota(a), label: a.label, Icon: IconBank, area: true, match: [rota(a)] },
-  );
-  // Áreas que afetam a sua: só indicadores, numa lista à parte.
-  if (outras.length) itens.push({ to: '/app/areas', label: minhas.length ? 'Outras áreas' : 'Áreas', Icon: minhas.length ? IconChart : IconBank, area: !minhas.length, match: ['/app/areas', ...outras.map(rota)] });
-  return itens;
-}
-
-// O que a pessoa pode ver: abas sem permissão somem; item macro sem nenhuma aba some.
-function menuFor(user, areasInfo) {
-  return MENU.flatMap((m) => (m.areas ? itensDeArea(user, areasInfo) : [m]))
-    .filter((m) => podeVer(user, m))
-    .map((m) => (m.tabs ? { ...m, tabs: m.tabs.filter((t) => podeVer(user, t)) } : m))
-    .filter((m) => !m.tabs || m.tabs.length > 0)
-    .map((m) => (m.tabs ? { ...m, to: m.tabs[0].to } : m));
-}
-const inTab = (path, t) => path === t.to || (!t.end && path.startsWith(`${t.to}/`)) || Boolean(t.match?.some((m) => path === m || path.startsWith(`${m}/`)));
-const groupOf = (menu, path) => menu.find((m) => m.tabs?.some((t) => inTab(path, t)));
-const itemAtivo = (item, path) => item.match.some((m) => (m.endsWith('/') ? path.startsWith(m) : path === m || path.startsWith(`${m}/`)));
-// Aba guardada: quem não pode ver a aba volta para o Início.
-const abaDe = (to) => MENU.flatMap((m) => m.tabs || []).find((t) => t.to === to);
+// Ícones do menu por nome (as regras e a montagem do menu ficam em platform/menu.js, testadas sem JSX).
+const ICONES = { home: IconHome, penn: IconPenn, chart: IconChart, bank: IconBank, scale: IconScale, building: IconBuilding, team: IconTeam, sliders: IconSliders, check: IconCheckCircle, list: IconListCheck };
 
 const readPref = (key, fallback) => {
   try {
@@ -169,22 +55,6 @@ const savePref = (key, value) => {
   }
 };
 
-// Celular: barra inferior com Início, PENN, Meu ToDo e a área (Áreas para o dono, Minha área para os demais).
-function tabsFor(user, menu) {
-  const area = menu.find((m) => m.area);
-  const quarto = area
-    ? { to: area.to, label: area.sub ? 'Minha área' : area.label, Icon: IconBank, match: area.match }
-    : can(user, 'aprovar')
-      ? { to: '/app/aprovacoes', label: 'Aprovações', Icon: IconCheckCircle }
-      : null;
-  return [
-    { to: '/app', label: 'Início', Icon: IconHome, end: true },
-    { to: '/app/penn-ia', label: 'PENN', Icon: IconPenn },
-    { to: '/app/todo', label: 'Meu ToDo', Icon: IconListCheck },
-    ...(quarto ? [quarto] : []),
-  ];
-}
-
 // Rotas antigas do chat: com ?agente= abre a conversa com aquele gestor; sem, vai para o PENN.
 function ChatAntigo(shared) {
   const [params] = useSearchParams();
@@ -200,7 +70,8 @@ export default function Platform() {
   const { setTema, escuro } = useTema();
   const [collapsed, setCollapsed] = useState(() => readPref('penn-menu-recolhido', false));
   const [areasInfo, setAreasInfo] = useState(null);
-  const menu = menuFor(user, areasInfo);
+  const [areasErro, setAreasErro] = useState(false);
+  const menu = menuFor(user, areasInfo, { erro: areasErro });
   const group = groupOf(menu, location.pathname);
   const proprietario = ehProprietario(user);
   const toggleCollapsed = () =>
@@ -248,13 +119,27 @@ export default function Platform() {
   }, [loadAgents, refreshSummary]);
 
   // Áreas a que a pessoa tem acesso (monta "Minha área" no menu e filtra os gestores no chat).
+  // Falhou: tenta de novo uma vez; se falhar outra vez, o menu usa a área do cadastro (nunca some calado).
   useEffect(() => {
     let vivo = true;
-    api('/areas')
-      .then((d) => vivo && setAreasInfo(d))
-      .catch(handleAuthError);
+    let espera;
+    const carregar = (tentativa) =>
+      api('/areas')
+        .then((d) => {
+          if (!vivo) return;
+          setAreasInfo(d);
+          setAreasErro(false);
+        })
+        .catch((err) => {
+          handleAuthError(err);
+          if (!vivo || err.status === 401) return;
+          if (tentativa === 0) espera = setTimeout(() => carregar(1), 1500);
+          else setAreasErro(true);
+        });
+    carregar(0);
     return () => {
       vivo = false;
+      clearTimeout(espera);
     };
   }, [handleAuthError, user.id, user.role]);
 
@@ -296,7 +181,8 @@ export default function Platform() {
     notify,
   };
   const mobileTabs = tabsFor(user, menu);
-  const guarda = (to, el) => (podeVer(user, abaDe(to)) ? el : <Navigate to="/app" replace />);
+  // Rota com aba no menu (ou regra equivalente): quem não pode abrir volta para o Início.
+  const guarda = (to, el) => (podeAbrir(user, to, areasInfo) ? el : <Navigate to="/app" replace />);
   const initials = user.name
     .split(/\s+/)
     .slice(0, 2)
@@ -311,10 +197,13 @@ export default function Platform() {
           <IconMenu />
         </button>
         <Logo to="/app" />
-        <span className="topbar-org" title={user.orgName || ''}>
-          {user.orgName}
-        </span>
-        {summary?.pending > 0 && (
+        {user.orgName && (
+          <span className={`topbar-org ${user.isStudio ? 'is-ec11' : ''}`} title={user.orgName}>
+            <strong>{user.orgName}</strong>
+            <small>{user.isStudio ? 'EC11 · proprietária' : 'Portal do cliente'}</small>
+          </span>
+        )}
+        {summary?.pending > 0 && podeAbrir(user, '/app/aprovacoes', areasInfo) && (
           <NavLink to="/app/aprovacoes" className="topbar-pending">
             {summary.pending} pendente{summary.pending > 1 ? 's' : ''}
           </NavLink>
@@ -413,12 +302,12 @@ export default function Platform() {
           <Route path="chat" element={<ChatAntigo {...shared} />} />
           <Route path="testar" element={<ChatAntigo {...shared} />} />
           <Route path="todo" element={<MeuTodo {...shared} />} />
-          <Route path="plano" element={<Plano {...shared} />} />
+          <Route path="plano" element={guarda('/app/plano', <Plano {...shared} />)} />
           {/* /app/penn era o PENN informal: agora se chama Diretrizes. */}
           <Route path="penn" element={<Navigate to="/app/diretrizes" replace />} />
           <Route path="diretrizes" element={guarda('/app/diretrizes', <PennPage {...shared} />)} />
-          <Route path="fundacao" element={<Fundacao {...shared} />} />
-          <Route path="auditoria" element={<Auditoria {...shared} />} />
+          <Route path="fundacao" element={guarda('/app/fundacao', <Fundacao {...shared} />)} />
+          <Route path="auditoria" element={guarda('/app/auditoria', <Auditoria {...shared} />)} />
           <Route path="financeiro" element={<Navigate to="/app/area/financeiro/bi" replace />} />
           <Route path="areas" element={<AreasLista {...shared} />} />
           <Route path="area/:areaId" element={<AreaPage {...shared} />} />
@@ -428,34 +317,40 @@ export default function Platform() {
           <Route path="sala/estrategia" element={guarda('/app/sala/estrategia', <Estrategia notify={notify} />)} />
           <Route path="sala/departamentos" element={guarda('/app/sala/departamentos', <Departamentos notify={notify} />)} />
           <Route path="sala/penn" element={<Navigate to="/app/penn-ia" replace />} />
-          <Route path="conselho-consultivo" element={<Conselho {...shared} kind="consultivo" key="consultivo" />} />
-          <Route path="conselho" element={<Conselho {...shared} key="fiscal" />} />
+          <Route path="conselho-consultivo" element={guarda('/app/conselho-consultivo', <Conselho {...shared} kind="consultivo" key="consultivo" />)} />
+          <Route path="conselho" element={guarda('/app/conselho', <Conselho {...shared} key="fiscal" />)} />
           <Route path="conta" element={<Conta {...shared} />} />
           <Route path="arquitetura" element={guarda('/app/arquitetura', <Arquitetura {...shared} />)} />
           <Route path="base" element={guarda('/app/base', <BaseCompartilhada {...shared} />)} />
           <Route path="agentes" element={guarda('/app/agentes', <Agents {...shared} />)} />
-          <Route path="agentes/:id" element={<AgentDetail {...shared} />} />
-          <Route path="integracoes" element={<Integrations {...shared} />} />
-          <Route path="aprovacoes" element={<Approvals {...shared} />} />
+          <Route path="agentes/:id" element={guarda('/app/agentes', <AgentDetail {...shared} />)} />
+          <Route path="integracoes" element={guarda('/app/integracoes', <Integrations {...shared} />)} />
+          <Route path="aprovacoes" element={guarda('/app/aprovacoes', <Approvals {...shared} />)} />
           <Route path="processos" element={guarda('/app/processos', <Processes {...shared} />)} />
-          <Route path="agendadas" element={<Schedules {...shared} />} />
+          <Route path="agendadas" element={guarda('/app/agendadas', <Schedules {...shared} />)} />
           <Route path="conhecimento" element={guarda('/app/conhecimento', <Knowledge {...shared} />)} />
           <Route path="equipe" element={guarda('/app/equipe', <Team {...shared} />)} />
           {proprietario && user.isPlatformAdmin && <Route path="clientes" element={<Clientes {...shared} />} />}
           {proprietario && user.isPlatformAdmin && <Route path="pessoas" element={<Pessoas {...shared} />} />}
-          <Route path="conversas" element={<Conversations {...shared} />} />
-          <Route path="conversas/:id" element={<Conversations {...shared} />} />
+          <Route path="conversas" element={guarda('/app/conversas', <Conversations {...shared} />)} />
+          <Route path="conversas/:id" element={guarda('/app/conversas', <Conversations {...shared} />)} />
+          {/* Painéis montados pelos gestores (o link vem da conversa); cada empresa só lê os seus. */}
+          <Route path="dashboards" element={<Dashboards {...shared} />} />
+          <Route path="dashboards/:id" element={<Dashboards {...shared} />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>
       </main>
 
       <nav className="tabbar" aria-label="Atalhos" style={{ '--tabs': mobileTabs.length }}>
-        {mobileTabs.map(({ to, label, Icon, end, match }) => (
+        {mobileTabs.map(({ to, label, icon, end, match }) => {
+          const Icon = ICONES[icon];
+          return (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `tabbar-link ${(match ? itemAtivo({ match }, location.pathname) : isActive) ? 'active' : ''}`}>
             <Icon />
             <span>{label}</span>
           </NavLink>
-        ))}
+          );
+        })}
       </nav>
 
       <CreateAgentDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onCreated={handleCreated} areas={areas} />
@@ -467,7 +362,8 @@ export default function Platform() {
   );
 }
 
-function SideLink({ item: { to, label, sub, Icon, end, badge }, summary, active }) {
+function SideLink({ item: { to, label, sub, icon, end, badge }, summary, active }) {
+  const Icon = ICONES[icon];
   return (
     <li>
       <NavLink to={to} end={end} className={({ isActive }) => `side-link ${sub ? 'side-link-2' : ''} ${(active ?? isActive) ? 'active' : ''}`} title={sub ? `${label}: ${sub}` : label}>
@@ -500,7 +396,11 @@ function Portal({ user, proprietario }) {
   if (!user.orgName) return null;
   const ec11 = Boolean(user.isStudio);
   return (
-    <div className={`portal-id ${ec11 ? 'is-ec11' : ''}`} aria-label={`Portal de ${user.orgName}`}>
+    <div className={`portal-id ${ec11 ? 'is-ec11' : ''}`} role="group" aria-label={`Portal de ${user.orgName}`}>
+      {/* Barra recolhida: só o monograma da empresa (contorno em ouro no portal da EC11). */}
+      <span className="portal-mono" aria-hidden="true" title={user.orgName}>
+        {monograma(user.orgName)}
+      </span>
       <span className="portal-kicker">{ec11 ? 'Empresa proprietária da plataforma' : 'Portal da empresa'}</span>
       <strong className="portal-name" title={user.orgName}>
         {user.orgName}
@@ -509,3 +409,13 @@ function Portal({ user, proprietario }) {
     </div>
   );
 }
+
+const monograma = (nome = '') =>
+  nome
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();

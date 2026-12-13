@@ -93,6 +93,8 @@ function shapeUser(row) {
     email: row.email,
     role: row.role,
     roleLabel: row.org_id ? rotuloPerfil(row.role, studio) : 'Equipe do parceiro',
+    // Área do cadastro (texto livre): o menu usa como reserva quando /api/areas não responde.
+    area: row.area || null,
     orgId: row.org_id,
     orgName: row.org_name || null,
     orgSlug: row.org_slug || null,

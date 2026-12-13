@@ -1781,23 +1781,67 @@
 }
 @media (max-width: 900px) {
   .topbar-org {
-    display: block;
+    display: grid;
     /* largura 0 + flex: o nome longo encolhe e corta, sem alargar a página */
     flex: 1 1 0;
     width: 0;
     min-width: 0;
+    gap: 1px;
     padding-left: 10px;
-    border-left: 1px solid var(--line);
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--ink-soft);
+    border-left: 2px solid var(--line-strong);
+    line-height: 1.15;
+  }
+  .topbar-org.is-ec11 {
+    border-left-color: var(--accent);
+  }
+  .topbar-org strong,
+  .topbar-org small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .topbar-org strong {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .topbar-org small {
+    font-size: 0.68rem;
+    color: var(--ink-faint);
+  }
+}
+.portal-mono {
+  display: none;
 }
 @media (min-width: 901px) {
+  /* Barra recolhida: só o monograma da empresa; contorno em ouro na EC11 (ouro só no fio). */
   .side-collapsed .portal-id {
+    justify-items: center;
+    padding: 0;
+    border-left: 0;
+  }
+  .side-collapsed .portal-kicker,
+  .side-collapsed .portal-name,
+  .side-collapsed .portal-role {
     display: none;
   }
+  .side-collapsed .portal-mono {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    background: var(--surface);
+  }
+  .side-collapsed .portal-id.is-ec11 .portal-mono {
+    border-color: var(--accent);
+  }
+}
+.chat-aviso {
+  margin-bottom: 12px;
 }
