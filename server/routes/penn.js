@@ -155,6 +155,7 @@ export function registerPennRoutes(app) {
       db.all('SELECT id, name, email, role, job_title, area, superior_id, responsibilities FROM users WHERE org_id = $1 ORDER BY name', [req.user.orgId]),
       superioresDa(req.user.orgId),
     ]);
+    const esc = await escopoDe(req.user);
     const nome = Object.fromEntries(rows.map((r) => [r.id, r.name]));
     res.json({
       people: rows.map((r) => {
@@ -164,6 +165,8 @@ export function registerPennRoutes(app) {
           superiorId: ids[0] || null, superiorName: ids[0] ? nome[ids[0]] || null : null,
           superiorIds: ids, superiorNames: ids.map((s) => nome[s]).filter(Boolean),
           responsibilities: r.responsibilities || '',
+          // A tela só oferece Editar a quem o servidor aceita (mesma regra do PUT).
+          podeEditar: pessoaEditavel(esc, r),
         };
       }),
     });

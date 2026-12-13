@@ -484,6 +484,16 @@ function cenario(nome, criarDono) {
       assert.equal((await c.put(`/api/team/members/${alvo}`, { role: 'colaborador' })).status, 403);
       assert.equal((await c.del(`/api/team/members/${alvo}`)).status, 403);
       assert.equal((await P.db.get('SELECT role FROM users WHERE id = $1', [alvo])).role, antes);
+      // A tela só oferece a ação a quem o servidor aceita.
+      const membros = (await c.get('/api/team')).body.members;
+      assert.equal(membros.find((m) => m.id === alvo).podeEditar, false);
+      assert.equal(membros.find((m) => m.id === ctx.pessoas.tiColab.id).podeEditar, true);
+      assert.equal(membros.find((m) => m.id === ctx.pessoas.dirSup.id).podeEditar, false, 'nunca a si mesmo');
+      const pessoas = (await c.get('/api/people')).body.people;
+      assert.equal(pessoas.find((p) => p.id === alvo).podeEditar, false);
+      assert.equal(pessoas.find((p) => p.id === ctx.pessoas.tiColab.id).podeEditar, true);
+      const doDono = (await dono.get('/api/people')).body.people;
+      assert.ok(doDono.every((p) => p.podeEditar), 'o dono edita todos');
     });
 
     it('organograma nunca salvo: o superior salva sem mudar nada', async () => {

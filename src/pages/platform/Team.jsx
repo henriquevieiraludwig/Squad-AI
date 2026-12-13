@@ -182,7 +182,7 @@ export default function Team({ user, notify }) {
                     {!m.verified && ', e-mail não confirmado'}
                   </span>
                 </div>
-                {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
+                {manage && m.id !== user.id && m.podeEditar !== false && (m.role !== 'owner' || user.role === 'owner') ? (
                   <Select
                     className="input input-sm"
                     value={m.role}
@@ -198,7 +198,7 @@ export default function Team({ user, notify }) {
                 ) : (
                   <span className="pill pill-neutral">{m.roleLabel}</span>
                 )}
-                {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') &&
+                {manage && m.id !== user.id && m.podeEditar !== false && (m.role !== 'owner' || user.role === 'owner') &&
                   (confirm === `m${m.id}` ? (
                     <span className="confirm-row">
                       <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>

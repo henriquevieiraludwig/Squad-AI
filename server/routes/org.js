@@ -296,7 +296,8 @@ export function registerOrgRoutes(app) {
   // ---------- Equipe ----------
 
   app.get('/api/team', requireOrg(), h(async (req, res) => {
-    const members = await db.all('SELECT id, name, email, role, email_verified_at, created_at FROM users WHERE org_id = $1 ORDER BY created_at', [req.user.orgId]);
+    const members = await db.all('SELECT id, name, email, role, area, email_verified_at, created_at FROM users WHERE org_id = $1 ORDER BY created_at', [req.user.orgId]);
+    const esc = await escopoDe(req.user);
     const invites = await db.all(
       `SELECT id, email, role, created_at, expires_at FROM tokens WHERE org_id = $1 AND kind = 'convite' AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC`,
       [req.user.orgId],
@@ -304,7 +305,7 @@ export function registerOrgRoutes(app) {
     const st = req.user.isStudio;
     const rotulos = Object.fromEntries(Object.keys(ROLES).map((k) => [k, rotuloPerfil(k, st)]));
     res.json({
-      members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, roleLabel: rotulos[m.role], verified: Boolean(m.email_verified_at), createdAt: m.created_at })),
+      members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, roleLabel: rotulos[m.role], verified: Boolean(m.email_verified_at), createdAt: m.created_at, podeEditar: pessoaEditavel(esc, m) })),
       invites: invites.map((i) => ({ id: i.id, email: i.email, role: i.role, roleLabel: rotulos[i.role], createdAt: i.created_at, expiresAt: i.expires_at })),
       roles: rotulos,
       // O dono (no cliente ou na EC11) também convida outros donos (sócios); os demais, só os perfis comuns.
