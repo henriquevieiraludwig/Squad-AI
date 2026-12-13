@@ -1,7 +1,7 @@
 // Integrações, canais de entrada e webhooks.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { db } from '../db.js';
-import { requireOrg } from '../auth.js';
+import { requireOrg, can } from '../auth.js';
 import { PROVIDERS, availableActions, PROVIDER_BY_ID, connectionFor } from '../../shared/catalog.js';
 import { connectors, platformReady, featuresFor, getIntegration, saveIntegration, newWebhookIds, disconnect, updateCredentials } from '../connectors/index.js';
 import { PUBLIC_URL } from '../connectors/http.js';
@@ -52,7 +52,8 @@ export function registerIntegrationRoutes(app) {
         actionCount: actions.filter((a) => (p.via ? a.provider === p.via && a.service === SERVICE_OF[p.id] : a.provider === p.id)).length,
       };
       if (p.id === 'google' && featuresFor(req.partner).google_restricted) delete out.note;
-      if (p.channel && conn) {
+      // Endereço do webhook, token de verificação e falhas de entrega: só para quem administra as integrações.
+      if (p.channel && conn && can(req.user, 'integracoes')) {
         out.webhookUrl = `${PUBLIC_URL}/api/webhooks/${p.id}/${conn.webhook_key}`;
         if (p.id === 'whatsapp') {
           out.verifyToken = conn.webhook_secret;
@@ -63,8 +64,9 @@ export function registerIntegrationRoutes(app) {
             [req.user.orgId],
           );
         }
-        out.routeAgentId = routes[p.id] || null;
       }
+      // Qual agente atende o canal não é segredo (a tela do agente mostra).
+      if (p.channel && conn) out.routeAgentId = routes[p.id] || null;
       return out;
     }));
     res.json({ providers, actions: actions.map(({ input_schema, ...a }) => a), agents });

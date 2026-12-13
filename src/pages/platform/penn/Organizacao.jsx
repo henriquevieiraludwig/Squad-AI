@@ -7,6 +7,8 @@ import { api } from '../../../api.js';
 import { EmptyState, ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import Select from '../../../components/Select.jsx';
+import { useAuth } from '../../../auth.jsx';
+import { podeAbrir } from '../menu.js';
 
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const pct = (x) => `${Math.round(Number(x) * 100)}%`;
@@ -27,13 +29,15 @@ function useLoad(path) {
 
 // ---------- Pontos de atenção ----------
 export function Atencao({ itens, vazio = 'Nada pedindo atenção agora.' }) {
+  const { user } = useAuth();
   if (!itens?.length) return <p className="muted">{vazio}</p>;
   return (
     <ul className="org-atencao">
       {itens.map((a, i) => (
         <li key={i} className={`tone-${a.tom}`}>
           <span>{a.texto}</span>
-          {a.link && (
+          {/* Link que a pessoa não consegue abrir (ex.: Sala do Dono para quem não é dono) some; o texto fica. */}
+          {a.link && podeAbrir(user, a.link) && (
             <Link to={a.link} className="btn btn-ghost btn-sm">
               Abrir
             </Link>
@@ -317,7 +321,7 @@ export function PainelDono({ notify }) {
   return (
     <>
       <PageHead title="Sala do Dono" lede="A empresa inteira num lugar: diagnóstico, estratégia, resultados das áreas e o que pede a sua atenção.">
-        <Link to="/app/sala/penn" className="btn btn-primary">
+        <Link to="/app/penn-ia" className="btn btn-primary">
           Conversar com o PENN
         </Link>
       </PageHead>

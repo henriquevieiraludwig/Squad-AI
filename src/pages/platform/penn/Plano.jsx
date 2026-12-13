@@ -1,4 +1,5 @@
-// Plano de ação: todas as tarefas, com estado, nível, prazo e evidência. A tarefa só fecha com prova.
+// Plano de ação: as tarefas que a pessoa pode ver (a API recorta por área), com estado, nível, prazo e evidência.
+// Dentro de uma área (aba Planos), mostra só as tarefas daquela área. A tarefa só fecha com prova.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../api.js';
 import { can } from '../../../auth.jsx';
@@ -16,7 +17,7 @@ const FILTERS = [
   ['propostas', 'Propostas'],
 ];
 
-export default function Plano({ user, notify }) {
+export default function Plano({ user, notify, area = null }) {
   const [data, setData] = useState(null);
   const [people, setPeople] = useState([]);
   const [error, setError] = useState('');
@@ -38,7 +39,7 @@ export default function Plano({ user, notify }) {
     load();
   }, [load]);
 
-  const tasks = data?.tasks || [];
+  const tasks = useMemo(() => (data?.tasks || []).filter((t) => !area || t.area === area.id), [data, area]);
   const shown = useMemo(
     () =>
       tasks.filter(
@@ -74,7 +75,7 @@ export default function Plano({ user, notify }) {
     <>
       <div className="page-head">
         <div className="page-head-text">
-          <h1>Plano de ação</h1>
+          <h1>{area ? `Plano de ação · ${area.label}` : 'Plano de ação'}</h1>
           <p>{tasks.filter((t) => t.state < 6).length} ações em aberto · estado, nível, prazo e evidência</p>
         </div>
         {can(user, 'tarefas') && (
@@ -174,6 +175,7 @@ export default function Plano({ user, notify }) {
       {creating && (
         <NewTask
           people={people}
+          area={area}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);
@@ -250,7 +252,7 @@ function TaskDetail({ t, onAct }) {
   );
 }
 
-function NewTask({ people, onClose, onCreated, notify }) {
+function NewTask({ people, onClose, onCreated, notify, area = null }) {
   const [v, setV] = useState({ what: '', why: '', responsibleId: '', dueDate: '', level: 'importante', how: '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
@@ -258,7 +260,7 @@ function NewTask({ people, onClose, onCreated, notify }) {
     e.preventDefault();
     setBusy(true);
     try {
-      await api('/tasks', { method: 'POST', body: { ...v, responsibleId: Number(v.responsibleId) || null } });
+      await api('/tasks', { method: 'POST', body: { ...v, responsibleId: Number(v.responsibleId) || null, ...(area ? { area: area.id } : {}) } });
       onCreated();
     } catch (err) {
       notify(err.message, 'error');

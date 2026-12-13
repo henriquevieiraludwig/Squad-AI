@@ -8,11 +8,14 @@ import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
 import { leituraFinanceira } from '../dados.js';
 import { escopoDe } from './areas.js';
+import { veFinanceiro, filtroRunsSql } from '../escopo.js';
 import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
 import { pode } from '../../domain/acesso.js';
 import { novoObjetivo, novaMeta, avaliarMeta, EstrategiaError } from '../../domain/estrategia.js';
 
-const ehDono = (u) => u.role === 'owner' || u.isStudio;
+// Dono: o perfil 'owner' da empresa (na EC11, o proprietário). Ser da EC11 não faz de ninguém dono: o colaborador
+// da EC11 segue as regras do mesmo perfil num cliente. Sala do Dono, estratégia da empresa e departamentos: só o dono.
+const ehDono = (u) => u.role === 'owner';
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
 const hoje = () => new Date().toISOString().slice(0, 10);
 const mesAtual = () => new Date().toISOString().slice(0, 7);
@@ -24,8 +27,9 @@ const falha = (res, err) => {
 
 // ---------- Metas: medição com fonte ----------
 // Indicador: hoje só o Financeiro tem fonte (cargas aprovadas). Outras áreas: "Aguardando fonte".
-async function kpisDoMes(user) {
-  if (!can(user, 'financeiro')) return {};
+async function kpisDoMes(user, esc) {
+  // Número do financeiro: capacidade da matriz e registros na área Financeiro (server/escopo.js).
+  if (!(await veFinanceiro(user, esc))) return {};
   const l = await leituraFinanceira(user.orgId, mesAtual());
   return { financeiro: l.status === 'ok' ? l.kpis : {} };
 }
@@ -35,7 +39,7 @@ async function objetivosAvaliados(user, esc) {
     db.all('SELECT o.*, u.name AS owner_name FROM objectives o LEFT JOIN users u ON u.id = o.owner_id WHERE o.org_id = $1 AND o.status <> $2 ORDER BY o.area NULLS FIRST, o.period_end, o.id', [user.orgId, 'cancelado']),
     db.all('SELECT * FROM goals WHERE org_id = $1 ORDER BY id', [user.orgId]),
     db.all('SELECT id, goal_id, state FROM tasks WHERE org_id = $1 AND goal_id IS NOT NULL', [user.orgId]),
-    kpisDoMes(user),
+    kpisDoMes(user, esc),
   ]);
   // Objetivo da empresa: todos veem (a estratégia é comunicada). Da área: quem vê os indicadores dela.
   const visiveis = objs.filter((o) => !o.area || pode(esc, o.area, 'indicadores'));
@@ -72,6 +76,9 @@ async function pontosDeAtencao(user, esc, { area = null } = {}) {
   const areasAgir = Object.entries(esc.nivel).filter(([, n]) => n === 'agir').map(([a]) => a);
   const dono = ehDono(user);
   const filtroArea = area ? [area] : dono ? null : areasAgir;
+  // Ações dos gestores e pendências de dado: só as do escopo da pessoa (as pendências são do Financeiro).
+  const fr = can(user, 'aprovar') ? await filtroRunsSql(user, esc, 2) : null;
+  const vePendencias = can(user, 'dados') && pode(esc, 'financeiro', 'agir');
   const [atrasadas, propostas, acoes, pend, cfg] = await Promise.all([
     db.all(
       `SELECT t.id, t.what, t.area, t.due_date, r.name AS responsible_name, (current_date - t.due_date) AS dias
@@ -81,8 +88,8 @@ async function pontosDeAtencao(user, esc, { area = null } = {}) {
       [o],
     ),
     db.all("SELECT id, what, area FROM tasks WHERE org_id = $1 AND state = 1 AND origin IN ('agente', 'conselho') ORDER BY id DESC LIMIT 50", [o]),
-    can(user, 'aprovar') ? db.get("SELECT COUNT(*)::int AS n FROM action_runs WHERE org_id = $1 AND status = 'pendente'", [o]) : { n: 0 },
-    can(user, 'dados') ? db.get("SELECT COUNT(*)::int AS n FROM data_pending WHERE org_id = $1 AND status = 'aberta'", [o]) : { n: 0 },
+    can(user, 'aprovar') ? db.get(`SELECT COUNT(*)::int AS n FROM action_runs r WHERE r.org_id = $1 AND r.status = 'pendente' ${fr ? `AND ${fr.sql}` : ''}`, [o, ...(fr ? fr.params : [])]) : { n: 0 },
+    vePendencias ? db.get("SELECT COUNT(*)::int AS n FROM data_pending WHERE org_id = $1 AND status = 'aberta'", [o]) : { n: 0 },
     db.all('SELECT area, active, responsavel_id FROM area_settings WHERE org_id = $1', [o]),
   ]);
   const naArea = (a) => !filtroArea || (a && filtroArea.includes(a));
@@ -122,7 +129,7 @@ export function registerOrganizacaoRoutes(app) {
     const people = await db.all('SELECT id, name FROM users WHERE org_id = $1 ORDER BY name', [req.user.orgId]);
     res.json({
       objetivos,
-      podeEmpresa: ehDono(req.user) || req.user.role === 'superior',
+      podeEmpresa: ehDono(req.user),
       areasQuePodeAgir: Object.entries(esc.nivel).filter(([, n]) => n === 'agir').map(([a]) => a),
       indicadores: AREAS_PENN.filter((a) => pode(esc, a.id, 'indicadores')).map((a) => ({ area: a.id, label: a.label, piso: a.piso })),
       people,
@@ -137,8 +144,8 @@ export function registerOrganizacaoRoutes(app) {
         if (!AREA_BY_ID[o.area] || !pode(esc, o.area, 'agir')) return res.status(403).json({ error: 'Você não responde por esta área.' });
         const pai = await db.get('SELECT id FROM objectives WHERE id = $1 AND org_id = $2 AND area IS NULL', [o.parentId, req.user.orgId]);
         if (!pai) return res.status(400).json({ error: 'Escolha um objetivo da empresa como origem.' });
-      } else if (!(ehDono(req.user) || req.user.role === 'superior')) {
-        return res.status(403).json({ error: 'Objetivo da empresa é definido pelo dono ou pelo superior.' });
+      } else if (!ehDono(req.user)) {
+        return res.status(403).json({ error: 'Objetivo da empresa é definido pelo dono, na Sala do Dono.' });
       }
       if (o.ownerId && !(await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [o.ownerId, req.user.orgId]))) o.ownerId = null;
       const r = await db.get(
@@ -160,7 +167,7 @@ export function registerOrganizacaoRoutes(app) {
       return null;
     }
     const esc = await escopoDe(req.user);
-    const ok = ob.area ? pode(esc, ob.area, 'agir') : ehDono(req.user) || req.user.role === 'superior';
+    const ok = ob.area ? pode(esc, ob.area, 'agir') : ehDono(req.user);
     if (!ok) {
       res.status(403).json({ error: 'Você não pode mudar este objetivo.' });
       return null;
@@ -342,7 +349,8 @@ export function registerOrganizacaoRoutes(app) {
       ),
       limitsFor(o),
       db.all("SELECT area, status, COUNT(*)::int AS n FROM processes WHERE org_id = $1 GROUP BY area, status", [o]),
-      can(req.user, 'financeiro') ? leituraFinanceira(o, mesAtual()) : null,
+      // Painel do dono: os números só com a capacidade 'financeiro' da matriz (veFinanceiro).
+      veFinanceiro(req.user, esc).then((ve) => (ve ? leituraFinanceira(o, mesAtual()) : null)),
     ]);
     const nome = (id) => people.find((p) => p.id === id)?.name || null;
     const areas = AREAS_PENN.map((a) => {

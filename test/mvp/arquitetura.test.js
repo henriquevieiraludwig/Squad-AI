@@ -83,7 +83,7 @@ describe('arquitetura v2: API e agentes', () => {
     // A sócia entra na empresa da EC11 (estúdio), como proprietária.
     const ec11Org = (await ec11.get('/api/auth/me')).body.user.orgId;
     const socia = (await ec11b.get('/api/auth/me')).body.user.id;
-    assert.equal((await ec11.post(`/api/platform/users/${socia}/move`, { orgId: ec11Org })).status, 200);
+    assert.equal((await ec11.post(`/api/platform/users/${socia}/move`, { orgId: ec11Org, role: 'owner' })).status, 200);
     await ec11b.post('/api/auth/login', { email: 's@ec11.com', password: 'senhaforte1' });
     cliente = P.client();
     await cliente.post('/api/auth/signup', { name: 'Ana', company: 'Cantina Arq', email: 'ana@arq.com', password: 'senhaforte1' });

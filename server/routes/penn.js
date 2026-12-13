@@ -1,4 +1,4 @@
-import { AREA_BY_ID } from '../../shared/catalogoAreas.js';
+import { AREA_BY_ID, areaIdDe } from '../../shared/catalogoAreas.js';
 import { garantirGestores } from '../agent/gestoresProntos.js';
 import { interlocutorModelo } from '../estudio.js';
 // PENN App, onda 1: mapa de responsáveis, plano de ação (ToDo de 6 estados), diretrizes do dono,
@@ -14,6 +14,8 @@ import { podeAgendar, podeValidar, motivo, exigirExecutor, RaciError } from '../
 import { completeness, CHAPTERS } from '../../domain/penn.js';
 import { superioresDa } from '../superiores.js';
 import { sincronizarOrganograma } from './organograma.js';
+import { escopoDe, pessoaEditavel, ehDonoDoEscopo, tarefaVisivel, tarefaAgivel, filtroTarefasSql, conversasVisiveis, runVisivel, runNoEscopo, filtroRunsSql, veFinanceiro } from '../escopo.js';
+import { pode } from '../../domain/acesso.js';
 
 const PENN_ROLE = [
   'Você é o PENN, o interlocutor único do dono e da equipe. Recebe a pergunta, consulta quem sabe (os gestores de IA da empresa, com a ferramenta passar_tarefa), aponta contradições e responde uma vez só.',
@@ -44,13 +46,15 @@ const toDomain = (r) => ({
   adjustNote: r.adjust_note,
 });
 
-function view(r, user) {
+function view(r, user, escopoDaPessoa = null) {
   const t = toDomain(r);
   const sit = situation(t, today());
   const esc = escalation(t, today());
   return {
     ...t,
     origin: r.origin,
+    // Área da tarefa; sem ela, a de quem executa.
+    area: r.area || areaIdDe(r.responsible_area) || null,
     agentName: r.agent_name || null,
     responsibleName: r.responsible_name,
     confirmedByName: r.confirmed_name || null,
@@ -64,8 +68,8 @@ function view(r, user) {
     situation: sit,
     escalation: esc,
     canConfirm: t.state < 5 && t.state > 1 && t.responsibleId === user.id,
-    canValidate: t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id && podeValidar(processoDe(r), user),
-    canSchedule: t.state === 1 && can(user, 'tarefas') && podeAgendar(processoDe(r), user),
+    canValidate: t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id && podeValidar(processoDe(r), user) && (!escopoDaPessoa || tarefaAgivel(escopoDaPessoa, user.id, r)),
+    canSchedule: t.state === 1 && can(user, 'tarefas') && podeAgendar(processoDe(r), user) && (!escopoDaPessoa || tarefaAgivel(escopoDaPessoa, user.id, r) || t.responsibleId === user.id),
     goalId: r.goal_id || null,
     processId: r.process_id || null,
     processTitle: r.process_title || null,
@@ -74,7 +78,7 @@ function view(r, user) {
   };
 }
 
-const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
+const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, r.area AS responsible_area, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
     p.title AS process_title, p.executor_ids AS process_executor_ids, p.decisor_id AS process_decisor_id, p.owner_approval AS process_owner_approval
   FROM tasks t JOIN users r ON r.id = t.responsible_id
   LEFT JOIN users c ON c.id = t.confirmed_by LEFT JOIN users v ON v.id = t.validated_by LEFT JOIN agents a ON a.id = t.agent_id
@@ -100,16 +104,43 @@ async function refreshByDate(rows) {
   return rows;
 }
 
-async function loadTask(req) {
+// Fora do escopo da pessoa, a tarefa "não existe" (404). acao: 'agendar' ou 'validar' exige poder agir nela
+// (dono, quem age na área, superior de quem executa, decisor do processo); quem executa também agenda a própria.
+async function loadTask(req, acao = null) {
   const r = await db.get(`${TASK_SELECT} WHERE t.id = $1 AND t.org_id = $2`, [Number(req.params.id), req.user.orgId]);
-  if (!r) {
+  const esc = r ? await escopoDe(req.user) : null;
+  if (!r || !tarefaVisivel(esc, req.user.id, r)) {
     const e = new Error('Tarefa não encontrada.');
     e.status = 404;
+    throw e;
+  }
+  if (acao && !tarefaAgivel(esc, req.user.id, r) && !(acao === 'agendar' && r.responsible_id === req.user.id)) {
+    const e = new Error('Esta tarefa é de outra área: só quem responde por ela decide.');
+    e.status = 403;
     throw e;
   }
   await refreshByDate([r]);
   return r;
 }
+
+// Criar tarefa é agir na área dela (a informada ou a de quem executa): o dono cria em qualquer área; os demais, nas
+// áreas em que agem ou para quem está abaixo deles no mapa.
+async function areaDoResponsavel(req, responsibleId) {
+  const u = await db.get('SELECT area FROM users WHERE id = $1 AND org_id = $2', [responsibleId, req.user.orgId]);
+  return areaIdDe(u?.area) || null;
+}
+async function exigirAreaDaTarefa(req, area, responsibleId) {
+  const esc = await escopoDe(req.user);
+  if (esc.posicao === 'dono' || esc.abaixo.includes(responsibleId)) return;
+  const alvo = area || (await areaDoResponsavel(req, responsibleId));
+  if (alvo && pode(esc, alvo, 'agir') && !esc.soPropriasTarefas) return;
+  const e = new Error('Você só cria tarefas nas áreas em que responde.');
+  e.status = 403;
+  throw e;
+}
+
+// Entradas do log com valores do financeiro (server/routes/dados.js).
+const FINANCEIRAS = ['carga', 'pendencia', 'de_para'];
 
 const fail = (res, err) => {
   if (err instanceof TaskError || err instanceof RaciError) return res.status(400).json({ error: err.message });
@@ -124,6 +155,7 @@ export function registerPennRoutes(app) {
       db.all('SELECT id, name, email, role, job_title, area, superior_id, responsibilities FROM users WHERE org_id = $1 ORDER BY name', [req.user.orgId]),
       superioresDa(req.user.orgId),
     ]);
+    const esc = await escopoDe(req.user);
     const nome = Object.fromEntries(rows.map((r) => [r.id, r.name]));
     res.json({
       people: rows.map((r) => {
@@ -133,6 +165,8 @@ export function registerPennRoutes(app) {
           superiorId: ids[0] || null, superiorName: ids[0] ? nome[ids[0]] || null : null,
           superiorIds: ids, superiorNames: ids.map((s) => nome[s]).filter(Boolean),
           responsibilities: r.responsibilities || '',
+          // A tela só oferece Editar a quem o servidor aceita (mesma regra do PUT).
+          podeEditar: pessoaEditavel(esc, r),
         };
       }),
     });
@@ -142,9 +176,22 @@ export function registerPennRoutes(app) {
     const id = Number(req.params.id);
     const before = await db.get('SELECT id, job_title, area, superior_id, responsibilities FROM users WHERE id = $1 AND org_id = $2', [id, req.user.orgId]);
     if (!before) return res.status(404).json({ error: 'Pessoa não encontrada.' });
+    const esc = await escopoDe(req.user);
+    const dono = ehDonoDoEscopo(esc);
+    if (!pessoaEditavel(esc, before)) return res.status(403).json({ error: 'Você só edita o cargo de quem é de uma área em que você age (e não o seu).' });
+    const supsAtuais = (await superioresDa(req.user.orgId)).get(id) || (before.superior_id ? [before.superior_id] : []);
     // Vários superiores: superiorIds (lista, o primeiro é o principal). superiorId sozinho continua aceito.
+    const informouSup = Array.isArray(req.body?.superiorIds) || 'superiorId' in (req.body || {});
     const pedidos = Array.isArray(req.body?.superiorIds) ? req.body.superiorIds : req.body?.superiorId ? [req.body.superiorId] : [];
-    const superiorIds = [...new Set(pedidos.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10);
+    let superiorIds = [...new Set(pedidos.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10);
+    // Área, superiores e responsabilidades mudam o escopo da pessoa: só o dono (role 'owner') altera.
+    if (!dono) {
+      const mudaArea = req.body && 'area' in req.body && clean(req.body.area, 60) !== (before.area || '');
+      const mudaSup = informouSup && JSON.stringify(superiorIds) !== JSON.stringify(supsAtuais);
+      const mudaResp = req.body?.responsibilities !== undefined && clean(req.body.responsibilities, 600) !== (before.responsibilities || '');
+      if (mudaArea || mudaSup || mudaResp) return res.status(403).json({ error: 'Só o dono muda área, superiores e responsabilidades.' });
+      superiorIds = supsAtuais;
+    }
     if (superiorIds.includes(id)) return res.status(400).json({ error: 'A pessoa não pode ser superior de si mesma.' });
     if (superiorIds.length) {
       const achados = await db.all('SELECT id FROM users WHERE org_id = $1 AND id = ANY($2::int[])', [req.user.orgId, superiorIds]);
@@ -161,8 +208,8 @@ export function registerPennRoutes(app) {
         fila.push(...(sups.get(x) || []));
       }
     }
-    const antes = { ...before, superior_ids: (await superioresDa(req.user.orgId)).get(id) || (before.superior_id ? [before.superior_id] : []) };
-    const after = { job_title: clean(req.body?.jobTitle, 80), area: clean(req.body?.area, 60), superior_id: superiorIds[0] || null, superior_ids: superiorIds, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
+    const antes = { ...before, superior_ids: supsAtuais };
+    const after = { job_title: req.body?.jobTitle === undefined && !dono ? before.job_title : clean(req.body?.jobTitle, 80), area: dono ? clean(req.body?.area, 60) : before.area, superior_id: superiorIds[0] || null, superior_ids: superiorIds, responsibilities: req.body?.responsibilities === undefined ? before.responsibilities : clean(req.body.responsibilities, 600) };
     await db.tx(async (t) => {
       await t.run('UPDATE users SET job_title = $2, area = $3, superior_id = $4, responsibilities = $5 WHERE id = $1', [id, after.job_title, after.area, after.superior_id, after.responsibilities]);
       await t.run('DELETE FROM user_superiors WHERE user_id = $1', [id]);
@@ -178,12 +225,24 @@ export function registerPennRoutes(app) {
   // ---------- Plano de ação e Meu ToDo ----------
   app.get('/api/tasks', requireOrg(), h(async (req, res) => {
     const mine = req.query.scope === 'mine';
-    const rows = await db.all(
-      `${TASK_SELECT} WHERE t.org_id = $1 ${mine ? 'AND t.responsible_id = $2' : ''} ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT 300`,
-      mine ? [req.user.orgId, req.user.id] : [req.user.orgId],
-    );
+    // Escopo por área no SQL (antes do LIMIT): dono vê todas; os demais, as próprias, as das áreas em que agem, as de
+    // quem está abaixo deles e as dos processos em que decidem ou executam (src/escopo.js).
+    const esc = await escopoDe(req.user);
+    const params = [req.user.orgId];
+    let where = 't.org_id = $1';
+    if (mine) {
+      params.push(req.user.id);
+      where += ' AND t.responsible_id = $2';
+    } else {
+      const f = filtroTarefasSql(esc, params.length + 1);
+      if (f) {
+        params.push(...f.params);
+        where += ` AND ${f.sql}`;
+      }
+    }
+    const rows = await db.all(`${TASK_SELECT} WHERE ${where} ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT 300`, params);
     await refreshByDate(rows);
-    res.json({ tasks: rows.map((r) => view(r, req.user)), levels: LEVELS, states: STATES });
+    res.json({ tasks: rows.map((r) => view(r, req.user, esc)), levels: LEVELS, states: STATES });
   }));
 
   // Tarefa criada por uma pessoa com permissão já é uma ação aprovada: vai direto para a agenda (estado 2).
@@ -209,8 +268,11 @@ export function registerPennRoutes(app) {
         exigirExecutor({ title: p.title, executorIds: p.executor_ids }, t.responsibleId);
         processId = p.id;
         area = area || p.area || null;
+        // O decisor do processo cria tarefas dele, qualquer que seja a área.
+        if (p.decisor_id !== req.user.id) await exigirAreaDaTarefa(req, area, t.responsibleId);
+        area = area || (await areaDoResponsavel(req, t.responsibleId));
         // Processo que depende do dono: a tarefa criada por outra pessoa entra como proposta, para o dono aprovar.
-        if ((p.owner_approval && !(req.user.role === 'owner' || req.user.isStudio)) || (p.decisor_id && !podeAgendar({ decisorId: p.decisor_id, ownerApproval: p.owner_approval }, req.user))) {
+        if ((p.owner_approval && req.user.role !== 'owner') || (p.decisor_id && !podeAgendar({ decisorId: p.decisor_id, ownerApproval: p.owner_approval }, req.user))) {
           const row = await db.get(
             `INSERT INTO tasks (org_id, what, why, where_text, how, how_much, responsible_id, level, state, due_date, origin, created_by, area, requested_by_area, goal_id, process_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, $9, 'manual', $10, $11, $12, $13, $14) RETURNING id`,
@@ -219,6 +281,11 @@ export function registerPennRoutes(app) {
           await audit({ ...actor(req), action: 'tarefa_proposta', entity: 'task', entityId: row.id, after: { ...t, processo: p.title, aguarda: p.owner_approval ? 'dono' : 'decisor' } });
           return res.status(201).json({ id: row.id, aguardaAprovacao: true });
         }
+      }
+      if (!processId) {
+        await exigirAreaDaTarefa(req, area, t.responsibleId);
+        // Sem área informada, a tarefa fica na área de quem executa (aparece nas Ações e nos Planos dela).
+        area = area || (await areaDoResponsavel(req, t.responsibleId));
       }
       const s = schedule(t);
       const row = await db.get(
@@ -236,7 +303,7 @@ export function registerPennRoutes(app) {
   // Tarefa proposta por um gestor (Entrada): uma pessoa aprova e ela entra na agenda.
   app.post('/api/tasks/:id/schedule', requireOrg('tarefas'), h(async (req, res) => {
     try {
-      const r = await loadTask(req);
+      const r = await loadTask(req, 'agendar');
       if (!podeAgendar(processoDe(r), req.user)) return res.status(403).json({ error: motivo(processoDe(r), 'aprovar esta tarefa') });
       const next = schedule(toDomain(r));
       await db.run('UPDATE tasks SET state = $2, updated_at = now() WHERE id = $1', [r.id, next.state]);
@@ -261,7 +328,7 @@ export function registerPennRoutes(app) {
 
   app.post('/api/tasks/:id/validate', requireOrg('tarefas'), h(async (req, res) => {
     try {
-      const r = await loadTask(req);
+      const r = await loadTask(req, 'validar');
       if (!podeValidar(processoDe(r), req.user)) return res.status(403).json({ error: motivo(processoDe(r), 'validar esta tarefa') });
       const approved = req.body?.approved !== false;
       if (!approved && !clean(req.body?.note)) return res.status(400).json({ error: 'Diga o que falta na evidência para a pessoa ajustar.' });
@@ -328,8 +395,18 @@ export function registerPennRoutes(app) {
 
   // ---------- Auditoria (só leitura) ----------
   app.get('/api/audit', requireOrg('auditoria'), h(async (req, res) => {
-    const rows = await db.all('SELECT * FROM audit_log WHERE org_id = $1 ORDER BY id DESC LIMIT 200', [req.user.orgId]);
-    res.json({ entries: rows.map((r) => ({ id: Number(r.id), actorType: r.actor_type, actorId: r.actor_id, actorLabel: r.actor_label, action: r.action, entity: r.entity, entityId: r.entity_id, before: r.before, after: r.after, at: r.created_at })) });
+    // Na EC11, o espelho das ações do console (entity 'organizacao': empresas clientes, e-mail do dono, plano) é
+    // informação dos proprietários; os demais perfis da EC11 não veem.
+    const semConsole = req.user.isStudio && !req.user.isProprietario;
+    const rows = await db.all(
+      `SELECT * FROM audit_log WHERE org_id = $1 ${semConsole ? "AND entity IS DISTINCT FROM 'organizacao'" : ''} ORDER BY id DESC LIMIT 200`,
+      [req.user.orgId],
+    );
+    // Valores do financeiro (totais de carga, valores de pendência, de-para) só para quem vê o financeiro.
+    const ve = await veFinanceiro(req.user);
+    const oculta = (r) => !ve && FINANCEIRAS.includes(r.entity);
+    const OCULTO = { oculto: 'Valores do financeiro: visíveis para quem tem acesso à área Financeiro.' };
+    res.json({ entries: rows.map((r) => ({ id: Number(r.id), actorType: r.actor_type, actorId: r.actor_id, actorLabel: r.actor_label, action: r.action, entity: r.entity, entityId: r.entity_id, before: oculta(r) && r.before ? OCULTO : r.before, after: oculta(r) && r.after ? OCULTO : r.after, at: r.created_at })) });
   }));
 
   // ---------- Aprovação em lote ----------
@@ -337,7 +414,13 @@ export function registerPennRoutes(app) {
     const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Boolean).slice(0, 50);
     if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um item.' });
     const results = [];
+    const esc = await escopoDe(req.user);
     for (const id of ids) {
+      // Ação fora do escopo (gestor de outra área, conversa de outra pessoa): para quem pede, não existe.
+      if (!(await runNoEscopo(req.user, esc, id))) {
+        results.push({ id, error: 'Pedido não encontrado.' });
+        continue;
+      }
       try {
         const r = await decideRun({ orgId: req.user.orgId, runId: id, userId: req.user.id, approve: true });
         results.push({ id, status: r.status });
@@ -352,15 +435,26 @@ export function registerPennRoutes(app) {
   // O chat principal conversa com o PENN. Ele encaminha aos gestores especialistas (passar_tarefa),
   // consolida e mostra divergências, sem decidir pelo dono.
   app.post('/api/penn/agent', requireOrg(), h(async (req, res) => {
-    let a = await db.get("SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1", [req.user.orgId]);
+    const SQL_PENN = "SELECT id, name, area FROM agents WHERE org_id = $1 AND area = 'Interlocutor' ORDER BY id LIMIT 1";
+    let a = await db.get(SQL_PENN, [req.user.orgId]);
     if (!a) {
       // No cliente, o PENN é uma cópia do PENN treinado pela EC11 (quando a EC11 já tem o dela).
+      // Preparação por empresa (EC11 tem o próprio PENN, que é o modelo); não dá privilégio a ninguém.
       const modelo = req.user.isStudio ? null : await interlocutorModelo();
-      a = await db.get(
-        `INSERT INTO agents (org_id, name, area, role_description, avatar, template_id, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3, $4) RETURNING id, name, area`,
-        [req.user.orgId, PENN_ROLE, modelo?.id ?? null, req.user.id],
-      );
-      await audit({ ...actor(req), action: 'interlocutor_criado', entity: 'agent', entityId: a.id });
+      // Idempotente sob concorrência: a linha da empresa fica travada na transação e quem chega depois encontra o
+      // PENN já criado. O log vem depois da transação (PGlite tem uma conexão só).
+      let criado = false;
+      a = await db.tx(async (t) => {
+        await t.get('SELECT id FROM organizations WHERE id = $1 FOR UPDATE', [req.user.orgId]);
+        const ja = await t.get(SQL_PENN, [req.user.orgId]);
+        if (ja) return ja;
+        criado = true;
+        return t.get(
+          `INSERT INTO agents (org_id, name, area, role_description, avatar, template_id, created_by) VALUES ($1, 'PENN', 'Interlocutor', $2, 'avatar-1', $3, $4) RETURNING id, name, area`,
+          [req.user.orgId, PENN_ROLE, modelo?.id ?? null, req.user.id],
+        );
+      });
+      if (criado) await audit({ ...actor(req), action: 'interlocutor_criado', entity: 'agent', entityId: a.id });
     }
     if (req.user.isStudio) await garantirGestores(req.user.orgId, req.user.id);
     res.json({ agent: a });
@@ -369,33 +463,54 @@ export function registerPennRoutes(app) {
   // ---------- Início: a lista do dia em 4 blocos ----------
   app.get('/api/home', requireOrg(), h(async (req, res) => {
     const o = req.user.orgId;
+    // Escopo por área (no SQL, antes do LIMIT): o dono vê a empresa toda; os demais, o que é das áreas em que agem, as
+    // próprias tarefas e as ações do PENN e dos transversais nas conversas que começaram.
+    const esc = await escopoDe(req.user);
+    const f = filtroTarefasSql(esc, 2);
+    const filtro = f ? `AND ${f.sql}` : '';
+    const fParams = f ? f.params : [];
+    const iniciadas = esc.posicao === 'dono' ? null : await conversasVisiveis(req.user, esc, { iniciadas: true });
+    const fr = await filtroRunsSql(req.user, esc, 2);
+    const RUN_SELECT = `SELECT r.id, r.action_id, r.input, r.requested_at, r.conversation_id, a.name AS agent_name, a.area AS agent_area, a.gestor AS agent_gestor
+      FROM action_runs r LEFT JOIN agents a ON a.id = r.agent_id`;
     const [runs, rows] = await Promise.all([
-      can(req.user, 'aprovar')
-        ? db.all(`SELECT r.id, r.action_id, r.input, r.requested_at, a.name AS agent_name, a.area AS agent_area FROM action_runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.org_id = $1 AND r.status = 'pendente' ORDER BY r.id DESC LIMIT 20`, [o])
-        : [],
-      db.all(`${TASK_SELECT} WHERE t.org_id = $1 AND t.state < 6 ORDER BY t.due_date ASC LIMIT 200`, [o]),
+      can(req.user, 'aprovar') ? db.all(`${RUN_SELECT} WHERE r.org_id = $1 AND r.status = 'pendente' ${fr ? `AND ${fr.sql}` : ''} ORDER BY r.id DESC LIMIT 20`, [o, ...(fr ? fr.params : [])]) : [],
+      db.all(`${TASK_SELECT} WHERE t.org_id = $1 AND t.state < 6 ${filtro} ORDER BY t.due_date ASC LIMIT 200`, [o, ...fParams]),
     ]);
     await refreshByDate(rows);
-    const tasks = rows.map((r) => view(r, req.user));
+    const tasks = rows.map((r) => view(r, req.user, esc));
     const todayStr = new Date().toISOString().slice(0, 10);
     const waiting = [
       ...runs.map((r) => ({ kind: 'acao', id: r.id, title: ACTION_BY_ID[r.action_id]?.label || r.action_id, by: r.agent_name, area: r.agent_area, at: r.requested_at })),
       ...tasks.filter((t) => t.canValidate).map((t) => ({ kind: 'validar', id: t.id, title: `Validar: ${t.what}`, by: t.responsibleName, at: t.confirmedAt })),
       ...tasks.filter((t) => t.canSchedule).map((t) => ({ kind: 'agendar', id: t.id, title: `Aprovar tarefa: ${t.what}`, by: t.agentName || 'Gestor', at: t.createdAt })),
     ];
-    // Relatórios da operação: só dado do próprio sistema (tarefas e ações dos gestores), com período declarado.
-    const [byState, weeks] = await Promise.all([
-      db.all('SELECT state, COUNT(*)::int AS n FROM tasks WHERE org_id = $1 GROUP BY state', [o]),
+    // Relatórios da operação: só dado do próprio sistema (tarefas e ações dos gestores), com período declarado,
+    // no mesmo recorte.
+    const [byState, porSemana] = await Promise.all([
       db.all(
-        `SELECT to_char(date_trunc('week', requested_at), 'YYYY-MM-DD') AS week,
-                COUNT(*) FILTER (WHERE status = 'executada')::int AS executed,
-                COUNT(*) FILTER (WHERE status = 'recusada')::int AS refused,
-                COUNT(*) FILTER (WHERE status = 'pendente')::int AS pending
-           FROM action_runs WHERE org_id = $1 AND requested_at >= date_trunc('week', now()) - interval '7 weeks'
-          GROUP BY 1`,
+        `SELECT t.state, COUNT(*)::int AS n FROM tasks t JOIN users r ON r.id = t.responsible_id
+           LEFT JOIN processes p ON p.id = t.process_id AND p.org_id = t.org_id
+          WHERE t.org_id = $1 ${filtro} GROUP BY 1`,
+        [o, ...fParams],
+      ),
+      db.all(
+        `SELECT to_char(date_trunc('week', x.requested_at), 'YYYY-MM-DD') AS week, a.area AS agent_area, a.gestor AS agent_gestor, x.conversation_id,
+                COUNT(*) FILTER (WHERE x.status = 'executada')::int AS executed,
+                COUNT(*) FILTER (WHERE x.status = 'recusada')::int AS refused,
+                COUNT(*) FILTER (WHERE x.status = 'pendente')::int AS pending
+           FROM action_runs x LEFT JOIN agents a ON a.id = x.agent_id
+          WHERE x.org_id = $1 AND x.requested_at >= date_trunc('week', now()) - interval '7 weeks'
+          GROUP BY 1, 2, 3, 4`,
         [o],
       ),
     ]);
+    const weeks = [];
+    for (const g of porSemana.filter((g) => runVisivel(esc, g, iniciadas))) {
+      const e = weeks.find((x) => x.week === g.week);
+      if (e) for (const k of ['executed', 'refused', 'pending']) e[k] += g[k];
+      else weeks.push({ week: g.week, executed: g.executed, refused: g.refused, pending: g.pending });
+    }
     const weekList = [];
     const monday = new Date();
     monday.setUTCHours(0, 0, 0, 0);
@@ -411,6 +526,9 @@ export function registerPennRoutes(app) {
       onTime: { open: tasks.filter((t) => t.state < 5).length, late: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5).length },
     };
     res.json({
+      // Para a tela: o dono vê a visão completa; os demais, a visão direta das próprias áreas.
+      posicao: esc.posicao,
+      minhasAreas: Object.keys(esc.nivel).filter((a) => pode(esc, a, 'registros')),
       reports,
       waiting,
       overdue: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5),

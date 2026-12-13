@@ -110,7 +110,13 @@ export default function Schedules({ user, agents, notify }) {
                     {s.agentName} · {s.description}
                     {s.notifyEmail ? ' · avisa por e-mail' : ''}
                   </p>
-                  <p className="schedule-instruction">{s.instruction}</p>
+                  {s.podeMexer === false ? (
+                    <p className="schedule-instruction muted">
+                      Criada por {s.createdBy || 'outra pessoa'}. Só quem criou e o dono veem a instrução, o resultado e mexem nesta tarefa.
+                    </p>
+                  ) : (
+                    <p className="schedule-instruction">{s.instruction}</p>
+                  )}
                   <p className="schedule-meta muted">
                     {s.nextRunAt && <span>Próxima: {formatDate(s.nextRunAt, true)}</span>}
                     {s.lastRunAt && (
@@ -130,7 +136,8 @@ export default function Schedules({ user, agents, notify }) {
                   </p>
                 </div>
               </div>
-              {editable && (
+              {/* Executar, pausar, editar e excluir: só quem criou e o dono (podeMexer vem da API). */}
+              {editable && s.podeMexer !== false && (
                 <div className="schedule-actions">
                   <button className="btn btn-secondary btn-sm" onClick={() => act(s, () => api(`/schedules/${s.id}/run`, { method: 'POST' }), `"${s.title}" vai rodar agora. O resultado aparece em instantes.`)}>
                     Executar agora

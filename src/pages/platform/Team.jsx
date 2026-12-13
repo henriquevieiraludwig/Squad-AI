@@ -7,10 +7,10 @@ import PasswordField from '../../components/PasswordField.jsx';
 import Select from '../../components/Select.jsx';
 
 const STUDIO_HELP = {
-  owner: 'Proprietário: treina os gestores, administra os clientes e o console da EC11.',
-  superior: 'Treina os gestores e usa tudo no app da EC11, sem administrar clientes nem o console.',
-  responsavel: 'Treina os gestores e age na própria área, sem administrar clientes nem o console.',
-  colaborador: 'Treina os gestores e age nas próprias tarefas, sem administrar clientes nem o console.',
+  owner: 'Proprietário da plataforma: treina os gestores, administra os clientes e o console da EC11.',
+  superior: 'Age nas áreas abaixo dele na EC11 e vê o consolidado delas. Não treina gestores nem administra clientes.',
+  responsavel: 'Age na própria área da EC11, com visão direta ao ponto. Não treina gestores nem administra clientes.',
+  colaborador: 'Age nas próprias tarefas da EC11. Não treina gestores nem administra clientes.',
 };
 const ROLE_HELP = {
   owner: 'Dono: vê a empresa inteira, decide, aprova e responde pelos conselhos.',
@@ -182,7 +182,7 @@ export default function Team({ user, notify }) {
                     {!m.verified && ', e-mail não confirmado'}
                   </span>
                 </div>
-                {manage && m.id !== user.id && (m.role !== 'owner' || user.role === 'owner') ? (
+                {manage && m.id !== user.id && m.podeEditar !== false && (m.role !== 'owner' || user.role === 'owner') ? (
                   <Select
                     className="input input-sm"
                     value={m.role}
@@ -198,7 +198,7 @@ export default function Team({ user, notify }) {
                 ) : (
                   <span className="pill pill-neutral">{m.roleLabel}</span>
                 )}
-                {manage && m.id !== user.id && (m.role !== 'owner' || (data.studio && user.role === 'owner')) &&
+                {manage && m.id !== user.id && m.podeEditar !== false && (m.role !== 'owner' || user.role === 'owner') &&
                   (confirm === `m${m.id}` ? (
                     <span className="confirm-row">
                       <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>

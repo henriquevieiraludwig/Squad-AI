@@ -6,6 +6,7 @@ import { api } from '../../../api.js';
 import { LoadingRows } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import Dados from './Dados.jsx';
+import { podeAbrir } from '../menu.js';
 
 export default function Fundacao({ user, notify }) {
   const [d, setD] = useState(null);
@@ -81,9 +82,11 @@ export default function Fundacao({ user, notify }) {
             <Pill tone={mapOk ? 'ok' : 'gold'}>{mapOk ? 'Completo' : 'Falta completar'}</Pill>
           </div>
           <p className="muted">Sem mapa de responsáveis, a cobrança não sabe a quem escalar. Cada pessoa precisa de cargo e superior imediato.</p>
-          <Link to="/app/equipe" className="btn btn-secondary">
-            Completar mapa
-          </Link>
+          {podeAbrir(user, '/app/equipe') && (
+            <Link to="/app/equipe" className="btn btn-secondary">
+              Completar mapa
+            </Link>
+          )}
         </section>
       </div>
       <section className="panel">
@@ -103,7 +106,13 @@ export default function Fundacao({ user, notify }) {
         </ul>
       </section>
       <h2 className="psection-title">Dados da empresa</h2>
-      <Dados user={user} notify={notify} onChange={load} />
+      {d.st.dados?.ler ? (
+        <Dados user={user} notify={notify} onChange={load} podeAgir={d.st.dados.agir} />
+      ) : (
+        <section className="panel">
+          <p className="muted">Fontes, cargas e pendências do financeiro ficam com quem responde pela área Financeiro.</p>
+        </section>
+      )}
     </>
   );
 }

@@ -7,6 +7,7 @@ import { api } from '../../../api.js';
 import { ErrorState, LoadingRows, PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import Select from '../../../components/Select.jsx';
+import { ehProprietario } from '../perfil.js';
 
 function useLoad(path) {
   const [d, setD] = useState(null);
@@ -113,7 +114,7 @@ export default function Arquitetura({ notify }) {
             {d.a0.label} · {d.a0.nome}
           </strong>
           <p>{d.a0.papel}</p>
-          <Link to="/app/chat" className="btn btn-primary btn-sm">
+          <Link to="/app/penn-ia" className="btn btn-primary btn-sm">
             Conversar com o PENN
           </Link>
         </div>
@@ -195,6 +196,8 @@ const STATUS = { rascunho: ['warn', 'Rascunho: aguarda curadoria'], aprovada: ['
 
 export function BaseCompartilhada({ notify, user }) {
   const { d, error, reload } = useLoad('/base');
+  // Curadoria (nova entrada, aprovar, aposentar): só o proprietário da EC11. O servidor nega o resto.
+  const curador = ehProprietario(user);
   const [edit, setEdit] = useState(null);
   const [aberta, setAberta] = useState(null);
   if (error) return <ErrorState message={error} />;
@@ -217,9 +220,9 @@ export function BaseCompartilhada({ notify, user }) {
     <>
       <PageHead
         title="Base compartilhada"
-        lede={d.ec11 ? 'Conhecimento da EC11 que vale para todas as empresas. Nada entra em uso sem curadoria: quem escreve não aprova.' : 'Conhecimento da EC11 que os gestores seguem em todas as empresas. Só leitura; mantido pela EC11 com curadoria humana.'}
+        lede={curador ? 'Conhecimento da EC11 que vale para todas as empresas. Nada entra em uso sem curadoria: quem escreve não aprova.' : 'Conhecimento da EC11 que os gestores seguem em todas as empresas. Só leitura; mantido pela EC11 com curadoria humana.'}
       >
-        {d.ec11 && !edit && (
+        {curador && !edit && (
           <button type="button" className="btn btn-primary" onClick={() => setEdit(vazio())}>
             Nova entrada
           </button>
@@ -265,7 +268,7 @@ export function BaseCompartilhada({ notify, user }) {
               <small className="muted">{t.texto}</small>
             </div>
             {lista.length === 0 ? (
-              <p className="muted">{d.ec11 ? 'Nada ainda.' : 'A EC11 ainda não publicou nada aqui.'}</p>
+              <p className="muted">{curador ? 'Nada ainda.' : 'A EC11 ainda não publicou nada aqui.'}</p>
             ) : (
               <ul className="arq-base">
                 {lista.map((e) => (
@@ -274,10 +277,10 @@ export function BaseCompartilhada({ notify, user }) {
                       <button type="button" className="arq-base-title" onClick={() => setAberta(aberta === e.id ? null : e.id)} aria-expanded={aberta === e.id}>
                         {e.title} <small className="muted">v{e.version}</small>
                       </button>
-                      {d.ec11 && <Pill tone={STATUS[e.status][0]}>{STATUS[e.status][1]}</Pill>}
+                      {curador && <Pill tone={STATUS[e.status][0]}>{STATUS[e.status][1]}</Pill>}
                     </div>
                     {aberta === e.id && <p className="arq-base-body">{e.content}</p>}
-                    {d.ec11 && (
+                    {curador && (
                       <div className="org-form">
                         {e.status !== 'aposentada' && (
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit({ id: e.id, kind: e.kind, title: e.title, content: e.content, status: e.status })}>

@@ -52,10 +52,10 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal((await adm.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
     assert.equal((await adm.get(`/api/platform/orgs/${orgId}/acessos`)).status, 403);
     assert.equal((await adm.get('/api/partner/me/clients')).status, 403);
-    // Na equipe dele, só os perfis do cliente.
+    // Na equipe dele, os perfis do cliente e o de dono (a empresa pode ter vários sócios donos).
     const team = (await adm.get('/api/team')).body;
-    assert.deepEqual(team.inviteRoles.sort(), ['colaborador', 'responsavel', 'superior']);
-    assert.equal((await adm.post('/api/team/invites', { email: 'dono2@teste.com', role: 'owner' })).status, 400);
+    assert.deepEqual(team.inviteRoles.sort(), ['colaborador', 'owner', 'responsavel', 'superior']);
+    assert.equal((await adm.post('/api/team/invites', { email: 'dono2@teste.com', role: 'owner' })).status, 201);
   });
 
   it('a matriz da EC11 manda no que cada perfil do cliente faz, na hora', async () => {
@@ -63,6 +63,9 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal(ac.administrador.name, 'Testador');
     assert.equal(ac.personalizada, false);
     assert.ok(ac.matriz.responsavel.includes('financeiro'));
+    // Número do financeiro: capacidade da matriz e escopo sobre a área (o aprovador é do Financeiro).
+    const aprovId = (await aprov.get('/api/auth/me')).body.user.id;
+    await adm.put(`/api/people/${aprovId}`, { area: 'Financeiro', jobTitle: 'Aprovador' });
     assert.equal((await aprov.get('/api/finance/periods')).status, 200);
 
     // A EC11 tira o financeiro do aprovador e a equipe do administrador.
@@ -95,8 +98,8 @@ describe('permissões: EC11 acima dos clientes', () => {
     const ruim = await adm.post('/api/team/members', { name: '', email: 'x', role: 'colaborador', password: '123' });
     assert.equal(ruim.status, 400);
     assert.ok(ruim.body.fields.name && ruim.body.fields.email && ruim.body.fields.password);
-    // Cliente não cria proprietário; quem não administra a equipe não cadastra.
-    assert.equal((await adm.post('/api/team/members', { name: 'D', email: 'd@teste.com', role: 'owner', password: 'senhaforte1' })).status, 400);
+    // Quem não é dono não cria dono; quem não administra a equipe não cadastra.
+    assert.equal((await aprov.post('/api/team/members', { name: 'D', email: 'd@teste.com', role: 'owner', password: 'senhaforte1' })).status, 403);
     assert.equal((await aprov.post('/api/team/members', { name: 'Z', email: 'z@teste.com', role: 'colaborador', password: 'senhaforte1' })).status, 403);
 
     const r = await adm.post('/api/team/members', { name: 'Maria Manual', email: 'Maria@Teste.com', role: 'responsavel', password: 'senhaforte1' });
@@ -123,7 +126,8 @@ describe('permissões: EC11 acima dos clientes', () => {
     const meu = (await ec11.get('/api/auth/me')).body.user.orgId;
     assert.equal((await ec11.put(`/api/platform/orgs/${meu}/acessos`, { matriz: {} })).status, 400);
 
-    // Colaborador na EC11: treina os gestores, mas não administra clientes, console nem equipe.
+    // Colaborador na EC11: perfil comum (como num cliente). Não treina gestores, não administra clientes,
+    // console nem equipe: manutenção da plataforma é só do proprietário.
     assert.equal((await ec11.post('/api/team/invites', { email: 'colab@ec11.com', role: 'colaborador' })).status, 201);
     await P.drainJobs();
     const colab = P.client();
@@ -132,7 +136,9 @@ describe('permissões: EC11 acima dos clientes', () => {
     assert.equal(me.role, 'colaborador');
     assert.equal(me.isStudio, true);
     assert.equal(me.isPlatformAdmin, false);
-    assert.ok(me.permissions.includes('configurar'), 'treina os gestores');
+    assert.equal(me.isProprietario, false);
+    assert.ok(!me.permissions.includes('configurar'), 'não treina os gestores');
+    assert.equal((await colab.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
     assert.ok(!me.permissions.includes('equipe'));
     assert.equal((await colab.get('/api/platform/clientes')).status, 403);
     assert.equal((await colab.post('/api/team/invites', { email: 'x@ec11.com', role: 'owner' })).status, 403);
@@ -140,7 +146,11 @@ describe('permissões: EC11 acima dos clientes', () => {
     // Superior na EC11 convida, mas não convida nem remove proprietário.
     const colabId = (await ec11.get('/api/team')).body.members.find((m) => m.email === 'colab@ec11.com').id;
     assert.equal((await ec11.put(`/api/team/members/${colabId}`, { role: 'superior' })).status, 200);
-    assert.equal((await colab.get('/api/auth/me')).body.user.role, 'superior');
+    const sup = (await colab.get('/api/auth/me')).body.user;
+    assert.equal(sup.role, 'superior');
+    // Como o superior de um cliente: tem "configurar" (dashboards), mas treinar gestores é só do proprietário.
+    assert.ok(sup.permissions.includes('configurar'));
+    assert.equal((await colab.post('/api/agents', { name: 'Meu', area: 'Financeiro', roleDescription: 'x'.repeat(30) })).status, 403);
     assert.equal((await colab.post('/api/team/invites', { email: 'dono3@ec11.com', role: 'owner' })).status, 400);
     const donoId = (await ec11.get('/api/auth/me')).body.user.id;
     assert.equal((await colab.del(`/api/team/members/${donoId}`)).status, 400, 'quem administra a plataforma não sai por aqui');
@@ -149,6 +159,9 @@ describe('permissões: EC11 acima dos clientes', () => {
     // Promover a proprietário na EC11 não rebaixa quem já é.
     assert.equal((await ec11.put(`/api/team/members/${colabId}`, { role: 'owner' })).status, 200);
     assert.equal((await ec11.get('/api/auth/me')).body.user.role, 'owner');
-    assert.equal((await colab.get('/api/auth/me')).body.user.isPlatformAdmin, true);
+    const promovido = (await colab.get('/api/auth/me')).body.user;
+    assert.equal(promovido.isPlatformAdmin, true);
+    assert.equal(promovido.isProprietario, true);
+    assert.ok(promovido.permissions.includes('configurar'));
   });
 });

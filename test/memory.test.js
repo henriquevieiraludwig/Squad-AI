@@ -83,6 +83,9 @@ describe('memória do agente', () => {
     const raw = await createToken({ kind: 'convite', partnerId: org.partner_id, orgId: me.orgId, email: 'bia@sol.com', role: 'admin', ttlMs: 60_000 });
     bia = P.client();
     assert.equal((await bia.post(`/api/invites/${raw}/accept`, { name: 'Bia', password: 'senhaforte1' })).status, 201);
+    // Quem não é dono conversa com os gestores da própria área (Atendimento fica no Comercial).
+    const biaId = (await bia.get('/api/auth/me')).body.user.id;
+    assert.equal((await ana.put(`/api/people/${biaId}`, { area: 'Comercial' })).status, 200);
 
     P.fakes.claude.queue.push(text('Oi, Bia!'));
     await bia.post(`/api/agents/${agentId}/chat`, { message: 'Oi' });
@@ -123,11 +126,10 @@ describe('memória do agente', () => {
     assert.equal(r.body.conversationId, convId, 'continuou na mesma conversa');
     assert.match(systemText(), /conversando com Ana \(ana@sol\.com\)/);
 
-    // Outra pessoa vê o histórico, mas não continua a conversa da Ana.
-    assert.equal((await bia.get(`/api/conversations/${convId}`)).body.conversation.canContinue, false);
-    P.fakes.claude.queue.push(text('Oi.'));
+    // Outra pessoa não vê nem continua a conversa de teste da Ana.
+    assert.equal((await bia.get(`/api/conversations/${convId}`)).status, 404);
     const other = await bia.post(`/api/agents/${agentId}/chat`, { message: 'posso?', conversationId: convId });
-    assert.notEqual(other.body.conversationId, convId);
+    assert.equal(other.status, 404);
   });
 
   it('lê anexos: imagem e PDF vão direto para o modelo, texto é extraído', async () => {

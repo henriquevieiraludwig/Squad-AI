@@ -174,16 +174,18 @@ export function registerEstudioRoutes(app) {
   }));
 
   app.post('/api/platform/users/:id/move', requirePlatform, h(async (req, res) => {
-    const u = await db.get('SELECT id, name, email, role, org_id FROM users WHERE id = $1 AND partner_id = $2', [Number(req.params.id), req.user.partnerId]);
+    const u = await db.get('SELECT id, name, email, role, org_id, is_partner_admin FROM users WHERE id = $1 AND partner_id = $2', [Number(req.params.id), req.user.partnerId]);
     if (!u) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     const dest = await db.get('SELECT id, name FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.body?.orgId), req.user.partnerId]);
     if (!dest) return res.status(400).json({ error: 'Escolha a empresa de destino.' });
     if (u.org_id === dest.id) return res.status(400).json({ error: `${u.name} já está na ${dest.name}.` });
     const destStudio = await isStudioOrg(dest.id);
-    // Perfil escolhido; sem escolha, proprietário na EC11 e superior no cliente. Proprietário só existe na EC11
-    // como perfil livre; no cliente, quem chega como dono é o administrador da empresa.
+    // Quem administra a plataforma fica na EC11: numa empresa cliente, ela passaria a ser tratada como estúdio.
+    if (u.is_partner_admin && !destStudio) return res.status(400).json({ error: `${u.name} administra a plataforma e fica na EC11.` });
+    // Perfil escolhido; sem escolha, colaborador na EC11 (proprietário só quando pedido de forma explícita: é quem
+    // mantém a plataforma) e superior no cliente.
     const pedido = normalizarPerfil(req.body?.role);
-    const role = ROLES_OK.includes(pedido) ? pedido : destStudio ? 'owner' : 'superior';
+    const role = ROLES_OK.includes(pedido) ? pedido : destStudio ? 'colaborador' : 'superior';
     const origem = u.org_id ? await db.get('SELECT id, name FROM organizations WHERE id = $1', [u.org_id]) : null;
     // A empresa de origem não pode ficar sem dono se ainda tiver outras pessoas.
     if (origem && u.role === 'owner') {

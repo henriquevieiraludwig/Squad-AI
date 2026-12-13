@@ -4,6 +4,7 @@
 // "piso": indicadores obrigatórios do BI, definidos pela EC11 (o cliente não remove; só acrescenta).
 // "afeta": de quais áreas o responsável desta consulta indicadores (nunca registros).
 import { hasModule, MODULE_IDS } from './planos.js';
+import { TRANSVERSAIS } from './gestores.js';
 
 export const AREAS_PENN = [
   {
@@ -40,7 +41,8 @@ export const AREAS_PENN = [
     id: 'marketing',
     label: 'Marketing',
     modulo: 'marketing',
-    gestores: ['especialista_marketing', 'marketing', 'social', 'site'],
+    // O Gestor Comercial e Marketing cobre as duas áreas (shared/gestores.js).
+    gestores: ['especialista_marketing', 'marketing', 'social', 'site', 'comercial'],
     piso: [
       { id: 'leads', label: 'Interessados gerados' },
       { id: 'custoPorLead', label: 'Custo por interessado' },
@@ -117,13 +119,33 @@ export const AREA_IDS = AREAS_PENN.map((a) => a.id);
 // Mapa de responsáveis grava a área como texto livre ("Operação", "RH"…): traduz para o id do catálogo.
 const ALIAS = { operacao: 'operacoes', operacional: 'operacoes', producao: 'operacoes', rh: 'pessoas', 'recursos humanos': 'pessoas', vendas: 'comercial', financas: 'financeiro', contabil: 'fiscal', contabilidade: 'fiscal', compras: 'estoque', legal: 'juridico',
   // Áreas da lista da Equipe (shared/cargos.js) que caem numa das oito.
-  atendimento: 'comercial', 'sucesso do cliente': 'comercial', 'pos-venda': 'comercial', controladoria: 'financeiro', tesouraria: 'financeiro', expedicao: 'estoque', logistica: 'operacoes', manutencao: 'operacoes', qualidade: 'operacoes', engenharia: 'operacoes', facilities: 'operacoes', 'seguranca do trabalho': 'pessoas' };
+  atendimento: 'comercial', 'sucesso do cliente': 'comercial', 'pos-venda': 'comercial', controladoria: 'financeiro', tesouraria: 'financeiro', expedicao: 'estoque', logistica: 'operacoes', manutencao: 'operacoes', qualidade: 'operacoes', engenharia: 'operacoes', facilities: 'operacoes', 'seguranca do trabalho': 'pessoas',
+  // Rótulos de área dos gestores (shared/gestores.js e gestores prontos).
+  'comercial e marketing': 'comercial', 'pessoas e rh': 'pessoas', 'dados e relatorios': 'financeiro', 'suporte tecnico': 'comercial' };
 const chave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 export function areaIdDe(texto) {
   const k = chave(texto);
   if (!k) return null;
   const direto = AREAS_PENN.find((a) => a.id === k || chave(a.label) === k);
   return direto?.id || ALIAS[k] || null;
+}
+
+// Rótulo de área que cobre mais de uma área do catálogo.
+const ALIAS_VARIAS = { 'comercial e marketing': ['comercial', 'marketing'] };
+// Rótulos de área que não são de nenhuma área de propósito: o PENN e os agentes transversais.
+export const ROTULOS_TRANSVERSAIS = ['Interlocutor', 'Transversal', 'Agendamento'];
+
+// Áreas do catálogo de um gestor: pelo identificador do gestor (o "gestores" de cada área) e, sem gestor conhecido,
+// pelo rótulo da área. O PENN e os transversais não têm área ([]): o dono e quem começou a conversa os veem.
+export function areasDoAgente(agent) {
+  if (!agent) return [];
+  if (agent.gestor === 'orquestrador' || agent.area === 'Interlocutor' || TRANSVERSAIS.includes(agent.gestor)) return [];
+  const porGestor = agent.gestor ? AREAS_PENN.filter((a) => a.gestores.includes(agent.gestor)).map((a) => a.id) : [];
+  if (porGestor.length) return porGestor;
+  const k = chave(agent.area);
+  if (ALIAS_VARIAS[k]) return ALIAS_VARIAS[k];
+  const id = areaIdDe(agent.area);
+  return id ? [id] : [];
 }
 
 // Liberada = a área não depende de módulo vendido à parte, ou o módulo está no plano da empresa.

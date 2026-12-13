@@ -241,9 +241,11 @@ export function MapaResponsaveis({ user, notify }) {
                     <td>{ROLE[p.role]}</td>
                     {editable && (
                       <td>
-                        <button className="btn btn-ghost btn-sm" onClick={() => setEditing({ ...p, superiorIds: supsDe(p) })}>
-                          Editar
-                        </button>
+                        {p.podeEditar !== false && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => setEditing({ ...p, superiorIds: supsDe(p) })}>
+                            Editar
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>

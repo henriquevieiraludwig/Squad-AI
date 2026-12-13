@@ -2,7 +2,8 @@
 // - Colaborador: age só nas próprias tarefas; não consulta nada de outras áreas.
 // - Responsável de área: age na própria área; consulta só INDICADORES das áreas que afetam a sua.
 // - Superior: age nas áreas abaixo dele (árvore do mapa de responsáveis) e vê o consolidado delas.
-// - Dono: tudo.
+// - Dono (perfil 'owner' da empresa, inclusive o proprietário na EC11): tudo da própria empresa.
+// Na EC11 quem não é proprietário segue exatamente as mesmas regras do mesmo perfil num cliente.
 // Indicador é agregado com origem; registro é a linha (tarefa, lançamento, pessoa). Sem dependência de server/.
 
 export const NIVEIS = ['nada', 'indicadores', 'registros', 'agir'];
@@ -14,7 +15,7 @@ const ordem = (n) => NIVEIS.indexOf(n);
 export function escopo(args) {
   const e = escopoBase(args);
   const { user, responsavelDe = [], inativas = [], afeta = {} } = args;
-  const dono = user.role === 'owner' || user.isStudio;
+  const dono = user.role === 'owner';
   if (!dono) {
     for (const a of responsavelDe) {
       if (a in e.nivel) e.nivel[a] = 'agir';
@@ -34,7 +35,7 @@ function escopoBase({ user, pessoas = [], afeta = {}, todas = [] }) {
     if (a && a in nivel && ordem(n) > ordem(nivel[a])) nivel[a] = n;
   };
   const role = user.role;
-  if (role === 'owner' || user.isStudio) {
+  if (role === 'owner') {
     for (const a of todas) nivel[a] = 'agir';
     return { posicao: 'dono', nivel, consolidado: [...todas], soPropriasTarefas: false };
   }
@@ -57,7 +58,7 @@ function escopoBase({ user, pessoas = [], afeta = {}, todas = [] }) {
 
 export const pode = (esc, areaId, precisa) => ordem(esc.nivel[areaId] || 'nada') >= ordem(precisa);
 
-function descendentes(id, pessoas) {
+export function descendentes(id, pessoas) {
   const filhos = new Map();
   for (const p of pessoas) {
     for (const s of p.superiorIds || (p.superiorId ? [p.superiorId] : [])) {
