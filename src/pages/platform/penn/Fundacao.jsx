@@ -106,7 +106,13 @@ export default function Fundacao({ user, notify }) {
         </ul>
       </section>
       <h2 className="psection-title">Dados da empresa</h2>
-      <Dados user={user} notify={notify} onChange={load} />
+      {d.st.dados?.ler ? (
+        <Dados user={user} notify={notify} onChange={load} podeAgir={d.st.dados.agir} />
+      ) : (
+        <section className="panel">
+          <p className="muted">Fontes, cargas e pendências do financeiro ficam com quem responde pela área Financeiro.</p>
+        </section>
+      )}
     </>
   );
 }

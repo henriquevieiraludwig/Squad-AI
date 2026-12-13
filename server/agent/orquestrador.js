@@ -138,6 +138,8 @@ export async function runConsulta(ctx, block, others, { runAgent, findOrCreateCo
         text: `Consulta do ${ctx.agentName} (orquestrador): responda só pela sua área, em poucas linhas, citando a fonte e o período de cada número. Se não tiver dado com fonte, diga "Aguardando fonte".\n\n${pergunta}`,
         author: 'contato',
         depth: ctx.depth + 1,
+        leitorId: ctx.leitorId,
+        leituraSistema: ctx.leituraSistema,
       });
       respostas.push({ nome: a.name, gestor: a.gestor, texto: out.reply });
       nested.push(...(out.actions || []));

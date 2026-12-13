@@ -1,35 +1,24 @@
 // Áreas (arquitetura dos três andares): uma tela de 5 abas para todas, mudando só os dados.
 // Acesso entre áreas: indicador (agregado com origem) × registro (linha). Regra em domain/acesso.js.
-// Quem não tem acesso a registros de uma área recebe 404 (não revela que existem).
+// Quem não tem o nível pedido numa área recebe 404 em /api/areas/:id/* (o mesmo vale nas rotas de processos e
+// atenção da área). Números do financeiro, em qualquer rota, exigem também a capacidade da matriz (server/escopo.js).
 import { db, json } from '../db.js';
-import { requireOrg, can } from '../auth.js';
+import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
-import { superioresDa } from '../superiores.js';
+import { escopoDe, veFinanceiro } from '../escopo.js';
 import { leituraFinanceira } from '../dados.js';
 import { CATEGORIAS } from '../../domain/cargas.js';
-import { AREAS_PENN, AREA_BY_ID, AREA_IDS, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
-import { escopo, pode, indicador } from '../../domain/acesso.js';
+import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
+import { pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
 import { TRANSVERSAIS } from '../../shared/gestores.js';
 
-const AFETA = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a.afeta]));
 const mesAtual = () => new Date().toISOString().slice(0, 7);
 
-export async function escopoDe(user) {
-  const [rows, cfg] = await Promise.all([
-    db.all('SELECT id, area, superior_id FROM users WHERE org_id = $1', [user.orgId]),
-    db.all('SELECT area, active, responsavel_id FROM area_settings WHERE org_id = $1', [user.orgId]),
-  ]);
-  const sups = await superioresDa(user.orgId);
-  const pessoas = rows.map((r) => ({ id: r.id, superiorIds: sups.get(r.id) || (r.superior_id ? [r.superior_id] : []), areaId: areaIdDe(r.area) }));
-  const eu = pessoas.find((p) => p.id === user.id);
-  // Departamentos configurados pelo dono: responsável nomeado age na área; área desativada some para os outros.
-  const responsavelDe = cfg.filter((c) => c.responsavel_id === user.id && c.active !== false).map((c) => c.area);
-  const inativas = cfg.filter((c) => c.active === false).map((c) => c.area);
-  return escopo({ user: { id: user.id, role: normalizarPerfil(user.role), isStudio: user.isStudio, areaId: eu?.areaId || null }, pessoas, afeta: AFETA, todas: AREA_IDS, responsavelDe, inativas });
-}
+// O escopo mora em server/escopo.js (também usado por dados, tarefas e gestores); reexportado aqui.
+export { escopoDe };
 
 // Configuração da área: só campos conhecidos (o piso de indicadores é da EC11 e não está aqui).
 const RIGOR = ['padrao', 'reforcado'];
@@ -65,8 +54,9 @@ export function registerAreaRoutes(app) {
     res.json({
       posicao: esc.posicao,
       consolidado: esc.consolidado,
-      // Área desativada pelo dono só aparece para ele (marcada como desativada).
-      areas: AREAS_PENN.filter((a) => esc.posicao === 'dono' || !inativa(a.id)).map((a) => ({
+      // O dono vê todas (a desativada vem marcada). Os demais só as áreas a que têm acesso: sem acesso, a área
+      // nem aparece (a Financeiro vê o Financeiro e o que o afeta; o Comercial, o Comercial; e assim por diante).
+      areas: AREAS_PENN.filter((a) => esc.posicao === 'dono' || (!inativa(a.id) && pode(esc, a.id, 'indicadores'))).map((a) => ({
         ativa: !inativa(a.id),
         id: a.id,
         label: a.label,
@@ -89,7 +79,10 @@ export function registerAreaRoutes(app) {
     let kpis = {};
     let avisos = [];
     let leitura = null;
-    if (c.area.id === 'financeiro' && can(req.user, 'financeiro')) {
+    // Número em dinheiro do financeiro: capacidade da matriz e registros na área Financeiro. Quem só vê indicadores
+    // (área afetada) recebe os indicadores sem número.
+    const veNumeros = c.area.id !== 'financeiro' || (await veFinanceiro(req.user, c.esc));
+    if (c.area.id === 'financeiro' && veNumeros) {
       leitura = await leituraFinanceira(req.user.orgId, periodo);
       kpis = leitura.kpis || {};
       avisos = leitura.avisos || [];
@@ -107,6 +100,10 @@ export function registerAreaRoutes(app) {
       indicadores: c.area.piso.map((p) => indicador({ id: p.id, label: p.label, kpi: kpis[p.id] })),
       livres: limparConfig(cfg?.settings || {}).freeKpis.map((k, i) => indicador({ id: `livre-${i}`, label: k.label, kpi: kpiLivre(k) })),
       avisos,
+      // Sem a capacidade 'financeiro' da matriz, o indicador fica sem número e a tela explica o porquê.
+      numeros: veNumeros ? 'ok' : 'sem_acesso',
+      // Enviar e aprovar dados (botões da tela) é de quem age na área.
+      podeAgir: pode(c.esc, c.area.id, 'agir'),
     });
   }));
 
@@ -115,13 +112,14 @@ export function registerAreaRoutes(app) {
     const c = await contexto(req, res);
     if (!c) return;
     if (!pode(c.esc, c.area.id, 'registros')) return res.status(404).json({ error: 'Área não encontrada.' });
-    const params = [req.user.orgId, c.area.id];
-    const soMinhas = c.esc.soPropriasTarefas ? 'AND t.responsible_id = $3' : '';
+    // Tarefa sem área conta na área de quem a executa.
+    const params = [req.user.orgId, c.area.id, c.esc.pessoasDaArea(c.area.id)];
+    const soMinhas = c.esc.soPropriasTarefas ? 'AND t.responsible_id = $4' : '';
     if (soMinhas) params.push(req.user.id);
     const rows = await db.all(
       `SELECT t.id, t.what, t.state, t.level, t.due_date, t.requested_by_area, t.origin, r.name AS responsible_name
          FROM tasks t JOIN users r ON r.id = t.responsible_id
-        WHERE t.org_id = $1 AND t.area = $2 ${soMinhas}
+        WHERE t.org_id = $1 AND (t.area = $2 OR (t.area IS NULL AND t.responsible_id = ANY($3::int[]))) ${soMinhas}
         ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT 200`,
       params,
     );

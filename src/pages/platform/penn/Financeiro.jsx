@@ -30,7 +30,7 @@ function Origem({ origem }) {
   return <SourceTag kind={PORTA_KIND[origem.porta] || 'importado'} detail={detail} />;
 }
 
-export default function Financeiro({ embedded = false }) {
+export default function Financeiro({ embedded = false, podeAgir = true }) {
   const [periods, setPeriods] = useState(null);
   const [period, setPeriod] = useState('');
   const [d, setD] = useState(null);
@@ -75,9 +75,11 @@ export default function Financeiro({ embedded = false }) {
 
       {d.status !== 'ok' ? (
         <EmptyState title={d.status === 'sem_fonte' ? 'Sem fonte de dados aprovada' : `Sem carga aprovada em ${mesLabel(period)}`} text={d.avisos?.[0]}>
-          <Link to="/app/fundacao" className="btn btn-primary">
-            Ir para a Fundação
-          </Link>
+          {podeAgir && (
+            <Link to="/app/fundacao" className="btn btn-primary">
+              Ir para a Fundação
+            </Link>
+          )}
         </EmptyState>
       ) : (
         <>

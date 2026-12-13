@@ -114,7 +114,7 @@ export default function Arquitetura({ notify }) {
             {d.a0.label} · {d.a0.nome}
           </strong>
           <p>{d.a0.papel}</p>
-          <Link to="/app/chat" className="btn btn-primary btn-sm">
+          <Link to="/app/penn-ia" className="btn btn-primary btn-sm">
             Conversar com o PENN
           </Link>
         </div>

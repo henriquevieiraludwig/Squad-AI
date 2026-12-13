@@ -15,6 +15,7 @@ import { createToken, sendTemplate } from './auth.js';
 
 import { AREAS } from '../../shared/areas.js';
 import { audit } from '../audit.js';
+import { escopoDe, conversasVisiveis, filtroRunsSql, runNoEscopo, podeConversarCom } from '../escopo.js';
 import { HabilidadeError, ESTADOS_HABILIDADE, decidir, enviar, novaVersao, aposentar } from '../../domain/habilidades.js';
 import { cleanDiagram, DiagramError, stepsFromDiagram } from '../../shared/fluxograma.js';
 import { accessUrlFor } from '../orgs.js';
@@ -153,6 +154,8 @@ export function registerOrgRoutes(app) {
   // ---------- Memória do agente ----------
 
   app.get('/api/agents/:id/memories', requireOrg(), requireLeituraDeTreino, h(async (req, res) => {
+    // A memória do gestor guarda o que várias pessoas e áreas contaram: só o dono lê.
+    if (req.user.role !== 'owner') return res.status(403).json({ error: 'Só o dono vê a memória dos gestores.' });
     const agent = await orgAgent(req, res);
     if (!agent) return;
     const rows = await db.all(
@@ -210,6 +213,9 @@ export function registerOrgRoutes(app) {
   app.post('/api/agents/:id/chat', requireOrg('conversar'), h(async (req, res) => {
     const agent = await orgAgent(req, res);
     if (!agent) return;
+    // Quem não é dono conversa com o PENN e com os gestores das áreas em que tem registros (server/escopo.js).
+    const esc = await escopoDe(req.user);
+    if (!podeConversarCom(esc, agent)) return res.status(403).json({ error: 'Este gestor é de outra área. Converse com o PENN ou com o gestor da sua área.' });
     if (!rateLimit({ key: `chat:${req.user.id}`, max: 20, windowMs: 60_000 })) return res.status(429).json({ error: 'Muitas mensagens em pouco tempo. Aguarde um minuto.' });
     const message = clean(req.body?.message, 4000);
     const attachments = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
@@ -228,6 +234,9 @@ export function registerOrgRoutes(app) {
         [conversationId, req.user.orgId, agent.id],
       );
       const mine = `user:${req.user.id}`;
+      // Conversa de outra pessoa (ou de tarefa agendada por outra pessoa): para quem pede, não existe.
+      const visiveis = conv ? await conversasVisiveis(req.user, esc) : null;
+      if (conv && visiveis && !visiveis.includes(conv.id)) return res.status(404).json({ error: 'Conversa não encontrada.' });
       if (!conv) conversationId = null;
       else if (conv.channel === 'teste') {
         if (conv.external_id && conv.external_id !== mine) conversationId = null;
@@ -589,6 +598,12 @@ export function registerOrgRoutes(app) {
   app.get('/api/conversations', requireOrg(), h(async (req, res) => {
     const params = [req.user.orgId];
     let where = 'c.org_id = $1';
+    // Quem não é dono vê as próprias conversas (e as que nasceram delas); canal externo, só com 'atender'.
+    const visiveis = await conversasVisiveis(req.user, await escopoDe(req.user));
+    if (visiveis) {
+      params.push(visiveis);
+      where += ` AND c.id = ANY($${params.length}::int[])`;
+    }
     if (req.query.channel && req.query.channel !== 'todos') {
       params.push(String(req.query.channel));
       where += ` AND c.channel = $${params.length}`;
@@ -634,6 +649,8 @@ export function registerOrgRoutes(app) {
       [Number(req.params.id), req.user.orgId],
     );
     if (!c) return res.status(404).json({ error: 'Conversa não encontrada.' });
+    const visiveis = await conversasVisiveis(req.user, await escopoDe(req.user));
+    if (visiveis && !visiveis.includes(c.id)) return res.status(404).json({ error: 'Conversa não encontrada.' });
     const msgs = await db.all('SELECT id, role, author, content, created_at FROM messages WHERE conversation_id = $1 ORDER BY id', [c.id]);
     const runs = await db.all('SELECT id, action_id, status, input, requested_at FROM action_runs WHERE conversation_id = $1 ORDER BY id', [c.id]);
     const timeline = [];
@@ -667,7 +684,11 @@ export function registerOrgRoutes(app) {
 
   async function orgConversation(req, res) {
     const c = await db.get('SELECT * FROM conversations WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
-    if (!c) res.status(404).json({ error: 'Conversa não encontrada.' });
+    const visiveis = c ? await conversasVisiveis(req.user, await escopoDe(req.user)) : null;
+    if (!c || (visiveis && !visiveis.includes(c.id))) {
+      res.status(404).json({ error: 'Conversa não encontrada.' });
+      return null;
+    }
     return c;
   }
 
@@ -701,17 +722,19 @@ export function registerOrgRoutes(app) {
 
   // ---------- Aprovações ----------
 
-  app.get('/api/approvals', requireOrg(), h(async (req, res) => {
+  app.get('/api/approvals', requireOrg('aprovar'), h(async (req, res) => {
     const status = String(req.query.status || 'pendente');
-    const params = [req.user.orgId];
-    let where = '';
+    // Escopo: gestor de área, para quem age na área; PENN e transversais, para o dono e quem começou a conversa.
+    const f = await filtroRunsSql(req.user, await escopoDe(req.user), 2);
+    const params = [req.user.orgId, ...(f ? f.params : [])];
+    let where = f ? `AND ${f.sql}` : '';
     if (status !== 'todas') {
       params.push(status);
-      where = 'AND r.status = $2';
+      where += ` AND r.status = $${params.length}`;
     }
     const rows = await db.all(
       `SELECT r.id, r.action_id, r.input, r.status, r.result, r.requested_at, r.decided_at,
-              a.name AS agent_name, u.name AS decided_by_name, c.channel, c.contact_label, c.id AS conversation_id
+              a.name AS agent_name, a.area AS agent_area, a.gestor AS agent_gestor, u.name AS decided_by_name, c.channel, c.contact_label, c.id AS conversation_id
          FROM action_runs r
          LEFT JOIN agents a ON a.id = r.agent_id
          LEFT JOIN users u ON u.id = r.decided_by
@@ -746,6 +769,7 @@ export function registerOrgRoutes(app) {
   }));
 
   app.post('/api/approvals/:id', requireOrg('aprovar'), h(async (req, res) => {
+    if (!(await runNoEscopo(req.user, await escopoDe(req.user), Number(req.params.id)))) return res.status(404).json({ error: 'Pedido não encontrado.' });
     res.json(await decideRun({ orgId: req.user.orgId, runId: Number(req.params.id), userId: req.user.id, approve: Boolean(req.body?.approve), note: req.body?.note }));
   }));
 

@@ -3,6 +3,9 @@
 // As regras ficam em domain/cargas.js e domain/financeiro.js; aqui só há leitura, gravação e auditoria.
 import { db, json } from '../db.js';
 import { requireOrg } from '../auth.js';
+import { requireArea, escopoDe } from '../escopo.js';
+import { pode } from '../../domain/acesso.js';
+import { can } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../../domain/cargas.js';
@@ -96,18 +99,26 @@ const pendingView = (r) => ({
 
 const periodoAtual = () => new Date().toISOString().slice(0, 7);
 
+// Todo dado carregado aqui é do Financeiro (lançamentos, cargas, de-para): além da capacidade da matriz, exige o
+// escopo sobre a área Financeiro (domain/acesso.js). Ler números, cargas e pendências exige registros (o dono, quem é
+// do Financeiro ou o superior acima dele); enviar, aprovar e decidir é agir. "Afeta" não abre número em dinheiro.
+const FIN = 'financeiro';
+// Cargas, pendências e de-para trazem valores: quem lê precisa também de uma capacidade ligada a eles.
+const ler = requireArea(FIN, 'registros', { capacidade: ['financeiro', 'dados', 'aprovar'] });
+const agir = requireArea(FIN, 'agir');
+
 export function registerDadosRoutes(app) {
   // ---------- modelo, de-para ----------
   app.get('/api/data-model', requireOrg(), (req, res) =>
     res.json({ portas: PORTAS, categorias: CATEGORIAS, modelo: MODELO_LANCAMENTOS, erps: Object.fromEntries(Object.entries(ERPS).map(([k, v]) => [k, { label: v.label, pronto: liberado(k), motivo: liberado(k) ? null : v.motivo || null, campos: v.campos }])), regimes: REGIMES }),
   );
 
-  app.get('/api/account-map', requireOrg(), hd(async (req, res) => {
+  app.get('/api/account-map', requireOrg(), ler, hd(async (req, res) => {
     const rows = await db.all('SELECT account, category, label FROM account_map WHERE org_id = $1 ORDER BY account', [req.user.orgId]);
     res.json({ map: rows, categorias: CATEGORIAS });
   }));
 
-  app.put('/api/account-map', requireOrg('dados'), hd(async (req, res) => {
+  app.put('/api/account-map', requireOrg('dados'), agir, hd(async (req, res) => {
     const items = Array.isArray(req.body?.map) ? req.body.map.slice(0, 2000) : null;
     if (!items) throw new DadosError('Envie a lista do de-para.');
     const clean2 = items.map((x) => ({ account: clean(x.account, 60), category: clean(x.category, 30), label: clean(x.label, 120) })).filter((x) => x.account);
@@ -123,12 +134,12 @@ export function registerDadosRoutes(app) {
   }));
 
   // ---------- fontes ----------
-  app.get('/api/data-sources', requireOrg(), hd(async (req, res) => {
+  app.get('/api/data-sources', requireOrg(), ler, hd(async (req, res) => {
     const rows = await db.all('SELECT * FROM data_sources WHERE org_id = $1 ORDER BY id', [req.user.orgId]);
     res.json({ sources: rows.map(sourceView) });
   }));
 
-  app.post('/api/data-sources', requireOrg('dados'), hd(async (req, res) => {
+  app.post('/api/data-sources', requireOrg('dados'), agir, hd(async (req, res) => {
     const name = clean(req.body?.name, 80);
     const port = clean(req.body?.port, 10);
     if (!name) throw new DadosError('Dê um nome à fonte de dados.');
@@ -157,7 +168,7 @@ export function registerDadosRoutes(app) {
     res.status(201).json({ source: sourceView(r) });
   }));
 
-  app.post('/api/data-sources/:id/approve', requireOrg('dados'), hd(async (req, res) => {
+  app.post('/api/data-sources/:id/approve', requireOrg('dados'), agir, hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     const r = await db.get("UPDATE data_sources SET status = 'aprovada', approved_by = $3, approved_at = now() WHERE id = $1 AND org_id = $2 RETURNING *", [s.id, req.user.orgId, req.user.id]);
@@ -166,7 +177,7 @@ export function registerDadosRoutes(app) {
   }));
 
   // ---------- cargas ----------
-  app.get('/api/data-sources/:id/loads', requireOrg(), hd(async (req, res) => {
+  app.get('/api/data-sources/:id/loads', requireOrg(), ler, hd(async (req, res) => {
     const rows = await db.all(
       `SELECT l.id, l.source_id, l.period, l.file_name, l.declared_total, l.computed_total, l.by_center, l.row_errors, l.status, l.previous_load_id, l.reject_reason, l.created_at, l.approved_at,
               s.name AS source_name, s.port, (SELECT COUNT(*) FROM data_pending p WHERE p.load_id = l.id AND p.status = 'aberta') AS pending_open
@@ -179,7 +190,7 @@ export function registerDadosRoutes(app) {
 
   // Fluxo de uma carga: lê o arquivo, converte pelo de-para, audita período e totais, compara com a carga anterior
   // do mesmo período. O que não bate vira pendência; nada substitui o valor antigo sozinho (RN-08).
-  app.post('/api/data-sources/:id/loads', requireOrg('dados'), hd(async (req, res) => {
+  app.post('/api/data-sources/:id/loads', requireOrg('dados'), agir, hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'planilha') throw new DadosError('Esta porta ainda não recebe cargas no MVP.');
@@ -196,7 +207,7 @@ export function registerDadosRoutes(app) {
 
   // Porta "dado nativo": lê o financeiro do ERP, converte em lançamentos (domain/erp.js) e grava como carga.
   // A carga passa pela mesma auditoria e espera aprovação, como a planilha.
-  app.post('/api/data-sources/:id/sync', requireOrg('dados'), hd(async (req, res) => {
+  app.post('/api/data-sources/:id/sync', requireOrg('dados'), agir, hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
@@ -221,7 +232,7 @@ export function registerDadosRoutes(app) {
   }));
 
   // Aprovar a carga: só com as pendências decididas. Libera a trava de fonte e passa a valer no financeiro.
-  app.post('/api/data-loads/:id/approve', requireOrg('aprovar'), hd(async (req, res) => {
+  app.post('/api/data-loads/:id/approve', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const l = await db.get('SELECT * FROM data_loads WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!l) throw new DadosError('Carga não encontrada.', 404);
     if (l.status !== 'pendente') throw new DadosError('Esta carga já foi decidida.');
@@ -243,7 +254,7 @@ export function registerDadosRoutes(app) {
     res.json({ ok: true, entries: efetivos.length });
   }));
 
-  app.post('/api/data-loads/:id/reject', requireOrg('aprovar'), hd(async (req, res) => {
+  app.post('/api/data-loads/:id/reject', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const reason = clean(req.body?.reason, 300);
     if (!reason) throw new DadosError('Escreva o motivo da recusa.');
     const l = await db.get('SELECT * FROM data_loads WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
@@ -255,7 +266,7 @@ export function registerDadosRoutes(app) {
   }));
 
   // ---------- pendências ----------
-  app.get('/api/data-pending', requireOrg(), hd(async (req, res) => {
+  app.get('/api/data-pending', requireOrg(), ler, hd(async (req, res) => {
     const status = req.query.status === 'todas' ? null : 'aberta';
     const rows = await db.all(
       `SELECT p.*, l.period, l.file_name FROM data_pending p JOIN data_loads l ON l.id = p.load_id
@@ -266,7 +277,7 @@ export function registerDadosRoutes(app) {
   }));
 
   // Decisão humana: "aceitar" o valor novo ou "manter" o anterior. Conta sem de-para só se resolve com o de-para.
-  app.post('/api/data-pending/:id/decide', requireOrg('aprovar'), hd(async (req, res) => {
+  app.post('/api/data-pending/:id/decide', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const decision = clean(req.body?.decision, 10);
     if (!['aceitar', 'manter'].includes(decision)) throw new DadosError('Decida entre aceitar o valor novo ou manter o anterior.');
     const p = await db.get('SELECT p.*, l.status AS load_status FROM data_pending p JOIN data_loads l ON l.id = p.load_id WHERE p.id = $1 AND p.org_id = $2', [Number(req.params.id), req.user.orgId]);
@@ -291,7 +302,11 @@ export function registerDadosRoutes(app) {
       db.get("SELECT COUNT(*) AS n FROM data_pending p JOIN data_loads l ON l.id = p.load_id WHERE p.org_id = $1 AND p.status = 'aberta' AND l.status = 'pendente'", [req.user.orgId]),
     ]);
     const map = await dePara(req.user.orgId);
+    // Para a tela: o bloco de dados só aparece para quem tem o escopo do Financeiro (sem telas de 403).
+    const esc = await escopoDe(req.user);
+    const ler = pode(esc, FIN, 'registros') && ['financeiro', 'dados', 'aprovar'].some((c) => can(req.user, c));
     res.json({
+      dados: { ler, agir: ler && pode(esc, FIN, 'agir') },
       travas: { fonte, mapa: mapa.ok },
       liberado: fonte && mapa.ok,
       mapa,
@@ -301,19 +316,19 @@ export function registerDadosRoutes(app) {
     });
   }));
 
-  app.get('/api/finance/kpis', requireOrg('financeiro'), hd(async (req, res) => {
+  app.get('/api/finance/kpis', requireOrg('financeiro'), ler, hd(async (req, res) => {
     const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : periodoAtual();
     res.json(await leituraFinanceira(req.user.orgId, period));
   }));
 
-  app.get('/api/finance/dre', requireOrg('financeiro'), hd(async (req, res) => {
+  app.get('/api/finance/dre', requireOrg('financeiro'), ler, hd(async (req, res) => {
     const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : periodoAtual();
     const r = await leituraFinanceira(req.user.orgId, period);
     res.json({ status: r.status, periodo: r.periodo, dre: r.dre, origem: r.origem, avisos: r.avisos });
   }));
 
   // Períodos com carga aprovada (para o seletor do painel).
-  app.get('/api/finance/periods', requireOrg('financeiro'), hd(async (req, res) => {
+  app.get('/api/finance/periods', requireOrg('financeiro'), ler, hd(async (req, res) => {
     const rows = await db.all("SELECT DISTINCT period FROM data_loads WHERE org_id = $1 AND status = 'aprovada' ORDER BY period DESC", [req.user.orgId]);
     res.json({ periods: rows.map((r) => r.period) });
   }));

@@ -116,6 +116,10 @@ describe('plataforma', () => {
     await carla.post(`/api/invites/${ct}/accept`, { name: 'Carla', password: 'senhaforte1' });
     const team = await ana.get('/api/team');
     assert.equal(team.body.members.length, 3);
+    // Quem não é dono conversa com o gestor da própria área e aprova as ações da área de que é responsável.
+    const ids = Object.fromEntries(team.body.members.map((m) => [m.email, m.id]));
+    assert.equal((await ana.put(`/api/people/${ids['marcos@aurora.com']}`, { area: 'Financeiro' })).status, 200);
+    assert.equal((await ana.put('/api/departamentos/financeiro', { responsavelId: ids['carla@aurora.com'] })).status, 200);
     P.marcos = marcos;
     P.carla = carla;
   });
