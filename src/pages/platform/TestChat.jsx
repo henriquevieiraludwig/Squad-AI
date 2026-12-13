@@ -7,7 +7,7 @@ import { api, DEMO } from '../../api.js';
 import { IconChat, IconSend, IconPenn } from '../../components/Icons.jsx';
 import { PageHead, EmptyState, LoadingRows, RUN_STATUS } from './common.jsx';
 import { ehTransversal } from '../../../shared/gestores.js';
-import { areaIdDe } from '../../../shared/catalogoAreas.js';
+import { areasDoAgente } from '../../../shared/catalogoAreas.js';
 import { ehDono, ehProprietario, ATUA } from './perfil.js';
 
 export default function TestChat({ user, agents, areaAcesso, openCreate, refreshSummary, reloadAgents, notify, fixedAgent, title = 'Chat', lede, side, hideHead = false }) {
@@ -21,7 +21,7 @@ export default function TestChat({ user, agents, areaAcesso, openCreate, refresh
     // da EC11 (que os treinam) conversam com eles; nem por link direto (?agente=) os demais os abrem.
     // Quem não é dono vê só o PENN e os gestores das áreas em que atua (nível de /api/areas).
     const dono = ehDono(user);
-    const atuaNa = (a) => ATUA.includes(areaAcesso?.[areaIdDe(a.area)]);
+    const atuaNa = (a) => areasDoAgente(a).some((id) => ATUA.includes(areaAcesso?.[id]));
     agents = agents.filter((a) => a.area === 'Interlocutor' || (!ehTransversal(a) && (dono || atuaNa(a))));
   }
   // Sem gestor escolhido (ou fora do alcance da pessoa), a conversa abre com o PENN, o interlocutor único.

@@ -6,7 +6,7 @@
 import { db } from './db.js';
 import { can, permissionsFor } from './auth.js';
 import { superioresDa } from './superiores.js';
-import { AREAS_PENN, AREA_IDS, areaIdDe } from '../shared/catalogoAreas.js';
+import { AREAS_PENN, AREA_IDS, areaIdDe, areasDoAgente } from '../shared/catalogoAreas.js';
 import { TRANSVERSAIS } from '../shared/gestores.js';
 import { escopo, pode, descendentes } from '../domain/acesso.js';
 import { normalizarPerfil } from '../shared/permissoes.js';
@@ -126,11 +126,13 @@ export async function conversasVisiveis(user, esc, { iniciadas = false } = {}) {
 
 // ---------- Ações dos gestores (aprovações) ----------
 // Gestor de área: quem age na área. PENN e transversais: o dono e quem começou a conversa.
-export const areaDoAgente = (a) => (a && !TRANSVERSAIS.includes(a.gestor) ? areaIdDe(a.area) : null);
+export { areasDoAgente };
+// A pessoa tem o nível em alguma das áreas do gestor (o Comercial e Marketing vale nas duas).
+export const agenteNoNivel = (esc, agent, nivel) => areasDoAgente(agent).some((a) => pode(esc, a, nivel));
 export function runVisivel(esc, run, iniciadas) {
   if (ehDonoDoEscopo(esc)) return true;
-  const area = areaDoAgente({ area: run.agent_area, gestor: run.agent_gestor });
-  if (area) return pode(esc, area, 'agir');
+  const agente = { area: run.agent_area, gestor: run.agent_gestor };
+  if (areasDoAgente(agente).length) return agenteNoNivel(esc, agente, 'agir');
   return Boolean(run.conversation_id) && (iniciadas || []).includes(run.conversation_id);
 }
 
@@ -138,11 +140,8 @@ export function runVisivel(esc, run, iniciadas) {
 export async function filtroRunsSql(user, esc, n) {
   if (ehDonoDoEscopo(esc)) return null;
   const agentes = await db.all('SELECT id, area, gestor FROM agents WHERE org_id = $1', [user.orgId]);
-  const daArea = agentes.filter((a) => {
-    const area = areaDoAgente(a);
-    return area && pode(esc, area, 'agir');
-  });
-  const semArea = agentes.filter((a) => !areaDoAgente(a)).map((a) => a.id);
+  const daArea = agentes.filter((a) => agenteNoNivel(esc, a, 'agir'));
+  const semArea = agentes.filter((a) => !areasDoAgente(a).length).map((a) => a.id);
   const iniciadas = await conversasVisiveis(user, esc, { iniciadas: true });
   return {
     sql: `(r.agent_id = ANY($${n}::int[]) OR (r.agent_id = ANY($${n + 1}::int[]) AND r.conversation_id = ANY($${n + 2}::int[])))`,
@@ -165,9 +164,8 @@ export async function runNoEscopo(user, esc, runId) {
 // Gestor com quem a pessoa pode conversar: o PENN e os gestores das áreas em que ela tem registros.
 export function podeConversarCom(esc, agent) {
   if (ehDonoDoEscopo(esc)) return true;
-  if (agent.area === 'Interlocutor') return true;
-  const area = areaDoAgente(agent);
-  return Boolean(area) && pode(esc, area, 'registros');
+  if (agent.area === 'Interlocutor' || agent.gestor === 'orquestrador') return true;
+  return agenteNoNivel(esc, agent, 'registros');
 }
 
 // Usuário da equipe a partir do id (para quem conversa com um gestor): mesmo cálculo de permissões da sessão.

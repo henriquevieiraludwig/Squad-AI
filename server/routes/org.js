@@ -15,8 +15,7 @@ import { createToken, sendTemplate } from './auth.js';
 
 import { AREAS } from '../../shared/areas.js';
 import { audit } from '../audit.js';
-import { escopoDe, ehDonoDoEscopo, areaDoAgente, conversasVisiveis, filtroRunsSql, runNoEscopo, podeConversarCom } from '../escopo.js';
-import { pode } from '../../domain/acesso.js';
+import { escopoDe, ehDonoDoEscopo, agenteNoNivel, pessoaEditavel, conversasVisiveis, filtroRunsSql, runNoEscopo, podeConversarCom } from '../escopo.js';
 import { HabilidadeError, ESTADOS_HABILIDADE, decidir, enviar, novaVersao, aposentar } from '../../domain/habilidades.js';
 import { cleanDiagram, DiagramError, stepsFromDiagram } from '../../shared/fluxograma.js';
 import { accessUrlFor } from '../orgs.js';
@@ -94,7 +93,9 @@ export function registerOrgRoutes(app) {
     const rows = await db.all("SELECT * FROM agents WHERE org_id = $1 AND status <> 'retirado' ORDER BY created_at DESC, id DESC", [req.user.orgId]);
     // Quem não é dono vê os gestores com quem pode conversar (PENN e os das áreas em que tem registros).
     const esc = await escopoDe(req.user);
-    res.json({ agents: rows.filter((a) => podeConversarCom(esc, a)).map(agentView), areas: AREAS });
+    // Instruções de treino: escondidas como no detalhe (gestor da EC11, ou EC11 sem ser proprietário).
+    const escondeInstrucoes = (a) => Boolean(a.template_id) || (!FASE1_LIGADA && req.user.isStudio && !req.user.isProprietario);
+    res.json({ agents: rows.filter((a) => podeConversarCom(esc, a)).map((a) => ({ ...agentView(a), roleDescription: escondeInstrucoes(a) ? '' : a.role_description })), areas: AREAS });
   }));
 
   app.post('/api/agents', requireOrg('configurar'), requireStudio, h(async (req, res) => {
@@ -367,12 +368,14 @@ export function registerOrgRoutes(app) {
   }));
 
   app.put('/api/team/members/:id', requireOrg('equipe'), h(async (req, res) => {
-    const target = await db.get('SELECT id, role FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    const target = await db.get('SELECT id, role, area FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     const role = normalizarPerfil(req.body.role);
     if (!PERFIS.includes(role)) return res.status(400).json({ error: 'Perfil inválido.' });
     if ((target.role === 'owner' || role === 'owner') && req.user.role !== 'owner') return res.status(403).json({ error: 'Só um dono pode dar ou tirar o perfil de dono.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode mudar o próprio papel. Peça para outro administrador.' });
+    // Fora o dono: só quem está abaixo da pessoa ou numa área em que ela age (mesma regra do mapa de pessoas).
+    if (!pessoaEditavel(await escopoDe(req.user), target)) return res.status(403).json({ error: 'Você só muda o perfil de quem está abaixo de você ou numa área em que você age.' });
     // Vários sócios donos: promover alguém a dono não rebaixa os donos atuais. O último dono não perde o perfil.
     if (target.role === 'owner' && role !== 'owner' && (await db.get(DONOS_SQL, [req.user.orgId, target.id])).n === 0) {
       return res.status(400).json({ error: 'A empresa precisa de ao menos um dono. Promova outra pessoa antes.' });
@@ -382,7 +385,7 @@ export function registerOrgRoutes(app) {
   }));
 
   app.delete('/api/team/members/:id', requireOrg('equipe'), h(async (req, res) => {
-    const target = await db.get('SELECT id, role, is_partner_admin FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    const target = await db.get('SELECT id, role, area, is_partner_admin FROM users WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!target) return res.status(404).json({ error: 'Pessoa não encontrada.' });
     if (target.id === req.user.id) return res.status(400).json({ error: 'Você não pode remover a si mesmo.' });
     if (req.user.isStudio && target.is_partner_admin) return res.status(400).json({ error: 'Esta pessoa administra a plataforma e não pode ser removida por aqui.' });
@@ -391,6 +394,8 @@ export function registerOrgRoutes(app) {
       if (req.user.role !== 'owner') return res.status(403).json({ error: 'Só um dono pode remover outro dono.' });
       if ((await db.get(DONOS_SQL, [req.user.orgId, target.id])).n === 0) return res.status(400).json({ error: 'A empresa precisa de ao menos um dono.' });
     }
+    // Fora o dono: só quem está abaixo da pessoa ou numa área em que ela age (mesma regra do mapa de pessoas).
+    if (!pessoaEditavel(await escopoDe(req.user), target)) return res.status(403).json({ error: 'Você só remove quem está abaixo de você ou numa área em que você age.' });
     await db.run('DELETE FROM users WHERE id = $1', [target.id]);
     res.json({ ok: true });
   }));
@@ -502,8 +507,7 @@ export function registerOrgRoutes(app) {
     const esc = await escopoDe(req.user);
     const ve = (r) => {
       if (ehDonoDoEscopo(esc)) return true;
-      const area = areaDoAgente({ area: r.agent_area, gestor: r.agent_gestor });
-      return Boolean(area) && pode(esc, area, 'registros');
+      return agenteNoNivel(esc, { area: r.agent_area, gestor: r.agent_gestor }, 'registros');
     };
     res.json({ processes: rows.filter(ve).map(processView) });
   }));

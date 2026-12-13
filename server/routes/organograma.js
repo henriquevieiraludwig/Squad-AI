@@ -38,15 +38,22 @@ async function mudancasDoMapa(orgId, doc) {
 }
 
 // Mesma regra do mapa (PUT /api/people/:id): área e superiores só o dono muda; quem tem Equipe muda o cargo de quem é
-// de uma área em que age, nunca o próprio. Devolve a mensagem do 403, ou null.
-async function recusaDoMapa(req, mudancas) {
+// de uma área em que age (ou está abaixo dele), nunca o próprio. O cargo que o desenho gerado preenche num cargo vazio
+// ("Dono") não conta como mudança de quem não é dono: o organograma nunca salvo volta igual e não grava esse cargo.
+// Devolve { recusa } (mensagem do 403) ou { mudancas } (o que gravar).
+async function conferirMapa(req, mudancas) {
   const esc = await escopoDe(req.user);
-  if (ehDonoDoEscopo(esc)) return null;
-  for (const { antes, depois } of mudancas) {
-    if (depois.area !== antes.area || JSON.stringify(depois.superiorIds) !== JSON.stringify(antes.superiorIds)) return 'Só o dono muda área e superiores. Peça ao dono ou desenhe sem mudar quem responde a quem.';
-    if (!pessoaEditavel(esc, antes)) return 'Você só muda o cargo de quem é de uma área em que você age (e não o seu).';
+  if (ehDonoDoEscopo(esc)) return { mudancas };
+  const gerado = new Map(doMapa(await pessoasDa(req.user.orgId)).nodes.map((n) => [n.pessoaId, n.titulo]));
+  const out = [];
+  for (const m of mudancas) {
+    const { antes, depois } = m;
+    if (depois.area !== antes.area || JSON.stringify(depois.superiorIds) !== JSON.stringify(antes.superiorIds)) return { recusa: 'Só o dono muda área e superiores. Peça ao dono ou desenhe sem mudar quem responde a quem.' };
+    if (!antes.jobTitle && depois.jobTitle === gerado.get(m.id)) continue;
+    if (!pessoaEditavel(esc, antes)) return { recusa: 'Você só muda o cargo de quem é de uma área em que você age (e não o seu).' };
+    out.push(m);
   }
-  return null;
+  return { mudancas: out };
 }
 
 // Grava no mapa o que o organograma diz de cada pessoa (só quem mudou), com auditoria.
@@ -120,8 +127,7 @@ export function registerOrganogramaRoutes(app) {
       if (e instanceof OrganogramaError) return res.status(400).json({ error: e.message });
       throw e;
     }
-    const mudancas = await mudancasDoMapa(req.user.orgId, doc);
-    const recusa = await recusaDoMapa(req, mudancas);
+    const { recusa, mudancas } = await conferirMapa(req, await mudancasDoMapa(req.user.orgId, doc));
     if (recusa) return res.status(403).json({ error: recusa });
     const antes = await db.get('SELECT nodes FROM org_charts WHERE org_id = $1', [req.user.orgId]);
     await db.run(
