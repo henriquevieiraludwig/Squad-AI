@@ -81,6 +81,10 @@ function InicioSimples({ user, notify, d, error, load }) {
   const areas = (d?.minhasAreas || []).slice(0, 3);
   const nomes = areas.map((a) => AREA_BY_ID[a]?.label).filter(Boolean);
   const equipe = d && d.posicao !== 'colaborador';
+  // Só mostra o caminho para o que a pessoa pode abrir (a regra do menu: Plano para superior ou quem tem tarefas).
+  const podePlano = user.role === 'superior' || d?.posicao === 'superior' || can(user, 'tarefas');
+  const podeAprovar = can(user, 'aprovar');
+  const destino = (w) => (w.kind === 'acao' ? (podeAprovar ? '/app/aprovacoes' : null) : podePlano ? '/app/plano' : null);
   return (
     <>
       <div className="page-head">
@@ -127,7 +131,7 @@ function InicioSimples({ user, notify, d, error, load }) {
           <section className="panel">
             <div className="panel-head">
               <h2>Esperando você ({d.waiting.length})</h2>
-              {d.waiting.some((w) => w.kind === 'acao') && can(user, 'aprovar') && (
+              {d.waiting.some((w) => w.kind === 'acao') && podeAprovar && (
                 <Link to="/app/aprovacoes" className="btn btn-secondary btn-sm">
                   Aprovações
                 </Link>
@@ -143,9 +147,11 @@ function InicioSimples({ user, notify, d, error, load }) {
                       <strong>{w.title}</strong>
                       <span className="muted">{w.by || 'Gestor'}</span>
                     </div>
-                    <Link to={w.kind === 'acao' ? '/app/aprovacoes' : '/app/plano'} className="btn btn-secondary btn-sm">
-                      {w.kind === 'acao' ? 'Decidir' : w.kind === 'validar' ? 'Validar' : 'Aprovar'}
-                    </Link>
+                    {destino(w) && (
+                      <Link to={destino(w)} className="btn btn-secondary btn-sm">
+                        {w.kind === 'acao' ? 'Decidir' : w.kind === 'validar' ? 'Validar' : 'Aprovar'}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -160,9 +166,11 @@ function InicioSimples({ user, notify, d, error, load }) {
         <section className="panel">
           <div className="panel-head">
             <h2>Vencidos nas minhas áreas ({d.overdue.length})</h2>
-            <Link to="/app/plano" className="btn btn-secondary btn-sm">
-              Ver plano
-            </Link>
+            {podePlano && (
+              <Link to="/app/plano" className="btn btn-secondary btn-sm">
+                Ver plano
+              </Link>
+            )}
           </div>
           <ul className="plist">{d.overdue.map((t) => <TaskRow key={t.id} t={t} />)}</ul>
         </section>

@@ -110,7 +110,7 @@ export default function AgentDetail({ user, notify, refreshSummary }) {
             Editar agente
           </button>
         )}
-        <Link to={`/app/chat?agente=${agent.id}`} className="btn btn-primary">
+        <Link to={`/app/testar?agente=${agent.id}`} className="btn btn-primary">
           <IconChat size={18} />
           {managed ? 'Conversar' : 'Testar conversa'}
         </Link>
