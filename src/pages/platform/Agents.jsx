@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { PageHead, SearchInput, FilterChips } from './common.jsx';
-import { can } from '../../auth.jsx';
+import { ehProprietario } from './perfil.js';
 import AgentList from './AgentList.jsx';
 
 export default function Agents({ user, agents, areas, loadError, reloadAgents, openCreate }) {
@@ -15,15 +15,17 @@ export default function Agents({ user, agents, areas, loadError, reloadAgents, o
     );
   }, [agents, query, area]);
 
+  // Criar e treinar gestores é só dos proprietários da EC11.
+  const proprietario = ehProprietario(user);
   const usedAreas = areas.filter((a) => agents?.some((x) => x.area === a));
 
   return (
     <>
       <PageHead
         title="Gestores"
-        lede={user.isStudio ? 'Estúdio EC11: crie e treine os gestores. O que você muda aqui vale para todos os clientes que têm o gestor.' : 'Gestores de IA liberados pela EC11 para a sua empresa.'}
+        lede={proprietario ? 'Estúdio EC11: crie e treine os gestores. O que você muda aqui vale para todos os clientes que têm o gestor.' : 'Gestores de IA liberados pela EC11 para a sua empresa.'}
       >
-        {can(user, 'configurar') && user.isStudio && (
+        {proprietario && openCreate && (
           <button className="btn btn-primary" onClick={openCreate}>
             Criar agente
           </button>
@@ -50,7 +52,7 @@ export default function Agents({ user, agents, areas, loadError, reloadAgents, o
           agents={filtered}
           loadError={loadError}
           reload={reloadAgents}
-          openCreate={can(user, 'configurar') && user.isStudio ? openCreate : null}
+          openCreate={proprietario ? openCreate : null}
           emptyFiltered={agents?.length > 0}
         />
       </section>
