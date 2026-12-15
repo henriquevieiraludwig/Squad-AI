@@ -13,6 +13,12 @@ export function startFakes() {
       res.setHeader('content-type', 'application/json');
       if (req.url.startsWith('/v1/messages')) {
         claude.requests.push(data);
+        // Como a API real: mensagem de sistema só depois de uma do usuário (erro 400 em produção).
+        const ruim = (data.messages || []).findIndex((m, i) => m.role === 'system' && data.messages[i - 1]?.role !== 'user');
+        if (ruim >= 0) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `messages.${ruim}: role 'system' must follow a 'user' message` } }));
+        }
         const next = claude.queue.shift() || { content: [{ type: 'text', text: 'Resposta do agente.' }], stop_reason: 'end_turn' };
         return res.end(
           JSON.stringify({

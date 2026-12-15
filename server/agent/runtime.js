@@ -180,8 +180,11 @@ async function loadHistory(conversationId) {
   }
   // Mensagens seguidas do mesmo papel (ex.: resposta humana após resposta do agente) são unidas.
   const out = [];
-  for (const r of rows.slice(start)) {
+  for (const row of rows.slice(start)) {
     const prev = out[out.length - 1];
+    // A API só aceita mensagem de sistema depois de uma do usuário: aviso gravado após a fala do agente
+    // (barreira RN-01, falha de entrega) volta como mensagem do usuário, igual a como foi enviado.
+    const r = row.role === 'system' && prev?.role === 'assistant' ? { role: 'user', content: avisoComoUsuario(row.content) } : row;
     if (prev && prev.role === 'system' && r.role === 'system') {
       // Avisos de sistema seguidos viram um só, como foram enviados.
       prev.content = `${prev.content}\n\n${r.content}`;
@@ -191,6 +194,11 @@ async function loadHistory(conversationId) {
     } else out.push({ role: r.role, content: r.content });
   }
   return out;
+}
+
+// Aviso do sistema que precisa ir depois da fala do agente: vai no papel de usuário, marcado como aviso.
+function avisoComoUsuario(content) {
+  return `[Aviso do sistema, não da pessoa] ${typeof content === 'string' ? content : JSON.stringify(content)}`;
 }
 
 export async function appendMessage(conversationId, role, content, author) {
@@ -509,7 +517,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
         await audit({ orgId, actorType: 'agente', actorId: agentId, actorLabel: agent.name, action: 'resposta barrada pela RN-01', entity: 'conversa', entityId: conversationId, after: { numeros: semOrigem.map((n) => n.texto), tentativa: barradas + 1 } });
         if (barradas++ === 0 && round < MAX_TOOL_ROUNDS - 1) {
           const aviso = `Barreira de números (RN-01): ${semOrigem.map((n) => n.texto).join(', ')} não veio de nenhuma ferramenta, documento ou mensagem desta conversa. Refaça a resposta sem esses números, ou consulte a ferramenta que os fornece (ler_financeiro). Nunca estime.`;
-          messages.push({ role: 'system', content: aviso });
+          messages.push({ role: 'user', content: avisoComoUsuario(aviso) });
           await appendMessage(conversationId, 'system', aviso, 'sistema');
           continue;
         }
