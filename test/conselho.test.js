@@ -30,15 +30,17 @@ describe('Conselho Fiscal (API)', () => {
     const b = P.client();
     await b.post('/api/auth/signup', { name: 'Beto', company: 'Empresa B', email: 'beto@b.com', password: 'senhaforte1' });
     const anaId = (await a.get('/api/people')).body.people[0].id;
+    // Prazo sempre à frente: perto do prazo a tarefa avança sozinha para Lembrete e Execução (advanceByDate).
+    const prazo = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 
     const c = (await a.post('/api/councils', { month: '2026-11' })).body.council;
     assert.equal((await a.post('/api/councils', { month: '2026-11' })).status, 400, 'um por mês');
     assert.equal((await b.get(`/api/councils/${c.id}`)).status, 404, 'outra empresa não vê');
 
-    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', dueDate: '2026-12-15' }] });
+    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', dueDate: prazo }] });
     assert.equal((await a.post(`/api/councils/${c.id}/close`)).status, 400, 'decisão sem responsável (RN-06)');
 
-    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', responsibleId: anaId, dueDate: '2026-12-15', how: 'Comparar com concorrentes' }] });
+    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', responsibleId: anaId, dueDate: prazo, how: 'Comparar com concorrentes' }] });
     const closed = await a.post(`/api/councils/${c.id}/close`);
     assert.equal(closed.status, 200);
     assert.equal(closed.body.tasks.length, 1);
