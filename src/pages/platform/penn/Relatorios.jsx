@@ -2,8 +2,9 @@
 // 1) Indicadores do negócio: só com fonte aprovada (Fundação, trava 1). Sem fonte, o painel mostra o lugar
 //    do número e por que ele está vazio; o exemplo fictício existe apenas para mostrar o formato, com aviso.
 // 2) Operação: dados do próprio PENN (tarefas e ações dos gestores), com período declarado. Esses são reais.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../../../api.js';
 import GestorIcon from '../../../components/GestorIcon.jsx';
 import { gestorIdOf } from '../../../../shared/gestores.js';
 
@@ -29,44 +30,103 @@ const EXEMPLO = {
 };
 const KPI_NAMES = ['Faturamento do mês', 'Margem bruta', 'Caixa hoje', 'Inadimplência'];
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const mesCurto = (p) => `${MESES[Number(p.slice(5, 7)) - 1].toLowerCase()}/${p.slice(2, 4)}`;
+const fmtPct = (v) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+const sinal = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`;
+const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// Nome da fonte do número: o ERP (VHSYS, Omie) ou o nome da fonte da planilha.
+const nomeFonte = (o) => o?.sistema || o?.cargas?.[0]?.sistema || o?.cargas?.[0]?.fonte || o?.fonte || 'fonte aprovada';
+const portaFonte = (o) => (o?.rotulo || '').toLowerCase();
 
-function LineChart({ fat, meta }) {
+// Faturamento × meta. pontos: [{ periodo, faturamento|null, meta|null }]. Mês sem lançamento fica em branco.
+function LineChart({ pontos, exemplo = false }) {
   const [hover, setHover] = useState(null);
   const W = 560, H = 180, P = 10;
-  const all = [...fat, ...meta];
-  const max = Math.max(...all) * 1.05, min = Math.min(...all) * 0.92;
-  const x = (i) => P + (i * (W - P * 2)) / (fat.length - 1);
+  const n = pontos.length;
+  const vals = pontos.flatMap((p) => [p.faturamento, p.meta]).filter((v) => v !== null && v !== undefined);
+  const max = Math.max(1, ...vals) * 1.08;
+  const min = exemplo ? Math.min(...vals) * 0.92 : 0;
+  const x = (i) => P + (i * (W - P * 2)) / Math.max(1, n - 1);
   const y = (v) => H - P - ((v - min) / (max - min)) * (H - P * 2);
-  const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  // Linha com quebra onde falta o mês.
+  const path = (k) => {
+    let d = '';
+    let solto = true;
+    pontos.forEach((p, i) => {
+      const v = p[k];
+      if (v === null || v === undefined) return void (solto = true);
+      d += `${solto ? 'M' : 'L'}${x(i).toFixed(1)} ${y(v).toFixed(1)} `;
+      solto = false;
+    });
+    return d.trim();
+  };
+  const cheio = pontos.every((p) => p.faturamento !== null && p.faturamento !== undefined);
+  const fmt = exemplo ? (v) => `R$ ${v} mil` : (v) => fmtBRL(v);
+  const h = hover !== null ? pontos[hover] : null;
+  const rotulo = (p) => (exemplo ? p.periodo : mesCurto(p.periodo));
+  const marcas = pontos.map((p, i) => i).filter((i) => i === n - 1 || (n - 1 - i) % 3 === 0);
   return (
     <div className="rchart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Faturamento realizado e meta por mês (exemplo fictício)" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Faturamento realizado e meta por mês" onMouseLeave={() => setHover(null)}>
         {[0.25, 0.5, 0.75].map((f) => (
           <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} className="rgrid" />
         ))}
-        <path d={`${path(fat)} L${x(fat.length - 1)} ${H} L${x(0)} ${H} Z`} className="rarea" />
-        <path d={path(meta)} className="rline-meta" />
-        <path d={path(fat)} className="rline" />
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} className="rcross" />}
-        {hover !== null && <circle cx={x(hover)} cy={y(fat[hover])} r="4.5" className="rdot" />}
-        {fat.map((_, i) => (
-          <rect key={i} x={x(i) - (W / fat.length) / 2} y="0" width={W / fat.length} height={H} fill="transparent" onMouseEnter={() => setHover(i)} />
+        {cheio && <path d={`${path('faturamento')} L${x(n - 1)} ${H - P} L${x(0)} ${H - P} Z`} className="rarea" />}
+        <path d={path('meta')} className="rline-meta" />
+        <path d={path('faturamento')} className="rline" />
+        {pontos.map((p, i) => (p.faturamento !== null && p.faturamento !== undefined && (!cheio || i === n - 1) ? <circle key={i} cx={x(i)} cy={y(p.faturamento)} r="3" className="rdot" /> : null))}
+        {h && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} className="rcross" />}
+        {h && h.faturamento !== null && h.faturamento !== undefined && <circle cx={x(hover)} cy={y(h.faturamento)} r="4.5" className="rdot" />}
+        {pontos.map((_, i) => (
+          <rect key={i} x={x(i) - W / n / 2} y="0" width={W / n} height={H} fill="transparent" onMouseEnter={() => setHover(i)} />
         ))}
       </svg>
-      {hover !== null && (
-        <div className="rtip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-          <b>{MESES[hover]}</b>
-          <span>Realizado: R$ {fat[hover]} mil</span>
-          <span>Meta: R$ {meta[hover]} mil</span>
+      {h && (
+        <div className="rtip" style={{ left: `${Math.min(85, Math.max(15, (x(hover) / W) * 100))}%` }}>
+          <b>{rotulo(h)}</b>
+          <span>Realizado: {h.faturamento === null || h.faturamento === undefined ? 'sem lançamento' : fmt(h.faturamento)}</span>
+          {h.meta !== null && h.meta !== undefined && <span>Meta: {fmt(h.meta)}</span>}
         </div>
       )}
       <div className="raxis">
-        {['Jan', 'Abr', 'Jul', 'Out', 'Dez'].map((m) => (
-          <span key={m}>{m}</span>
+        {marcas.map((i) => (
+          <span key={i}>{rotulo(pontos[i])}</span>
         ))}
       </div>
     </div>
   );
+}
+
+// Os quatro indicadores do topo a partir do painel do servidor (cada um com fonte e período).
+function kpisDoPainel(p) {
+  const f = p.faturamento;
+  const mes = p.periodo ? `${mesCurto(p.periodo)}${p.aberto ? ' até hoje' : ''}` : '';
+  const src = (o, periodo) => `Fonte: ${nomeFonte(o)} · ${portaFonte(o)} · ${periodo}`;
+  const out = [];
+  if (f) {
+    let em = 'Sem mês anterior para comparar';
+    let tom = 'none';
+    if (f.meta) {
+      em = `${fmtPct(f.meta.percentual)} da meta (${fmtBRL(f.meta.valor)}) · ${f.meta.ritmo.label}`;
+      tom = f.meta.ritmo.tom;
+    } else if (f.comparacao) {
+      const c = f.comparacao;
+      em = c.variacao === null ? `${mesCurto(c.periodo)}: ${fmtBRL(c.valor)}` : `${sinal(c.variacao)}% vs. ${mesCurto(c.periodo)}${c.ateDia ? ` até dia ${c.ateDia}` : ''}`;
+    }
+    out.push(['Faturamento do mês', fmtBRL(f.valor), em, tom, src(f.origem, mes)]);
+  } else out.push(['Faturamento do mês', '—', `Sem faturamento lançado em ${mes || 'o mês'}`, 'none', `Fonte: ${p.periodo ? mesCurto(p.periodo) : '—'}`]);
+  const m = p.margemBruta;
+  if (m) out.push(['Margem bruta', fmtPct(m.percentual), m.anterior ? `${sinal(m.anterior.diferencaPp)} p.p. vs. ${mesCurto(m.anterior.periodo)}` : `${fmtBRL(m.valor)} no mês`, 'none', src(m.origem, mes)]);
+  else out.push(['Margem bruta', '—', 'Sem CMV ou faturamento no mês', 'none', `Fórmula: (Faturamento − CMV) ÷ Faturamento`]);
+  const c = p.caixa;
+  if (c) {
+    const n = c.detalhe?.contas?.length || 0;
+    out.push(['Caixa hoje', fmtBRL(c.valor), `Soma de ${n} ${n === 1 ? 'conta bancária' : 'contas bancárias'}`, 'none', `Fonte: ${nomeFonte(c.origem)} · saldo bancário · ${quando(c.origem.em)}`]);
+  } else out.push(['Caixa hoje', '—', 'Sem saldo bancário lido do ERP', 'none', 'Fonte: contas bancárias do ERP']);
+  const i = p.inadimplencia;
+  if (i) out.push(['Inadimplência', fmtPct(i.percentual), `${fmtBRL(i.valor)} vencidos em aberto`, 'none', `Fonte: ${nomeFonte(i.origem)} · contas a receber · 12 meses até ${quando(i.origem.em).slice(0, 5)}`]);
+  else out.push(['Inadimplência', '—', 'Sem títulos vencidos lidos do ERP', 'none', 'Fonte: contas a receber do ERP']);
+  return out;
 }
 
 function HBars({ rows, unit = '', max }) {
@@ -74,11 +134,11 @@ function HBars({ rows, unit = '', max }) {
   return (
     <div className="rbars">
       {rows.map(([label, v]) => (
-        <div key={label} className="rbar" title={`${label}: ${v}${unit}`}>
+        <div key={label} className="rbar" title={rows.find((r) => r[0] === label)?.[2] || `${label}: ${v}${unit}`}>
           <span>{label}</span>
           <i style={{ width: v ? `${Math.max(2, (v / top) * 100)}%` : 0 }} />
           <b>
-            {v}
+            {typeof v === 'number' ? v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : v}
             {unit}
           </b>
         </div>
@@ -211,6 +271,22 @@ export default function Relatorios({ d, canConfig, canApprove }) {
       }
       return !v;
     });
+  // Painel do financeiro (VHSYS, Omie ou planilha aprovada). 403: a pessoa não vê o Financeiro.
+  const [painel, setPainel] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    api('/finance/painel')
+      .then((p) => vivo && setPainel(p))
+      .catch((e) => vivo && setPainel({ status: e.status === 403 ? 'sem_acesso' : 'erro' }));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const real = !exemplo && painel && !['sem_fonte', 'sem_acesso', 'erro'].includes(painel.status);
+  const vazio = painel?.status === 'sem_acesso' ? 'Sem acesso ao Financeiro' : painel?.status === 'erro' ? 'Não foi possível ler os números agora' : 'Sem fonte de dados aprovada';
+  const pontos = real ? painel.serie.pontos : [];
+  const temSerie = pontos.some((x) => x.faturamento !== null);
+  const desp = real ? painel.despesas : null;
   const r = d.reports || { tasksByState: [], actionsByWeek: [], onTime: { open: 0, late: 0 } };
   const totalActions = r.actionsByWeek.reduce((n, w) => n + w.executed + w.refused + w.pending, 0);
   const totalTasks = r.tasksByState.reduce((n, s) => n + s.n, 0);
@@ -222,12 +298,16 @@ export default function Relatorios({ d, canConfig, canApprove }) {
         <span className="muted">
           {exemplo ? (
             <b className="rexample-flag">Exemplo fictício: não são números da sua empresa</b>
+          ) : real ? (
+            `Indicadores lidos de ${nomeFonte(painel.faturamento?.origem || painel.caixa?.origem || painel.serie.origem)}${painel.caixa ? `, atualizados em ${quando(painel.caixa.origem.em)}` : ''}. Cada número mostra a fonte e o período.`
+          ) : painel?.status === 'sem_acesso' ? (
+            'Os indicadores do negócio aparecem para quem tem acesso ao Financeiro.'
           ) : (
             'Indicadores do negócio aparecem quando a fonte de dados for aprovada. O PENN não mostra número sem fonte.'
           )}
         </span>
         <div className="rhead-actions">
-          {canConfig && !exemplo && (
+          {canConfig && !exemplo && !real && painel?.status !== 'sem_acesso' && (
             <Link to="/app/fundacao" className="btn btn-secondary btn-sm">
               Aprovar fonte
             </Link>
@@ -239,12 +319,17 @@ export default function Relatorios({ d, canConfig, canApprove }) {
       </div>
 
       <div className="rkpis">
-        {(exemplo ? EXEMPLO.kpis : KPI_NAMES.map((n) => [n, '—', 'Aguardando fonte', 'none'])).map(([l, v, dd, t]) => (
+        {(exemplo
+          ? EXEMPLO.kpis.map((k) => [...k, 'Fonte: exemplo'])
+          : real
+            ? kpisDoPainel(painel)
+            : KPI_NAMES.map((n) => [n, '—', painel?.status === 'sem_acesso' ? 'Sem acesso' : 'Aguardando fonte', 'none', painel?.status === 'sem_acesso' ? 'Área Financeiro' : 'Fonte: não aprovada'])
+        ).map(([l, v, dd, t, fonte]) => (
           <div key={l} className={`rkpi tone-${t}`}>
             <span>{l}</span>
             <b>{v}</b>
             <em>{dd}</em>
-            <small>{exemplo ? 'Fonte: exemplo' : 'Fonte: não aprovada'}</small>
+            <small>{fonte}</small>
           </div>
         ))}
       </div>
@@ -253,23 +338,35 @@ export default function Relatorios({ d, canConfig, canApprove }) {
         <div className="rcard">
           <div className="rcard-head">
             <b>Faturamento × meta</b>
-            {exemplo && (
+            {(exemplo || (real && temSerie)) && (
               <span className="rlegend">
-                <i className="ink" /> Realizado <i className="gold" /> Meta
+                <i className="ink" /> Realizado {(exemplo || painel.serie.temMeta) && (
+                  <>
+                    <i className="gold" /> Meta
+                  </>
+                )}
               </span>
             )}
           </div>
           {exemplo ? (
             <>
-              <LineChart fat={EXEMPLO.fat} meta={EXEMPLO.meta} />
+              <LineChart exemplo pontos={EXEMPLO.fat.map((v, i) => ({ periodo: MESES[i], faturamento: v, meta: EXEMPLO.meta[i] }))} />
               <small className="rsrc">R$ mil por mês · exemplo fictício</small>
+            </>
+          ) : real && temSerie ? (
+            <>
+              <LineChart pontos={pontos} />
+              <small className="rsrc">
+                Faturamento por mês, {mesCurto(pontos[0].periodo)} a {mesCurto(pontos.at(-1).periodo)} · Fonte: {nomeFonte(painel.serie.origem)} · {portaFonte(painel.serie.origem)}
+                {painel.serie.temMeta ? ' · Meta: Estratégia' : ' · Sem meta de faturamento na Estratégia'}
+              </small>
             </>
           ) : (
             <div className="rempty">
               <svg viewBox="0 0 560 120" aria-hidden="true">
                 <path d="M10 95 L90 82 L170 86 L250 64 L330 58 L410 40 L490 34 L550 22" />
               </svg>
-              <span>Sem fonte de dados aprovada</span>
+              <span>{real ? 'Sem faturamento nos últimos 12 meses' : vazio}</span>
             </div>
           )}
         </div>
@@ -280,13 +377,21 @@ export default function Relatorios({ d, canConfig, canApprove }) {
         <div className="rcard">
           <div className="rcard-head">
             <b>Despesas por categoria</b>
-            {exemplo && <span className="rlegend">% do total</span>}
+            {(exemplo || desp?.linhas.length > 0) && <span className="rlegend">% do total</span>}
           </div>
           {exemplo ? (
             <HBars rows={EXEMPLO.desp} unit="%" max={41} />
+          ) : desp?.linhas.length ? (
+            <>
+              <HBars rows={desp.linhas.map((x) => [x.categoria, x.percentual, `${x.categoria}: ${fmtBRL(x.valor)} (${fmtPct(x.percentual)})`])} unit="%" />
+              <small className="rsrc">
+                Total {fmtBRL(desp.total)} em {mesCurto(desp.periodo)}
+                {painel.aberto ? ' até hoje' : ''} · Fonte: {nomeFonte(desp.origem)} · {portaFonte(desp.origem)}
+              </small>
+            </>
           ) : (
             <div className="rempty">
-              <span>Sem fonte de dados aprovada</span>
+              <span>{real ? `Sem despesas lançadas em ${mesCurto(painel.periodo)}` : vazio}</span>
             </div>
           )}
         </div>

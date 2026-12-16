@@ -1328,6 +1328,24 @@
   gap: 8px;
   align-items: center;
 }
+.pdepara-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+.perp-actions {
+  align-items: center;
+}
+.perp-reler {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.perp-reler .input {
+  width: auto;
+}
 .pcarga {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;

@@ -194,3 +194,93 @@ export function omieParaLancamentos({ movimentos = [], categorias = {}, departam
   }
   return { lancamentos, ignorados };
 }
+
+// ---------- Sincronização automática (ERP conectado) ----------
+// Com o ERP conectado, o PENN lê sozinho: o histórico na conexão e depois todo dia. Mês aberto (o corrente e o
+// anterior até o dia de fechamento) é atualizado direto, porque o ERP ainda está mudando. Mês fechado que mudar no
+// ERP vira pendência para decisão humana, com o valor anterior valendo até lá (RN-08).
+export const MESES_HISTORICO = 12;
+export const DIA_FECHAMENTO = 10;
+
+const mesDe = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+export function somarMeses(periodo, n) {
+  const [y, m] = periodo.split('-').map(Number);
+  return mesDe(new Date(Date.UTC(y, m - 1 + n, 1)));
+}
+
+// Do mais antigo ao corrente: os meses que a leitura cobre.
+export function periodosDaJanela(hoje = new Date(), meses = MESES_HISTORICO) {
+  const atual = mesDe(hoje);
+  return Array.from({ length: meses + 1 }, (_, i) => somarMeses(atual, i - meses));
+}
+
+// Mês aberto: o corrente e, até o dia de fechamento, o anterior.
+export function mesAberto(periodo, hoje = new Date(), diaFechamento = DIA_FECHAMENTO) {
+  const atual = mesDe(hoje);
+  if (periodo >= atual) return true;
+  return periodo === somarMeses(atual, -1) && hoje.getUTCDate() <= diaFechamento;
+}
+
+export function agruparPorPeriodo(lancamentos) {
+  const g = {};
+  for (const x of lancamentos) (g[x.data.slice(0, 7)] ||= []).push(x);
+  return g;
+}
+
+// Classificação inicial de uma conta do ERP no de-para, pelo lado e pelo nome da categoria. Fica marcada como
+// automática: o dono revisa e muda na Fundação, e o financeiro recalcula com a categoria nova.
+const sem = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const REGRAS_DESPESA = [
+  ['outras', /transfer|emprestimo|financiamento|aplicac|resgate|investiment|distribuic|lucros|retirada de socio|adiantamento/],
+  ['impostos', /impost|simples|\bdas\b|icms|\biss\b|pis|cofins|irpj|csll|tribut|darf|\bipi\b/],
+  ['taxas_cartao', /cartao|maquin|adquir|stone|cielo|getnet|pagseguro|sumup|mercado ?pago|\brede\b|antecipac|tarifa de venda/],
+  ['cmv', /mercador|\bcmv\b|custo d[ao]s? (produto|mercadoria|venda)|compra|insumo|materia.?prima|estoque|revenda|fornecedor de produto/],
+];
+const REGRAS_RECEITA = [['outras', /transfer|emprestimo|financiamento|rendiment|juros|resgate|aporte|reembolso|devoluc|estorno|aplicac/]];
+
+export function classificarContaErp(conta) {
+  const partes = String(conta).split(' · ');
+  const lado = sem(partes[1]);
+  const nome = sem(partes.slice(2).join(' '));
+  if (lado.startsWith('receita')) return (REGRAS_RECEITA.find(([, re]) => re.test(nome)) || ['faturamento'])[0];
+  return (REGRAS_DESPESA.find(([, re]) => re.test(nome)) || ['custo_fixo'])[0];
+}
+
+// ---------- Fotos do dia (lidas do ERP a cada leitura) ----------
+// Caixa: soma do saldo de cada conta bancária fora da lixeira (VHSYS GET /saldo-bancos, campo "saldo" =
+// entradas − saídas com o saldo inicial). Conta sem movimentação vem com saldo null e fica fora da soma.
+export function caixaDosSaldos(contas = []) {
+  const ativas = contas.filter((c) => !sim(c.lixeira));
+  const comSaldo = ativas.filter((c) => num(c.saldo) !== null);
+  return {
+    valor: round2(comSaldo.reduce((t, c) => t + num(c.saldo), 0)),
+    contas: comSaldo.map((c) => ({ nome: String(c.nome_banco_cad || '').slice(0, 80), saldo: num(c.saldo) })),
+    semMovimento: ativas.length - comSaldo.length,
+  };
+}
+
+// Inadimplência: dos títulos a receber que venceram nos últimos 12 meses (até ontem), quanto segue em aberto.
+// Percentual = em aberto ÷ total vencido no período. Título pago em parte conta só o que falta.
+export function inadimplenciaVhsys(receitas = [], hoje = new Date(), dias = 365) {
+  const ate = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), hoje.getUTCDate())).toISOString().slice(0, 10);
+  const de = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), hoje.getUTCDate() - dias)).toISOString().slice(0, 10);
+  let total = 0;
+  let aberto = 0;
+  let titulos = 0;
+  for (const r of receitas) {
+    if (sim(r.lixeira)) continue;
+    const venc = dia(r.vencimento_rec);
+    const valor = num(r.valor_rec);
+    if (!venc || valor === null || venc < de || venc >= ate) continue;
+    total += Math.abs(valor);
+    if (!sim(r.liquidado_rec)) {
+      const falta = Math.max(0, Math.abs(valor) - Math.abs(num(r.valor_pago) || 0));
+      if (falta > 0) {
+        aberto += falta;
+        titulos += 1;
+      }
+    }
+  }
+  if (!total) return null;
+  return { valor: round2(aberto), percentual: Math.round((aberto / total) * 1000) / 10, titulos, totalVencido: round2(total), de, ate };
+}

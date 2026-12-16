@@ -25,6 +25,7 @@ import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
 import { startScheduler } from './schedules.js';
+import { startErpSync } from './erp-sync.js';
 import { createToken } from './routes/auth.js';
 import { partnerBaseUrl } from './brand.js';
 
@@ -125,6 +126,7 @@ export async function start() {
   registerJobHandlers();
   await startWorker();
   startScheduler();
+  startErpSync();
   const app = createApp();
   return app.listen(PORT, () => {
     console.log(`PENN App ouvindo em http://localhost:${PORT} (banco: ${db.kind})`);

@@ -832,4 +832,26 @@ export const MIGRATIONS = [
      AND EXISTS (SELECT 1 FROM users a JOIN partners pa ON pa.id = a.partner_id
                   WHERE a.org_id = u.org_id AND a.role = 'owner' AND a.is_partner_admin AND pa.is_default);
   `,
+  `
+  -- Leitura automática do ERP: reserva da próxima leitura, último erro e de-para classificado sozinho (revisar).
+  ALTER TABLE data_sources ADD COLUMN IF NOT EXISTS sync_attempt_at TIMESTAMPTZ;
+  ALTER TABLE data_sources ADD COLUMN IF NOT EXISTS sync_error TEXT;
+  ALTER TABLE account_map ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT false;
+  `,
+  `
+  -- Fotos do dia lidas do ERP (caixa = saldo das contas bancárias; inadimplência = títulos vencidos em aberto).
+  -- Não são lançamentos: cada leitura grava uma foto com a data e a fonte; o painel mostra a mais recente.
+  CREATE TABLE IF NOT EXISTS erp_snapshots (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    source_id INT NOT NULL REFERENCES data_sources(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('caixa', 'inadimplencia')),
+    value NUMERIC NOT NULL,
+    percent NUMERIC,
+    detail JSONB NOT NULL DEFAULT '{}',
+    taken_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS erp_snapshots_org ON erp_snapshots (org_id, kind, taken_at DESC);
+  ALTER TABLE erp_snapshots ENABLE ROW LEVEL SECURITY;
+  `,
 ];

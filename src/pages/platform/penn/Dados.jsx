@@ -131,23 +131,29 @@ export default function Dados({ user, notify, onChange, podeAgir = true }) {
           <h2>De-para do plano de contas</h2>
           <Pill tone={map.some((x) => x.account) ? 'ok' : 'gold'}>{map.filter((x) => x.account).length} conta(s)</Pill>
         </div>
-        <p className="muted">Cada conta da planilha aponta para uma categoria das fórmulas. Conta fora do de-para vira pendência na carga.</p>
+        <p className="muted">
+          Cada conta aponta para uma categoria das fórmulas. Conta fora do de-para vira pendência na carga. Conta nova do ERP entra classificada pelo nome (marcada como automática): confira e
+          corrija se precisar; os painéis usam a categoria na hora.
+        </p>
         <div className="pdepara">
           {map.map((row, i) => (
             <div key={i} className="pdepara-row">
               <input className="input" aria-label={`Conta ${i + 1}`} placeholder="Conta (ex.: 3.1.01)" value={row.account} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, account: e.target.value } : x)))} />
-              <Select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}>
+              <Select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value, auto: false } : x)))}>
                 {Object.entries(model.categorias).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
                 ))}
               </Select>
-              {admin && (
-                <button type="button" className="btn btn-ghost btn-sm" aria-label={`Tirar a conta ${i + 1}`} onClick={() => setMap((m) => m.filter((_, j) => j !== i))}>
-                  Tirar
-                </button>
-              )}
+              <span className="pdepara-end">
+                {row.auto && <Pill tone="gold">automática · revise</Pill>}
+                {admin && (
+                  <button type="button" className="btn btn-ghost btn-sm" aria-label={`Tirar a conta ${i + 1}`} onClick={() => setMap((m) => m.filter((_, j) => j !== i))}>
+                    Tirar
+                  </button>
+                )}
+              </span>
             </div>
           ))}
         </div>
@@ -319,32 +325,49 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
         <>
           <p className="muted">
             {fonte.system} conectado · regime {String(fonte.regimeLabel || '').toLowerCase()}
-            {fonte.lastSyncAt ? ` · última leitura em ${formatDate(fonte.lastSyncAt)}` : ' · ainda sem leitura'}. A leitura do mês vira uma carga e passa pela mesma auditoria da planilha.
+            {fonte.lastSyncAt ? ` · última leitura em ${formatDate(fonte.lastSyncAt)}` : ' · primeira leitura em andamento'}. O PENN lê o {fonte.system} sozinho todo dia (os últimos 12 meses e o mês corrente) e atualiza os
+            painéis sem precisar de aprovação. Mês aberto acompanha o ERP; mês já fechado que mudar no ERP vira pendência aqui.
           </p>
+          {fonte.syncError && (
+            <p className="form-error" role="alert">
+              A última leitura falhou: {fonte.syncError} Os números anteriores continuam valendo.
+            </p>
+          )}
           {admin && (
-            <form
-              className="pcarga"
-              onSubmit={(e) => {
-                e.preventDefault();
-                run(async () => {
-                  const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: { period } });
-                  notify?.(r.pending ? `${r.titulos} título(s) lidos do ${fonte.system}, com ${r.pending} pendência(s) para decidir.` : `${r.titulos} título(s) lidos do ${fonte.system}, sem pendências. Falta aprovar.`);
-                });
-              }}
-            >
-              <label className="field">
-                <span className="field-label">Mês</span>
-                <input className="input" type="month" required value={period} onChange={(e) => setPeriod(e.target.value)} />
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                Ler o mês do {fonte.system}
+            <div className="pdados-actions perp-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: {} });
+                    const atualizados = (r.periodos || []).filter((x) => x.status === 'aprovada').length;
+                    const esperando = (r.periodos || []).filter((x) => x.status === 'pendente').length;
+                    notify?.(
+                      `${r.titulos} título(s) lidos do ${fonte.system}. ${atualizados ? `${atualizados} mês(es) atualizado(s)` : 'Nada mudou'}${esperando ? `; ${esperando} mês(es) com diferença para decidir` : ''}.`,
+                    );
+                  })
+                }
+              >
+                Ler agora
               </button>
-              {fonte.status !== 'aprovada' && (
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api(`/data-sources/${fonte.id}/approve`, { method: 'POST' }), 'Fonte aprovada.')}>
-                  Aprovar a fonte
+              <form
+                className="perp-reler"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(async () => {
+                    const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: { period } });
+                    notify?.(r.pending ? `${r.titulos} título(s) de ${period}, com ${r.pending} pendência(s) para decidir.` : `${r.titulos} título(s) de ${period} lidos e atualizados.`);
+                  });
+                }}
+              >
+                <input className="input" type="month" aria-label="Mês para reler" required value={period} onChange={(e) => setPeriod(e.target.value)} />
+                <button type="submit" className="btn btn-secondary" disabled={busy}>
+                  Reler só este mês
                 </button>
-              )}
-            </form>
+              </form>
+            </div>
           )}
         </>
       ) : (
@@ -367,7 +390,7 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
                 run(async () => {
                   await api('/data-sources', { method: 'POST', body: { name: def.label, port: 'api', erp, ...cred } });
                   setCred((c) => ({ ...c, accessToken: '', secretToken: '' }));
-                }, `${def.label} conectado. Leia o primeiro mês.`);
+                }, `${def.label} conectado. O PENN já está lendo os últimos 12 meses; os painéis se preenchem em instantes.`);
               }}
             >
               {def.campos.map((c) => (

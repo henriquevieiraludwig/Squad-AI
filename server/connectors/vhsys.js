@@ -76,3 +76,10 @@ export async function lerFinanceiro(cred) {
   const [rec, pag] = await Promise.all([listarTudo(cred, '/contas-receber', { lixeira: 'Nao' }), listarTudo(cred, '/contas-pagar', { lixeira: 'Nao' })]);
   return { receitas: rec.itens, despesas: pag.itens, completo: rec.completo && pag.completo };
 }
+
+// Saldo de cada conta bancária (GET /saldo-bancos). O campo "saldo" é o saldo calculado pelo VHSYS;
+// "saldo_atual" vem do Open Finance e fica 0,00 sem essa integração, por isso não é usado.
+export async function lerSaldos(cred) {
+  const r = await listarTudo(cred, '/saldo-bancos', { lixeira: 'Nao' });
+  return r.itens;
+}

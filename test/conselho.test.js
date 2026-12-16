@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { startPlatform } from './helpers.js';
 import { fecharAta, ConselhoError } from '../domain/conselho.js';
 
+const PRAZO = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10); // prazo futuro, seja qual for o dia do teste
+
 describe('Conselho Fiscal (regras)', () => {
   it('não fecha sem participantes, sem decisão ou com decisão sem responsável', () => {
     assert.throws(() => fecharAta({ participantes: [], decisoes: [{}] }), ConselhoError);
@@ -35,10 +37,10 @@ describe('Conselho Fiscal (API)', () => {
     assert.equal((await a.post('/api/councils', { month: '2026-11' })).status, 400, 'um por mês');
     assert.equal((await b.get(`/api/councils/${c.id}`)).status, 404, 'outra empresa não vê');
 
-    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', dueDate: '2026-12-15' }] });
+    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', dueDate: PRAZO }] });
     assert.equal((await a.post(`/api/councils/${c.id}/close`)).status, 400, 'decisão sem responsável (RN-06)');
 
-    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', responsibleId: anaId, dueDate: '2026-12-15', how: 'Comparar com concorrentes' }] });
+    await a.put(`/api/councils/${c.id}`, { participants: ['Ana', 'Contador'], notes: 'Margem abaixo do esperado.', decisions: [{ what: 'Rever preço do prato executivo', why: 'Margem caiu', responsibleId: anaId, dueDate: PRAZO, how: 'Comparar com concorrentes' }] });
     const closed = await a.post(`/api/councils/${c.id}/close`);
     assert.equal(closed.status, 200);
     assert.equal(closed.body.tasks.length, 1);

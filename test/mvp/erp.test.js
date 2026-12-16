@@ -90,17 +90,22 @@ describe('ERP: VHSYS pela API do PENN', () => {
     assert.equal(sync.status, 201, JSON.stringify(sync.body));
     assert.equal(sync.body.titulos, 3);
     assert.equal(sync.body.load.computedTotal, 1800);
-    assert.ok(sync.body.pending >= 1, 'contas sem de-para viram pendência');
     const rec = pedidos.find((p) => p.path === '/contas-receber');
     assert.equal(rec.query.lixeira, 'Nao');
     assert.equal(rec.query.limit, '250');
 
-    // De-para feito, aprovar fonte e carga: o financeiro passa a usar o dado nativo.
-    await a.put('/api/account-map', { map: [{ account: 'VHSYS · Receita · Vendas', category: 'faturamento' }, { account: 'VHSYS · Despesa · Aluguel', category: 'custo_fixo' }] });
-    const sync2 = await a.post(`/api/data-sources/${src.id}/sync`, { period: '2026-11' });
-    assert.equal(sync2.body.pending, 0);
-    await a.post(`/api/data-sources/${src.id}/approve`);
-    assert.equal((await a.post(`/api/data-loads/${sync2.body.load.id}/approve`)).status, 200);
+    // Sem pedir aprovação: a fonte e a carga ficam aprovadas e as contas novas entram no de-para classificadas.
+    assert.equal(sync.body.pending, 0);
+    assert.equal(sync.body.load.status, 'aprovada');
+    assert.equal((await a.get('/api/data-sources')).body.sources[0].status, 'aprovada');
+    const mapa = (await a.get('/api/account-map')).body.map;
+    assert.deepEqual(
+      mapa.map((x) => [x.account, x.category, x.auto]),
+      [
+        ['VHSYS · Despesa · Aluguel', 'custo_fixo', true],
+        ['VHSYS · Receita · Vendas', 'faturamento', true],
+      ],
+    );
     const k = await a.get('/api/finance/kpis?period=2026-11');
     assert.equal(k.body.status, 'ok');
     assert.equal(k.body.kpis.faturamento.valor, 1500);
