@@ -212,6 +212,60 @@ export function registerDadosRoutes(app) {
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
     const period = checarPeriodo(clean(req.body?.period, 7));
+    const { load, pendencias, titulos } = await lerMesDoErp(req, s, period);
+    res.status(201).json({ load: loadView({ ...load, source_name: s.name, port: s.port, pending_open: pendencias.length }), pending: pendencias.length, titulos });
+  }));
+
+  // Botão "Ler e aprovar o mês" (ERP): aprova a fonte, lê o mês (ou usa a leitura pendente do mesmo mês), grava o
+  // de-para que a pessoa escolheu agora, confirma as pendências de de-para já resolvidas e aprova a carga, numa ação.
+  // Para e devolve o que falta quando há conta sem de-para ou diferença contra a leitura já aprovada (RN-08):
+  // essas decisões continuam da pessoa. Exige as duas capacidades da matriz: enviar dados e aprovar.
+  app.post('/api/data-sources/:id/carregar', requireOrg('dados'), agir, hd(async (req, res) => {
+    if (!can(req.user, 'aprovar')) throw new DadosError('Ler e aprovar numa ação só exige também a permissão de aprovar. Use "Ler o mês" e peça a aprovação.', 403);
+    const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    if (!s) throw new DadosError('Fonte não encontrada.', 404);
+    if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
+    const period = checarPeriodo(clean(req.body?.period, 7));
+
+    // De-para escolhido agora (só as contas enviadas; o resto do de-para fica como está).
+    const novos = (Array.isArray(req.body?.dePara) ? req.body.dePara.slice(0, 500) : [])
+      .map((x) => ({ account: clean(x.account, 60), category: clean(x.category, 30) }))
+      .filter((x) => x.account && x.category);
+    const bad = novos.find((x) => !(x.category in CATEGORIAS));
+    if (bad) throw new DadosError(`Categoria inválida para a conta ${bad.account}.`);
+    if (novos.length) {
+      await db.tx(async (t) => {
+        for (const x of novos) await t.run('INSERT INTO account_map (org_id, account, category) VALUES ($1, $2, $3) ON CONFLICT (org_id, account) DO UPDATE SET category = EXCLUDED.category', [req.user.orgId, x.account, x.category]);
+      });
+      await audit({ ...actor(req), action: 'atualizou o de-para', entity: 'de_para', after: novos });
+    }
+
+    if (s.status !== 'aprovada') {
+      await db.run("UPDATE data_sources SET status = 'aprovada', approved_by = $3, approved_at = now() WHERE id = $1 AND org_id = $2", [s.id, req.user.orgId, req.user.id]);
+      await audit({ ...actor(req), action: 'aprovou fonte de dados', entity: 'fonte', entityId: s.id, before: { status: s.status }, after: { status: 'aprovada' } });
+    }
+
+    let load = await db.get("SELECT * FROM data_loads WHERE org_id = $1 AND source_id = $2 AND period = $3 AND status = 'pendente' ORDER BY id DESC LIMIT 1", [req.user.orgId, s.id, period]);
+    let titulos = null;
+    if (!load) ({ load, titulos } = await lerMesDoErp(req, s, period));
+
+    const map = await dePara(req.user.orgId);
+    const abertas = await db.all("SELECT * FROM data_pending WHERE load_id = $1 AND status = 'aberta' ORDER BY id", [load.id]);
+    for (const p of abertas.filter((x) => x.kind === 'de_para' && map[x.key])) {
+      await db.run("UPDATE data_pending SET status = 'decidida', decision = 'aceitar', decided_by = $2, decided_at = now() WHERE id = $1", [p.id, req.user.id]);
+      await audit({ ...actor(req), action: 'decidiu pendência de dado', entity: 'pendencia', entityId: p.id, before: { status: 'aberta' }, after: { status: 'decidida', decision: 'aceitar', categoria: map[p.key] } });
+    }
+    const restam = abertas.filter((x) => !(x.kind === 'de_para' && map[x.key]));
+    if (restam.length) {
+      const semDePara = restam.filter((x) => x.kind === 'de_para').map((x) => ({ conta: x.key, valor: num(x.new_value) }));
+      const outras = restam.filter((x) => x.kind !== 'de_para').map((x) => ({ id: x.id, tipo: x.kind, texto: x.text }));
+      return res.json({ status: semDePara.length ? 'falta_de_para' : 'falta_decidir', loadId: load.id, period, titulos, semDePara, outras });
+    }
+    const entries = await aprovarCarga(req, load);
+    res.json({ status: 'aprovada', loadId: load.id, period, titulos, entries });
+  }));
+
+  async function lerMesDoErp(req, s, period) {
     const erp = erpDaFonte(s);
     if (!erp || !ADAPTADORES[erp]) throw new DadosError(`A leitura do ${s.system} ainda não está ligada.`);
     // Token renovado no meio da leitura é gravado na hora: o ERP pode descartar o anterior.
@@ -228,15 +282,21 @@ export function registerDadosRoutes(app) {
     const { load, pendencias } = await gravarCarga(req, s, { period, lancamentos: doMes, erros, auditoria, fileName: `${s.system} ${period}`, original });
     await db.run('UPDATE data_sources SET last_sync_at = now() WHERE id = $1 AND org_id = $2', [s.id, req.user.orgId]);
     await audit({ ...actor(req), action: `sincronizou o ${s.system}`, entity: 'carga', entityId: load.id, after: { period, total: auditoria.total, titulos: doMes.length, pendencias: pendencias.length } });
-    res.status(201).json({ load: loadView({ ...load, source_name: s.name, port: s.port, pending_open: pendencias.length }), pending: pendencias.length, titulos: doMes.length });
-  }));
+    return { load, pendencias, titulos: doMes.length };
+  }
 
   // Aprovar a carga: só com as pendências decididas. Libera a trava de fonte e passa a valer no financeiro.
   app.post('/api/data-loads/:id/approve', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const l = await db.get('SELECT * FROM data_loads WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!l) throw new DadosError('Carga não encontrada.', 404);
     if (l.status !== 'pendente') throw new DadosError('Esta carga já foi decidida.');
-    const src = await db.get('SELECT * FROM data_sources WHERE id = $1', [l.source_id]);
+    const entries = await aprovarCarga(req, l);
+    res.json({ ok: true, entries });
+  }));
+
+  // Aprovação da carga (rota de aprovação e botão "Ler e aprovar"): só com a fonte aprovada e as pendências decididas.
+  async function aprovarCarga(req, l) {
+    const src = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [l.source_id, req.user.orgId]);
     if (src.status !== 'aprovada') throw new DadosError('Aprove a fonte de dados antes da carga.');
     const pend = (await db.all('SELECT * FROM data_pending WHERE load_id = $1', [l.id])).map((p) => ({ tipo: p.kind, chave: p.key, status: p.status, decisao: p.decision }));
     const gate = podeAprovar(pend);
@@ -251,8 +311,8 @@ export function registerDadosRoutes(app) {
       await t.run("UPDATE data_loads SET status = 'aprovada', approved_by = $2, approved_at = now() WHERE id = $1", [l.id, req.user.id]);
     });
     await audit({ ...actor(req), action: 'aprovou carga', entity: 'carga', entityId: l.id, before: { status: 'pendente' }, after: { status: 'aprovada', period: l.period, lancamentos: efetivos.length } });
-    res.json({ ok: true, entries: efetivos.length });
-  }));
+    return efetivos.length;
+  }
 
   app.post('/api/data-loads/:id/reject', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const reason = clean(req.body?.reason, 300);

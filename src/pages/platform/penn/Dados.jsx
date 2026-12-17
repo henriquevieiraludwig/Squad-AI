@@ -124,7 +124,7 @@ export default function Dados({ user, notify, onChange, podeAgir = true }) {
         </details>
       </section>
 
-      <ErpPanel model={model} sources={sources} admin={admin} busy={busy} run={run} notify={notify} />
+      <ErpPanel model={model} sources={sources} admin={admin} approver={approver} busy={busy} run={run} notify={notify} />
 
       <section className="panel">
         <div className="panel-head">
@@ -300,14 +300,35 @@ const AJUDA_ERP = {
 };
 
 // Porta "dado nativo": ERP da empresa. Os tokens vão direto para o cofre (criptografados) e nunca voltam à tela.
-function ErpPanel({ model, sources, admin, busy, run, notify }) {
+function ErpPanel({ model, sources, admin, approver, busy, run, notify }) {
   const erps = model.erps || {};
   const regimes = model.regimes || {};
   const fonte = sources.find((s) => s.port === 'api');
   const [erp, setErp] = useState('vhsys');
   const [cred, setCred] = useState({ accessToken: '', secretToken: '', regime: 'competencia' });
   const [period, setPeriod] = useState(mesAnterior());
+  // Contas que a leitura trouxe sem de-para: a pessoa escolhe a categoria de cada uma antes de aprovar.
+  const [faltaDePara, setFaltaDePara] = useState(null);
+  const [escolhas, setEscolhas] = useState({});
   const def = erps[erp];
+  const categorias = model.categorias || {};
+
+  // Botão "Ler e aprovar": aprova a fonte, lê o mês e aprova a leitura; para quando falta decisão da pessoa.
+  const carregar = (dePara = []) =>
+    run(async () => {
+      const r = await api(`/data-sources/${fonte.id}/carregar`, { method: 'POST', body: { period, dePara } });
+      if (r.status === 'aprovada') {
+        setFaltaDePara(null);
+        setEscolhas({});
+        notify?.(`Leitura de ${r.period} aprovada: ${r.entries} lançamento(s). O Início já mostra os números.`);
+      } else if (r.status === 'falta_de_para') {
+        setFaltaDePara({ period: r.period, contas: r.semDePara });
+        notify?.(`${r.semDePara.length} conta(s) do ${fonte.system} sem de-para. Escolha a categoria de cada uma e confirme.`);
+      } else {
+        setFaltaDePara(null);
+        notify?.(`A leitura de ${r.period} mudou desde a última aprovada. Decida as pendências abaixo e aprove a carga.`);
+      }
+    });
 
   return (
     <section className="panel">
@@ -326,6 +347,7 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
               className="pcarga"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (approver) return carregar();
                 run(async () => {
                   const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: { period } });
                   notify?.(r.pending ? `${r.titulos} título(s) lidos do ${fonte.system}, com ${r.pending} pendência(s) para decidir.` : `${r.titulos} título(s) lidos do ${fonte.system}, sem pendências. Falta aprovar.`);
@@ -334,16 +356,60 @@ function ErpPanel({ model, sources, admin, busy, run, notify }) {
             >
               <label className="field">
                 <span className="field-label">Mês</span>
-                <input className="input" type="month" required value={period} onChange={(e) => setPeriod(e.target.value)} />
+                <input
+                  className="input"
+                  type="month"
+                  required
+                  value={period}
+                  onChange={(e) => {
+                    setPeriod(e.target.value);
+                    setFaltaDePara(null);
+                  }}
+                />
               </label>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                Ler o mês do {fonte.system}
+                {approver ? `Ler e aprovar o mês do ${fonte.system}` : `Ler o mês do ${fonte.system}`}
               </button>
-              {fonte.status !== 'aprovada' && (
+              {fonte.status !== 'aprovada' && !approver && (
                 <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api(`/data-sources/${fonte.id}/approve`, { method: 'POST' }), 'Fonte aprovada.')}>
                   Aprovar a fonte
                 </button>
               )}
+            </form>
+          )}
+          {faltaDePara && (
+            <form
+              className="pdepara-erp"
+              onSubmit={(e) => {
+                e.preventDefault();
+                carregar(faltaDePara.contas.map((c) => ({ account: c.conta, category: escolhas[c.conta] })));
+              }}
+            >
+              <p className="muted">
+                Estas contas do {fonte.system} ainda não apontam para nenhuma categoria. Escolha a de cada uma: é isso que diz se o valor entra no faturamento, no CMV ou no custo fixo.
+              </p>
+              <ul>
+                {faltaDePara.contas.map((c) => (
+                  <li key={c.conta}>
+                    <span>
+                      {c.conta} <small className="muted">{brl(c.valor)} em {faltaDePara.period}</small>
+                    </span>
+                    <Select className="input" required aria-label={`Categoria de ${c.conta}`} value={escolhas[c.conta] || ''} onChange={(e) => setEscolhas((x) => ({ ...x, [c.conta]: e.target.value }))}>
+                      <option value="" disabled>
+                        Escolha a categoria
+                      </option>
+                      {Object.entries(categorias).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </li>
+                ))}
+              </ul>
+              <button type="submit" className="btn btn-primary" disabled={busy || faltaDePara.contas.some((c) => !escolhas[c.conta])}>
+                Salvar o de-para e aprovar
+              </button>
             </form>
           )}
         </>

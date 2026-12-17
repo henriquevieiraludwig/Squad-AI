@@ -1865,3 +1865,29 @@
 .chat-aviso {
   margin-bottom: 12px;
 }
+
+/* De-para das contas do ERP, na hora de aprovar a leitura */
+.pdepara-erp {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.pdepara-erp ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdepara-erp li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  gap: 12px;
+  align-items: center;
+}
+.pdepara-erp li small {
+  display: block;
+}
+.pdepara-erp > button {
+  justify-self: start;
+}
