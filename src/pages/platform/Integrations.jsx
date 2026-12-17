@@ -73,15 +73,20 @@ export default function Integrations({ user, notify, refreshSummary }) {
   const [warning, setWarning] = useState(null);
   const [params, setParams] = useSearchParams();
   const [erpSources, setErpSources] = useState([]);
+  const loadErp = useCallback(
+    () =>
+      api('/data-sources')
+        .then((r) => setErpSources(r.sources.filter((x) => x.port === 'api' && x.connected)))
+        .catch(() => setErpSources([])),
+    [],
+  );
   const [erpProntos, setErpProntos] = useState({ vhsys: true });
   useEffect(() => {
     api('/data-model')
       .then((m) => setErpProntos(Object.fromEntries(Object.entries(m.erps || {}).map(([k, v]) => [k, v.pronto]))))
       .catch(() => {});
-    api('/data-sources')
-      .then((r) => setErpSources(r.sources.filter((x) => x.port === 'api' && x.connected)))
-      .catch(() => setErpSources([]));
-  }, []);
+    loadErp();
+  }, [loadErp]);
 
   const load = useCallback(async () => {
     setError('');
@@ -297,6 +302,24 @@ export default function Integrations({ user, notify, refreshSummary }) {
                   <Link to="/app/fundacao" className={`btn btn-sm ${src ? 'btn-secondary' : 'btn-primary'}`}>
                     {src ? 'Ler um mês' : 'Conectar na Fundação'}
                   </Link>
+                  {src && can(user, 'dados') && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      onClick={async () => {
+                        if (!window.confirm(`Desconectar o ${e.name}? Os tokens são apagados. O histórico fica, mas os números do financeiro deixam de sair até você reconectar e aprovar a fonte.`)) return;
+                        try {
+                          await api(`/data-sources/${src.id}/desconectar`, { method: 'POST' });
+                          notify(`${e.name} desconectado.`);
+                          await loadErp();
+                        } catch (err) {
+                          notify(err.message, 'error');
+                        }
+                      }}
+                    >
+                      Desconectar
+                    </button>
+                  )}
                 </div>
               )}
             </li>
