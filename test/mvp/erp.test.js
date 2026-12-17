@@ -161,4 +161,38 @@ describe('ERP: VHSYS pela API do PENN', () => {
     const acoes = (await a.get('/api/audit')).body.entries.map((e) => e.action);
     for (const x of ['aprovou fonte de dados', 'sincronizou o VHSYS', 'atualizou o de-para', 'decidiu pendência de dado', 'aprovou carga']) assert.ok(acoes.includes(x), x);
   });
+
+  it('desconectar apaga os tokens, mantém o histórico, para os números até reconectar e não duplica a fonte', async () => {
+    const a = P.client();
+    await a.post('/api/auth/signup', { name: 'Elisa', company: 'Loja Desc', email: 'elisa@desc.com', password: 'senhaforte1' });
+    const b = P.client();
+    await b.post('/api/auth/signup', { name: 'Fabio', company: 'Outra Desc', email: 'fabio@desc.com', password: 'senhaforte1' });
+    const src = (await a.post('/api/data-sources', { name: 'VHSYS', port: 'api', erp: 'vhsys', accessToken: 'tok-a', secretToken: 'seg-a' })).body.source;
+    await a.put('/api/account-map', { map: [{ account: 'VHSYS · Receita · Vendas', category: 'faturamento' }, { account: 'VHSYS · Despesa · Aluguel', category: 'custo_fixo' }] });
+    const sync = await a.post(`/api/data-sources/${src.id}/sync`, { period: '2026-11' });
+    await a.post(`/api/data-sources/${src.id}/approve`);
+    assert.equal((await a.post(`/api/data-loads/${sync.body.load.id}/approve`)).status, 200);
+    assert.equal((await a.get('/api/home')).body.financeiro.status, 'ok');
+
+    assert.equal((await b.post(`/api/data-sources/${src.id}/desconectar`)).status, 404, 'outra empresa não desconecta');
+
+    const d = await a.post(`/api/data-sources/${src.id}/desconectar`);
+    assert.equal(d.status, 200);
+    const depois = (await a.get('/api/data-sources')).body.sources.find((x) => x.id === src.id);
+    assert.equal(depois.connected, false);
+    assert.equal(depois.status, 'pendente');
+    assert.equal((await a.post(`/api/data-sources/${src.id}/desconectar`)).status, 400, 'já desconectado');
+    assert.equal((await a.post(`/api/data-sources/${src.id}/sync`, { period: '2026-11' })).status, 400, 'sem tokens não lê');
+    assert.equal((await a.get('/api/home')).body.financeiro.kpis, undefined, 'sem ERP conectado, sem número');
+    const hist = await a.get(`/api/data-sources/${src.id}/loads`);
+    assert.ok(hist.body.loads.some((l) => l.status === 'aprovada'), 'histórico aprovado continua');
+    assert.ok((await a.get('/api/audit')).body.entries.some((e) => e.action === 'desconectou o ERP VHSYS'));
+
+    const r = await a.post('/api/data-sources', { name: 'VHSYS', port: 'api', erp: 'vhsys', accessToken: 'tok-a', secretToken: 'seg-a' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.source.id, src.id, 'reconectar reaproveita a fonte');
+    assert.equal((await a.get('/api/data-sources')).body.sources.filter((x) => x.port === 'api').length, 1);
+    assert.equal((await a.post(`/api/data-sources/${src.id}/approve`)).status, 200);
+    assert.equal((await a.get('/api/home')).body.financeiro.status, 'ok', 'números voltam com a fonte reaprovada');
+  });
 });

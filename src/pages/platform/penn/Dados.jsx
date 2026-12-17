@@ -303,7 +303,7 @@ const AJUDA_ERP = {
 function ErpPanel({ model, sources, admin, approver, busy, run, notify }) {
   const erps = model.erps || {};
   const regimes = model.regimes || {};
-  const fonte = sources.find((s) => s.port === 'api');
+  const fonte = sources.find((s) => s.port === 'api' && s.connected);
   const [erp, setErp] = useState('vhsys');
   const [cred, setCred] = useState({ accessToken: '', secretToken: '', regime: 'competencia' });
   const [period, setPeriod] = useState(mesAnterior());
@@ -342,6 +342,21 @@ function ErpPanel({ model, sources, admin, approver, busy, run, notify }) {
             {fonte.system} conectado · regime {String(fonte.regimeLabel || '').toLowerCase()}
             {fonte.lastSyncAt ? ` · última leitura em ${formatDate(fonte.lastSyncAt)}` : ' · ainda sem leitura'}. A leitura do mês vira uma carga e passa pela mesma auditoria da planilha.
           </p>
+          {admin && (
+            <div className="pdados-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(`Desconectar o ${fonte.system}? Os tokens são apagados. O histórico de leituras fica guardado, mas os números do financeiro deixam de sair até você reconectar e aprovar a fonte.`)) return;
+                  run(() => api(`/data-sources/${fonte.id}/desconectar`, { method: 'POST' }), `${fonte.system} desconectado.`);
+                }}
+              >
+                Desconectar o {fonte.system}
+              </button>
+            </div>
+          )}
           {admin && (
             <form
               className="pcarga"

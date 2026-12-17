@@ -152,14 +152,15 @@ export function registerDadosRoutes(app) {
       const cred = Object.fromEntries(def.campos.map((c) => [c.id, clean(req.body?.[c.id], 2000)]));
       const falta = def.campos.filter((c) => !cred[c.id]).map((c) => c.label.toLowerCase());
       if (falta.length) throw new DadosError(`Informe ${falta.join(', ')} gerados no ${def.label}.`);
-      if (await db.get("SELECT id FROM data_sources WHERE org_id = $1 AND port = 'api'", [req.user.orgId])) throw new DadosError('A empresa já tem um ERP conectado.', 409);
+      if (await db.get("SELECT id FROM data_sources WHERE org_id = $1 AND port = 'api' AND credentials_enc IS NOT NULL", [req.user.orgId])) throw new DadosError('A empresa já tem um ERP conectado.', 409);
       const regime = REGIMES[req.body?.regime] ? req.body.regime : 'competencia';
       const testada = await ADAPTADORES[erp].testar(cred);
-      const r = await db.get(
-        'INSERT INTO data_sources (org_id, name, port, system, credentials_enc, regime) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-        [req.user.orgId, name, 'api', def.label, encrypt(testada), regime],
-      );
-      await audit({ ...actor(req), action: `conectou o ERP ${def.label}`, entity: 'fonte', entityId: r.id, after: { name, regime } });
+      // Reconectar reaproveita a fonte desconectada (com o histórico de cargas dela); não cria outra.
+      const antiga = await db.get("SELECT id FROM data_sources WHERE org_id = $1 AND port = 'api' AND credentials_enc IS NULL ORDER BY id DESC LIMIT 1", [req.user.orgId]);
+      const r = antiga
+        ? await db.get('UPDATE data_sources SET name = $3, system = $4, credentials_enc = $5, regime = $6 WHERE id = $1 AND org_id = $2 RETURNING *', [antiga.id, req.user.orgId, name, def.label, encrypt(testada), regime])
+        : await db.get('INSERT INTO data_sources (org_id, name, port, system, credentials_enc, regime) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [req.user.orgId, name, 'api', def.label, encrypt(testada), regime]);
+      await audit({ ...actor(req), action: antiga ? `reconectou o ERP ${def.label}` : `conectou o ERP ${def.label}`, entity: 'fonte', entityId: r.id, after: { name, regime } });
       return res.status(201).json({ source: sourceView(r) });
     }
     if (port === 'pdf') throw new DadosError('A porta PDF chega com o serviço de leitura (OCR) escolhido na T-003. Use a planilha padronizada.');
@@ -174,6 +175,17 @@ export function registerDadosRoutes(app) {
     const r = await db.get("UPDATE data_sources SET status = 'aprovada', approved_by = $3, approved_at = now() WHERE id = $1 AND org_id = $2 RETURNING *", [s.id, req.user.orgId, req.user.id]);
     await audit({ ...actor(req), action: 'aprovou fonte de dados', entity: 'fonte', entityId: s.id, before: { status: s.status }, after: { status: 'aprovada' } });
     res.json({ source: sourceView(r) });
+  }));
+
+  // Desconectar o ERP: apaga os tokens do cofre. O histórico (cargas, lançamentos e auditoria) fica. Sem conexão a
+  // fonte volta a "pendente", então os números do financeiro que dependiam dela deixam de sair até reconectar e aprovar.
+  app.post('/api/data-sources/:id/desconectar', requireOrg('dados'), agir, hd(async (req, res) => {
+    const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+    if (!s) throw new DadosError('Fonte não encontrada.', 404);
+    if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não está conectada a um ERP.');
+    await db.run("UPDATE data_sources SET credentials_enc = NULL, status = 'pendente', approved_by = NULL, approved_at = NULL WHERE id = $1 AND org_id = $2", [s.id, req.user.orgId]);
+    await audit({ ...actor(req), action: `desconectou o ERP ${s.system}`, entity: 'fonte', entityId: s.id, before: { status: s.status, connected: true }, after: { status: 'pendente', connected: false } });
+    res.json({ ok: true });
   }));
 
   // ---------- cargas ----------
@@ -362,7 +374,7 @@ export function registerDadosRoutes(app) {
       db.get("SELECT COUNT(*) AS n FROM data_pending p JOIN data_loads l ON l.id = p.load_id WHERE p.org_id = $1 AND p.status = 'aberta' AND l.status = 'pendente'", [req.user.orgId]),
       db.get("SELECT COUNT(*) AS n FROM data_loads WHERE org_id = $1 AND status = 'pendente'", [req.user.orgId]),
     ]);
-    const erp = await db.get("SELECT system, status, last_sync_at FROM data_sources WHERE org_id = $1 AND port = 'api' ORDER BY id LIMIT 1", [req.user.orgId]);
+    const erp = await db.get("SELECT system, status, last_sync_at FROM data_sources WHERE org_id = $1 AND port = 'api' AND credentials_enc IS NOT NULL ORDER BY id LIMIT 1", [req.user.orgId]);
     const map = await dePara(req.user.orgId);
     // Para a tela: o bloco de dados só aparece para quem tem o escopo do Financeiro (sem telas de 403).
     const esc = await escopoDe(req.user);

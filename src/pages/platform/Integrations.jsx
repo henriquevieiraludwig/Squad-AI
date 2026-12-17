@@ -79,7 +79,7 @@ export default function Integrations({ user, notify, refreshSummary }) {
       .then((m) => setErpProntos(Object.fromEntries(Object.entries(m.erps || {}).map(([k, v]) => [k, v.pronto]))))
       .catch(() => {});
     api('/data-sources')
-      .then((r) => setErpSources(r.sources.filter((x) => x.port === 'api')))
+      .then((r) => setErpSources(r.sources.filter((x) => x.port === 'api' && x.connected)))
       .catch(() => setErpSources([]));
   }, []);
 
