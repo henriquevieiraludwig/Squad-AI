@@ -8,8 +8,11 @@ import { handleInbound, appendMessage, runAgent, findOrCreateConversation } from
 import { describeSchedule } from './schedules.js';
 import { toPlainText } from '../shared/format.js';
 import { ACTION_BY_ID } from '../shared/catalog.js';
+import { registerErpSync } from './erp-sync.js';
 
 export function registerJobHandlers() {
+  // Leitura diária do ERP conectado (server/erp-sync.js).
+  registerErpSync();
   // Executa uma tarefa agendada: o agente recebe a instrução numa conversa só dessa tarefa (fica com o histórico).
   registerJob('tarefa_agendada', async ({ scheduleId }) => {
     const s = await db.get(

@@ -1,6 +1,6 @@
 // Adaptadores da porta "dado nativo": cada ERP sabe testar as credenciais e ler o mês como lançamentos
 // do PENN (a conversão fica em domain/erp.js). As rotas de server/routes/dados.js usam só esta interface.
-import { ERPS, vhsysParaLancamentos, omieParaLancamentos, doPeriodo, mesOmie } from '../../domain/erp.js';
+import { ERPS, vhsysParaLancamentos, omieParaLancamentos, doPeriodo, mesOmie, caixaDosSaldos, inadimplenciaVhsys } from '../../domain/erp.js';
 import * as vhsys from './vhsys.js';
 import * as omie from './omie.js';
 
@@ -18,6 +18,25 @@ export const ADAPTADORES = {
       const lido = await vhsys.lerFinanceiro(cred);
       const { lancamentos, ignorados } = vhsysParaLancamentos({ receitas: lido.receitas, despesas: lido.despesas, regime });
       return { lancamentos: doPeriodo(lancamentos, period), ignorados, completo: lido.completo };
+    },
+    // O VHSYS devolve todos os títulos de uma vez: uma leitura serve para todos os meses.
+    async lerTudo(cred, { regime }) {
+      const lido = await vhsys.lerFinanceiro(cred);
+      const { lancamentos, ignorados } = vhsysParaLancamentos({ receitas: lido.receitas, despesas: lido.despesas, regime });
+      return { lancamentos, ignorados, completo: lido.completo, receitas: lido.receitas };
+    },
+    // Fotos do dia: caixa (saldo das contas) e inadimplência (dos títulos a receber já lidos).
+    async fotos(cred, { receitas, hoje }) {
+      const fotos = {};
+      const inad = receitas ? inadimplenciaVhsys(receitas, hoje) : null;
+      if (inad) fotos.inadimplencia = { valor: inad.valor, percentual: inad.percentual, detalhe: inad };
+      try {
+        const caixa = caixaDosSaldos(await vhsys.lerSaldos(cred));
+        if (caixa.contas.length) fotos.caixa = { valor: caixa.valor, percentual: null, detalhe: caixa };
+      } catch (err) {
+        fotos.erroCaixa = err.message; // o saldo falhar não derruba a leitura dos títulos
+      }
+      return fotos;
     },
   },
   omie: {

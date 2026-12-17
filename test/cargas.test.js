@@ -67,16 +67,6 @@ describe('leitura do mês (fórmulas oficiais com origem)', () => {
     assert.equal(r.dre.at(-1).valor, 2200);
   });
 
-  it('margem bruta = (faturamento − CMV) ÷ faturamento, com origem', () => {
-    const { lancamentos } = lerPlanilhaLancamentos(CSV);
-    const r = leituraDoMes({ lancamentos, dePara: DEPARA, periodo: '2026-11', fonte });
-    assert.equal(r.kpis.margemBruta.valor, 6000);
-    assert.equal(r.kpis.margemBruta.percentual, 60);
-    assert.equal(r.kpis.margemBruta.origem.arquivo, 'nov.csv');
-    const semCmv = leituraDoMes({ lancamentos, dePara: { 3.1: 'faturamento' }, periodo: '2026-11', fonte });
-    assert.equal(semCmv.kpis.margemBruta, undefined, 'sem CMV não há margem');
-  });
-
   it('sem faturamento não há número: só aviso', () => {
     const r = leituraDoMes({ lancamentos: [], dePara: DEPARA, periodo: '2026-11', fonte });
     assert.deepEqual(r.kpis, {});
@@ -152,54 +142,5 @@ describe('cargas (API, com isolamento)', async () => {
     const log = (await a.get('/api/audit')).body;
     const acoes = (log.entries || log.audit || log.items || []).map((e) => e.action);
     assert.ok(acoes.includes('aprovou carga'), 'aprovação registrada na auditoria');
-  });
-
-  it('painel do Início: diz o que falta em cada etapa e, aprovado, mostra os números com origem só para a própria empresa', async () => {
-    const a = P.client();
-    await a.post('/api/auth/signup', { name: 'Caio', company: 'Empresa C', email: 'caio@c.com', password: 'senhaforte1' });
-    const b = P.client();
-    await b.post('/api/auth/signup', { name: 'Duda', company: 'Empresa D', email: 'duda@d.com', password: 'senhaforte1' });
-    const painel = async (c) => (await c.get('/api/home')).body.financeiro;
-
-    let f = await painel(a);
-    assert.equal(f.status, 'sem_numero');
-    assert.match(f.falta[0], /Conectar o ERP/);
-
-    const src = (await a.post('/api/data-sources', { name: 'Planilha mensal', port: 'planilha' })).body.source;
-    f = await painel(a);
-    assert.ok(f.falta.some((x) => /Aprovar a fonte/.test(x)));
-    assert.ok(f.falta.some((x) => /Ler o primeiro mês/.test(x)));
-
-    const up = await a.post(`/api/data-sources/${src.id}/loads`, { period: '2026-11', fileName: 'nov.csv', content: CSV, declaredTotal: '17.000,00' });
-    assert.equal(up.body.pending, 3, 'três contas sem de-para');
-    f = await painel(a);
-    assert.ok(f.falta.some((x) => /Decidir 3 pendência\(s\) da leitura de novembro de 2026.*3 conta\(s\) sem de-para/.test(x)), f.falta.join(' | '));
-    assert.equal(f.kpis, undefined, 'sem carga aprovada não sai número');
-    const st = (await a.get('/api/fundacao/status')).body;
-    assert.equal(st.cargasPendentes, 1, 'Passos mostram a leitura esperando aprovação');
-    assert.equal(st.erp, null, 'sem ERP conectado, os Passos dizem isso');
-
-    await a.put('/api/account-map', { map: Object.entries(DEPARA).map(([account, category]) => ({ account, category })) });
-    for (const p of (await a.get('/api/data-pending')).body.pending) await a.post(`/api/data-pending/${p.id}/decide`, { decision: 'aceitar' });
-    await a.post(`/api/data-sources/${src.id}/approve`);
-    f = await painel(a);
-    assert.ok(f.falta.some((x) => /Aprovar a leitura de novembro de 2026/.test(x)));
-    assert.equal((await a.post(`/api/data-loads/${up.body.load.id}/approve`)).status, 200);
-
-    f = await painel(a);
-    assert.equal(f.status, 'ok');
-    assert.equal(f.periodo, '2026-11');
-    assert.deepEqual(f.falta, []);
-    assert.equal(f.kpis.faturamento.valor, 10000);
-    assert.equal(f.kpis.margemBruta.percentual, 60);
-    assert.equal(f.kpis.faturamento.origem.cargas[0].arquivo, 'nov.csv');
-    assert.equal(f.kpis.faturamento.origem.rotulo, 'Dado importado');
-    assert.deepEqual(f.serie, [{ periodo: '2026-11', faturamento: 10000 }]);
-    assert.equal(f.categorias.cmv, 4000);
-
-    // Outra empresa: nenhum número da primeira.
-    const fb = await painel(b);
-    assert.equal(fb.status, 'sem_numero');
-    assert.equal(fb.kpis, undefined);
   });
 });

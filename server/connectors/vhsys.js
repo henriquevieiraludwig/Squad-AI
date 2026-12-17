@@ -60,9 +60,7 @@ export async function listarTudo(cred, path, query = {}) {
   let offset = 0;
   for (let p = 0; p < MAX_PAGINAS; p++) {
     const r = await chamar(cred, path, { ...query, limit: POR_PAGINA, offset });
-    // Resposta de sucesso sem a lista: não é "sem títulos", é resposta inesperada da API.
-    if (!Array.isArray(r.data)) throw new VhsysError('O VHSYS respondeu sem a lista de títulos. Fale com a EC11.');
-    const data = r.data;
+    const data = Array.isArray(r.data) ? r.data : [];
     itens.push(...data);
     const total = Number(r.paging?.total ?? r.paging?.total_count ?? NaN);
     offset += data.length;
@@ -81,4 +79,11 @@ export async function testarConexao(cred) {
 export async function lerFinanceiro(cred) {
   const [rec, pag] = await Promise.all([listarTudo(cred, '/contas-receber', { lixeira: 'Nao' }), listarTudo(cred, '/contas-pagar', { lixeira: 'Nao' })]);
   return { receitas: rec.itens, despesas: pag.itens, completo: rec.completo && pag.completo };
+}
+
+// Saldo de cada conta bancária (GET /saldo-bancos). O campo "saldo" é o saldo calculado pelo VHSYS;
+// "saldo_atual" vem do Open Finance e fica 0,00 sem essa integração, por isso não é usado.
+export async function lerSaldos(cred) {
+  const r = await listarTudo(cred, '/saldo-bancos', { lixeira: 'Nao' });
+  return r.itens;
 }

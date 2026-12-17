@@ -16,7 +16,6 @@ import { superioresDa } from '../superiores.js';
 import { sincronizarOrganograma } from './organograma.js';
 import { escopoDe, pessoaEditavel, ehDonoDoEscopo, tarefaVisivel, tarefaAgivel, filtroTarefasSql, conversasVisiveis, runVisivel, runNoEscopo, filtroRunsSql, veFinanceiro } from '../escopo.js';
 import { pode } from '../../domain/acesso.js';
-import { painelFinanceiro } from '../dados.js';
 
 const PENN_ROLE = [
   'Você é o PENN, o interlocutor único do dono e da equipe. Recebe a pergunta, consulta quem sabe (os gestores de IA da empresa, com a ferramenta passar_tarefa), aponta contradições e responde uma vez só.',
@@ -474,11 +473,9 @@ export function registerPennRoutes(app) {
     const fr = await filtroRunsSql(req.user, esc, 2);
     const RUN_SELECT = `SELECT r.id, r.action_id, r.input, r.requested_at, r.conversation_id, a.name AS agent_name, a.area AS agent_area, a.gestor AS agent_gestor
       FROM action_runs r LEFT JOIN agents a ON a.id = r.agent_id`;
-    const [runs, rows, financeiro] = await Promise.all([
+    const [runs, rows] = await Promise.all([
       can(req.user, 'aprovar') ? db.all(`${RUN_SELECT} WHERE r.org_id = $1 AND r.status = 'pendente' ${fr ? `AND ${fr.sql}` : ''} ORDER BY r.id DESC LIMIT 20`, [o, ...(fr ? fr.params : [])]) : [],
       db.all(`${TASK_SELECT} WHERE t.org_id = $1 AND t.state < 6 ${filtro} ORDER BY t.due_date ASC LIMIT 200`, [o, ...fParams]),
-      // Números do negócio: só com a capacidade 'financeiro' e registros na área (veFinanceiro); sem isso, nada sai.
-      veFinanceiro(req.user, esc).then((ve) => (ve ? painelFinanceiro(o) : null)),
     ]);
     await refreshByDate(rows);
     const tasks = rows.map((r) => view(r, req.user, esc));
@@ -533,7 +530,6 @@ export function registerPennRoutes(app) {
       posicao: esc.posicao,
       minhasAreas: Object.keys(esc.nivel).filter((a) => pode(esc, a, 'registros')),
       reports,
-      financeiro,
       waiting,
       overdue: tasks.filter((t) => t.escalation.daysLate > 0 && t.state < 5),
       today: tasks.filter((t) => t.dueDate === todayStr && t.state < 5),

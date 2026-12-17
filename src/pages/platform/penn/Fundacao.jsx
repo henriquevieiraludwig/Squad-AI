@@ -38,7 +38,7 @@ export default function Fundacao({ user, notify }) {
       text: d.st.pendenciasAbertas
         ? `${d.st.pendenciasAbertas} pendência(s) aguardando decisão`
         : d.st.cargasPendentes
-          ? `${d.st.cargasPendentes} leitura(s) esperando aprovação em Dados, abaixo`
+          ? `${d.st.cargasPendentes} mês(es) com diferença para decidir em Dados, abaixo`
           : 'Período e total conferidos antes de liberar relatórios',
       status: <Pill tone={d.st.travas.fonte ? 'ok' : 'warn'}>{d.st.travas.fonte ? 'Feito' : 'Falta'}</Pill>,
     },
@@ -46,8 +46,8 @@ export default function Fundacao({ user, notify }) {
       title: 'ERP conectado',
       text: !d.st.erp
         ? 'Nenhum ERP conectado. Conecte em Dados, abaixo, ou use a planilha padronizada.'
-        : `${d.st.erp.sistema} conectado${d.st.erp.aprovado ? ' e aprovado' : '; falta aprovar a fonte em Dados, abaixo'}${d.st.erp.ultimaLeitura ? ' · já leu pelo menos um mês' : ' · nenhum mês lido ainda'}`,
-      status: <Pill tone={!d.st.erp ? 'neutral' : d.st.erp.aprovado ? 'ok' : 'warn'}>{!d.st.erp ? 'Não conectado' : d.st.erp.aprovado ? 'Conectado' : 'Falta aprovar'}</Pill>,
+        : `${d.st.erp.sistema} conectado${d.st.erp.ultimaLeitura ? ' · lido sozinho todo dia' : ' · primeira leitura em andamento'}`,
+      status: <Pill tone={!d.st.erp ? 'neutral' : d.st.erp.aprovado ? 'ok' : 'warn'}>{!d.st.erp ? 'Não conectado' : d.st.erp.aprovado ? 'Conectado' : 'Lendo'}</Pill>,
     },
   ];
 

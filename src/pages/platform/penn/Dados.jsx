@@ -124,30 +124,36 @@ export default function Dados({ user, notify, onChange, podeAgir = true }) {
         </details>
       </section>
 
-      <ErpPanel model={model} sources={sources} admin={admin} approver={approver} busy={busy} run={run} notify={notify} />
+      <ErpPanel model={model} sources={sources} admin={admin} busy={busy} run={run} notify={notify} />
 
       <section className="panel">
         <div className="panel-head">
           <h2>De-para do plano de contas</h2>
           <Pill tone={map.some((x) => x.account) ? 'ok' : 'gold'}>{map.filter((x) => x.account).length} conta(s)</Pill>
         </div>
-        <p className="muted">Cada conta da planilha aponta para uma categoria das fórmulas. Conta fora do de-para vira pendência na carga.</p>
+        <p className="muted">
+          Cada conta aponta para uma categoria das fórmulas. Conta fora do de-para vira pendência na carga. Conta nova do ERP entra classificada pelo nome (marcada como automática): confira e
+          corrija se precisar; os painéis usam a categoria na hora.
+        </p>
         <div className="pdepara">
           {map.map((row, i) => (
             <div key={i} className="pdepara-row">
               <input className="input" aria-label={`Conta ${i + 1}`} placeholder="Conta (ex.: 3.1.01)" value={row.account} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, account: e.target.value } : x)))} />
-              <Select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}>
+              <Select className="input" aria-label={`Categoria da conta ${i + 1}`} value={row.category} disabled={!admin} onChange={(e) => setMap((m) => m.map((x, j) => (j === i ? { ...x, category: e.target.value, auto: false } : x)))}>
                 {Object.entries(model.categorias).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
                 ))}
               </Select>
-              {admin && (
-                <button type="button" className="btn btn-ghost btn-sm" aria-label={`Tirar a conta ${i + 1}`} onClick={() => setMap((m) => m.filter((_, j) => j !== i))}>
-                  Tirar
-                </button>
-              )}
+              <span className="pdepara-end">
+                {row.auto && <Pill tone="gold">automática · revise</Pill>}
+                {admin && (
+                  <button type="button" className="btn btn-ghost btn-sm" aria-label={`Tirar a conta ${i + 1}`} onClick={() => setMap((m) => m.filter((_, j) => j !== i))}>
+                    Tirar
+                  </button>
+                )}
+              </span>
             </div>
           ))}
         </div>
@@ -300,35 +306,14 @@ const AJUDA_ERP = {
 };
 
 // Porta "dado nativo": ERP da empresa. Os tokens vão direto para o cofre (criptografados) e nunca voltam à tela.
-function ErpPanel({ model, sources, admin, approver, busy, run, notify }) {
+function ErpPanel({ model, sources, admin, busy, run, notify }) {
   const erps = model.erps || {};
   const regimes = model.regimes || {};
   const fonte = sources.find((s) => s.port === 'api' && s.connected);
   const [erp, setErp] = useState('vhsys');
   const [cred, setCred] = useState({ accessToken: '', secretToken: '', regime: 'competencia' });
   const [period, setPeriod] = useState(mesAnterior());
-  // Contas que a leitura trouxe sem de-para: a pessoa escolhe a categoria de cada uma antes de aprovar.
-  const [faltaDePara, setFaltaDePara] = useState(null);
-  const [escolhas, setEscolhas] = useState({});
   const def = erps[erp];
-  const categorias = model.categorias || {};
-
-  // Botão "Ler e aprovar": aprova a fonte, lê o mês e aprova a leitura; para quando falta decisão da pessoa.
-  const carregar = (dePara = []) =>
-    run(async () => {
-      const r = await api(`/data-sources/${fonte.id}/carregar`, { method: 'POST', body: { period, dePara } });
-      if (r.status === 'aprovada') {
-        setFaltaDePara(null);
-        setEscolhas({});
-        notify?.(`Leitura de ${r.period} aprovada: ${r.entries} lançamento(s). O Início já mostra os números.`);
-      } else if (r.status === 'falta_de_para') {
-        setFaltaDePara({ period: r.period, contas: r.semDePara });
-        notify?.(`${r.semDePara.length} conta(s) do ${fonte.system} sem de-para. Escolha a categoria de cada uma e confirme.`);
-      } else {
-        setFaltaDePara(null);
-        notify?.(`A leitura de ${r.period} mudou desde a última aprovada. Decida as pendências abaixo e aprove a carga.`);
-      }
-    });
 
   return (
     <section className="panel">
@@ -340,92 +325,60 @@ function ErpPanel({ model, sources, admin, approver, busy, run, notify }) {
         <>
           <p className="muted">
             {fonte.system} conectado · regime {String(fonte.regimeLabel || '').toLowerCase()}
-            {fonte.lastSyncAt ? ` · última leitura em ${formatDate(fonte.lastSyncAt)}` : ' · ainda sem leitura'}. A leitura do mês vira uma carga e passa pela mesma auditoria da planilha.
+            {fonte.lastSyncAt ? ` · última leitura em ${formatDate(fonte.lastSyncAt)}` : ' · primeira leitura em andamento'}. O PENN lê o {fonte.system} sozinho todo dia (os últimos 12 meses e o mês corrente) e atualiza os
+            painéis sem precisar de aprovação. Mês aberto acompanha o ERP; mês já fechado que mudar no ERP vira pendência aqui.
           </p>
+          {fonte.syncError && (
+            <p className="form-error" role="alert">
+              A última leitura falhou: {fonte.syncError} Os números anteriores continuam valendo.
+            </p>
+          )}
           {admin && (
-            <div className="pdados-actions">
+            <div className="pdados-actions perp-actions">
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: {} });
+                    const atualizados = (r.periodos || []).filter((x) => x.status === 'aprovada').length;
+                    const esperando = (r.periodos || []).filter((x) => x.status === 'pendente').length;
+                    notify?.(
+                      `${r.titulos} título(s) lidos do ${fonte.system}. ${atualizados ? `${atualizados} mês(es) atualizado(s)` : 'Nada mudou'}${esperando ? `; ${esperando} mês(es) com diferença para decidir` : ''}.`,
+                    );
+                  })
+                }
+              >
+                Ler agora
+              </button>
+              <form
+                className="perp-reler"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(async () => {
+                    const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: { period } });
+                    notify?.(r.pending ? `${r.titulos} título(s) de ${period}, com ${r.pending} pendência(s) para decidir.` : `${r.titulos} título(s) de ${period} lidos e atualizados.`);
+                  });
+                }}
+              >
+                <input className="input" type="month" aria-label="Mês para reler" required value={period} onChange={(e) => setPeriod(e.target.value)} />
+                <button type="submit" className="btn btn-secondary" disabled={busy}>
+                  Reler só este mês
+                </button>
+              </form>
+              <button
+                type="button"
+                className="btn btn-secondary"
                 disabled={busy}
                 onClick={() => {
-                  if (!window.confirm(`Desconectar o ${fonte.system}? Os tokens são apagados. O histórico de leituras fica guardado, mas os números do financeiro deixam de sair até você reconectar e aprovar a fonte.`)) return;
+                  if (!window.confirm(`Desconectar o ${fonte.system}? Os tokens são apagados e a leitura diária para. O histórico fica, mas os números do financeiro deixam de sair até você reconectar.`)) return;
                   run(() => api(`/data-sources/${fonte.id}/desconectar`, { method: 'POST' }), `${fonte.system} desconectado.`);
                 }}
               >
-                Desconectar o {fonte.system}
+                Desconectar
               </button>
             </div>
-          )}
-          {admin && (
-            <form
-              className="pcarga"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (approver) return carregar();
-                run(async () => {
-                  const r = await api(`/data-sources/${fonte.id}/sync`, { method: 'POST', body: { period } });
-                  notify?.(r.pending ? `${r.titulos} título(s) lidos do ${fonte.system}, com ${r.pending} pendência(s) para decidir.` : `${r.titulos} título(s) lidos do ${fonte.system}, sem pendências. Falta aprovar.`);
-                });
-              }}
-            >
-              <label className="field">
-                <span className="field-label">Mês</span>
-                <input
-                  className="input"
-                  type="month"
-                  required
-                  value={period}
-                  onChange={(e) => {
-                    setPeriod(e.target.value);
-                    setFaltaDePara(null);
-                  }}
-                />
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {approver ? `Ler e aprovar o mês do ${fonte.system}` : `Ler o mês do ${fonte.system}`}
-              </button>
-              {fonte.status !== 'aprovada' && !approver && (
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api(`/data-sources/${fonte.id}/approve`, { method: 'POST' }), 'Fonte aprovada.')}>
-                  Aprovar a fonte
-                </button>
-              )}
-            </form>
-          )}
-          {faltaDePara && (
-            <form
-              className="pdepara-erp"
-              onSubmit={(e) => {
-                e.preventDefault();
-                carregar(faltaDePara.contas.map((c) => ({ account: c.conta, category: escolhas[c.conta] })));
-              }}
-            >
-              <p className="muted">
-                Estas contas do {fonte.system} ainda não apontam para nenhuma categoria. Escolha a de cada uma: é isso que diz se o valor entra no faturamento, no CMV ou no custo fixo.
-              </p>
-              <ul>
-                {faltaDePara.contas.map((c) => (
-                  <li key={c.conta}>
-                    <span>
-                      {c.conta} <small className="muted">{brl(c.valor)} em {faltaDePara.period}</small>
-                    </span>
-                    <Select className="input" required aria-label={`Categoria de ${c.conta}`} value={escolhas[c.conta] || ''} onChange={(e) => setEscolhas((x) => ({ ...x, [c.conta]: e.target.value }))}>
-                      <option value="" disabled>
-                        Escolha a categoria
-                      </option>
-                      {Object.entries(categorias).map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                    </Select>
-                  </li>
-                ))}
-              </ul>
-              <button type="submit" className="btn btn-primary" disabled={busy || faltaDePara.contas.some((c) => !escolhas[c.conta])}>
-                Salvar o de-para e aprovar
-              </button>
-            </form>
           )}
         </>
       ) : (
@@ -448,7 +401,7 @@ function ErpPanel({ model, sources, admin, approver, busy, run, notify }) {
                 run(async () => {
                   await api('/data-sources', { method: 'POST', body: { name: def.label, port: 'api', erp, ...cred } });
                   setCred((c) => ({ ...c, accessToken: '', secretToken: '' }));
-                }, `${def.label} conectado. Leia o primeiro mês.`);
+                }, `${def.label} conectado. O PENN já está lendo os últimos 12 meses; os painéis se preenchem em instantes.`);
               }}
             >
               {def.campos.map((c) => (

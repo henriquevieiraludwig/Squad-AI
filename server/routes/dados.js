@@ -8,8 +8,10 @@ import { pode } from '../../domain/acesso.js';
 import { can } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
-import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../../domain/cargas.js';
-import { dePara, toLanc, fonteLiberada, mapaCompleto, leituraFinanceira } from '../dados.js';
+import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga } from '../../domain/cargas.js';
+import { dePara, fonteLiberada, mapaCompleto, leituraFinanceira, gravarCarga, aprovarCarga, painelFinanceiro } from '../dados.js';
+import { enqueue } from '../jobs.js';
+import { sincronizarFonte } from '../erp-sync.js';
 import { ERPS, REGIMES, erpLiberado } from '../../domain/erp.js';
 
 const liberado = (id) => erpLiberado(id, process.env.PENN_ERPS_LIBERADOS);
@@ -37,31 +39,8 @@ const hd = (fn) =>
     }
   });
 
-const sourceView = (r) => ({ id: r.id, name: r.name, port: r.port, portLabel: PORTAS[r.port]?.label, system: r.system, status: r.status, approvedAt: r.approved_at, createdAt: r.created_at, regime: r.regime, regimeLabel: REGIMES[r.regime], connected: Boolean(r.credentials_enc), lastSyncAt: r.last_sync_at });
+const sourceView = (r) => ({ id: r.id, name: r.name, port: r.port, portLabel: PORTAS[r.port]?.label, system: r.system, status: r.status, approvedAt: r.approved_at, createdAt: r.created_at, regime: r.regime, regimeLabel: REGIMES[r.regime], connected: Boolean(r.credentials_enc), lastSyncAt: r.last_sync_at, syncError: r.sync_error || null, automatica: r.port === 'api' && Boolean(r.credentials_enc) });
 
-// Grava uma carga já convertida em lançamentos: compara com a última carga aprovada do mesmo período e
-// guarda as pendências. Vale para a planilha e para o ERP; nada substitui o valor antigo sozinho (RN-08).
-async function gravarCarga(req, s, { period, lancamentos, erros, auditoria, fileName, original }) {
-  const validos = lancamentos.filter((x) => x.data.startsWith(period));
-  const prev = await db.get("SELECT id FROM data_loads WHERE org_id = $1 AND source_id = $2 AND period = $3 AND status = 'aprovada' ORDER BY approved_at DESC LIMIT 1", [req.user.orgId, s.id, period]);
-  let pendencias = auditoria.pendencias;
-  if (prev) {
-    const anteriores = (await db.all('SELECT * FROM entries WHERE load_id = $1 AND active', [prev.id])).map(toLanc);
-    pendencias = [...pendencias, ...compararCargas(anteriores, validos)];
-  }
-  const load = await db.tx(async (t) => {
-    const l = await t.get(
-      `INSERT INTO data_loads (org_id, source_id, period, file_name, original, declared_total, computed_total, by_center, row_errors, rows, previous_load_id, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-      [req.user.orgId, s.id, period, fileName, original, auditoria.totalInformado, auditoria.total, json(auditoria.porCentro), json(erros.slice(0, 200)), json(validos), prev?.id || null, req.user.id],
-    );
-    for (const p of pendencias) {
-      await t.run('INSERT INTO data_pending (org_id, load_id, kind, key, previous_value, new_value, difference, text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [req.user.orgId, l.id, p.tipo, p.chave, p.valorAnterior, p.valorNovo, p.diferenca, p.texto]);
-    }
-    return l;
-  });
-  return { load, pendencias };
-}
 const loadView = (r) => ({
   id: r.id,
   sourceId: r.source_id,
@@ -114,22 +93,25 @@ export function registerDadosRoutes(app) {
   );
 
   app.get('/api/account-map', requireOrg(), ler, hd(async (req, res) => {
-    const rows = await db.all('SELECT account, category, label FROM account_map WHERE org_id = $1 ORDER BY account', [req.user.orgId]);
+    const rows = await db.all('SELECT account, category, label, auto FROM account_map WHERE org_id = $1 ORDER BY account', [req.user.orgId]);
     res.json({ map: rows, categorias: CATEGORIAS });
   }));
 
   app.put('/api/account-map', requireOrg('dados'), agir, hd(async (req, res) => {
     const items = Array.isArray(req.body?.map) ? req.body.map.slice(0, 2000) : null;
     if (!items) throw new DadosError('Envie a lista do de-para.');
-    const clean2 = items.map((x) => ({ account: clean(x.account, 60), category: clean(x.category, 30), label: clean(x.label, 120) })).filter((x) => x.account);
+    const clean2 = items.map((x) => ({ account: clean(x.account, 60), category: clean(x.category, 30), label: clean(x.label, 120), auto: x.auto === true })).filter((x) => x.account);
     const bad = clean2.find((x) => !(x.category in CATEGORIAS));
     if (bad) throw new DadosError(`Categoria inválida para a conta ${bad.account}.`);
-    const before = await db.all('SELECT account, category FROM account_map WHERE org_id = $1', [req.user.orgId]);
+    const before = await db.all('SELECT account, category, auto FROM account_map WHERE org_id = $1', [req.user.orgId]);
+    // Classificação automática do ERP segue marcada para revisão só se ninguém mudou a categoria.
+    const antes = Object.fromEntries(before.map((b) => [b.account, b]));
+    for (const x of clean2) x.auto = x.auto && antes[x.account]?.auto === true && antes[x.account].category === x.category;
     await db.tx(async (t) => {
       await t.run('DELETE FROM account_map WHERE org_id = $1', [req.user.orgId]);
-      for (const x of clean2) await t.run('INSERT INTO account_map (org_id, account, category, label) VALUES ($1, $2, $3, $4) ON CONFLICT (org_id, account) DO UPDATE SET category = EXCLUDED.category, label = EXCLUDED.label', [req.user.orgId, x.account, x.category, x.label]);
+      for (const x of clean2) await t.run('INSERT INTO account_map (org_id, account, category, label, auto) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (org_id, account) DO UPDATE SET category = EXCLUDED.category, label = EXCLUDED.label, auto = EXCLUDED.auto', [req.user.orgId, x.account, x.category, x.label, x.auto]);
     });
-    await audit({ ...actor(req), action: 'atualizou o de-para', entity: 'de_para', before, after: clean2.map(({ account, category }) => ({ account, category })) });
+    await audit({ ...actor(req), action: 'atualizou o de-para', entity: 'de_para', before: before.map(({ account, category }) => ({ account, category })), after: clean2.map(({ account, category }) => ({ account, category })) });
     res.json({ map: clean2 });
   }));
 
@@ -161,6 +143,9 @@ export function registerDadosRoutes(app) {
         ? await db.get('UPDATE data_sources SET name = $3, system = $4, credentials_enc = $5, regime = $6 WHERE id = $1 AND org_id = $2 RETURNING *', [antiga.id, req.user.orgId, name, def.label, encrypt(testada), regime])
         : await db.get('INSERT INTO data_sources (org_id, name, port, system, credentials_enc, regime) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [req.user.orgId, name, 'api', def.label, encrypt(testada), regime]);
       await audit({ ...actor(req), action: antiga ? `reconectou o ERP ${def.label}` : `conectou o ERP ${def.label}`, entity: 'fonte', entityId: r.id, after: { name, regime } });
+      // Conectado, o PENN lê sozinho: os últimos 12 meses agora e depois todo dia (server/erp-sync.js).
+      await db.run('UPDATE data_sources SET sync_attempt_at = now() WHERE id = $1', [r.id]);
+      await enqueue('erp_sync', { sourceId: r.id });
       return res.status(201).json({ source: sourceView(r) });
     }
     if (port === 'pdf') throw new DadosError('A porta PDF chega com o serviço de leitura (OCR) escolhido na T-003. Use a planilha padronizada.');
@@ -177,8 +162,9 @@ export function registerDadosRoutes(app) {
     res.json({ source: sourceView(r) });
   }));
 
-  // Desconectar o ERP: apaga os tokens do cofre. O histórico (cargas, lançamentos e auditoria) fica. Sem conexão a
-  // fonte volta a "pendente", então os números do financeiro que dependiam dela deixam de sair até reconectar e aprovar.
+  // Desconectar o ERP: apaga os tokens do cofre e para a leitura diária (server/erp-sync.js só lê fonte com tokens).
+  // O histórico (cargas, lançamentos e auditoria) fica. Sem conexão a fonte volta a "pendente", então os números
+  // que dependiam dela deixam de sair; reconectar dispara a leitura, que aprova a fonte de novo.
   app.post('/api/data-sources/:id/desconectar', requireOrg('dados'), agir, hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
@@ -212,119 +198,51 @@ export function registerDadosRoutes(app) {
     if (content.length > MAX_ARQUIVO) throw new DadosError('O arquivo passa de 2 MB. Divida por período.');
     const { lancamentos, erros } = lerPlanilhaLancamentos(content);
     const auditoria = auditarCarga({ lancamentos, periodo: period, totalInformado: req.body?.declaredTotal, dePara: await dePara(req.user.orgId) });
-    const { load, pendencias } = await gravarCarga(req, s, { period, lancamentos, erros, auditoria, fileName: clean(req.body?.fileName, 160) || 'planilha.csv', original: content });
+    const { load, pendencias } = await gravarCarga({ orgId: req.user.orgId, userId: req.user.id, source: s, period, lancamentos, erros, auditoria, fileName: clean(req.body?.fileName, 160) || 'planilha.csv', original: content });
     await audit({ ...actor(req), action: 'enviou carga', entity: 'carga', entityId: load.id, after: { period, fileName: load.file_name, total: auditoria.total, pendencias: pendencias.length } });
     res.status(201).json({ load: loadView({ ...load, source_name: s.name, port: s.port, pending_open: pendencias.length }), pending: pendencias.length, rowErrors: erros });
   }));
 
-  // Porta "dado nativo": lê o financeiro do ERP, converte em lançamentos (domain/erp.js) e grava como carga.
-  // A carga passa pela mesma auditoria e espera aprovação, como a planilha.
+  // Porta "dado nativo": "ler agora" do ERP. A mesma leitura roda sozinha todo dia (server/erp-sync.js).
+  // Sem período, lê os últimos 12 meses e o corrente; com período, só aquele mês.
   app.post('/api/data-sources/:id/sync', requireOrg('dados'), agir, hd(async (req, res) => {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
-    const period = checarPeriodo(clean(req.body?.period, 7));
-    const { load, pendencias, titulos } = await lerMesDoErp(req, s, period);
-    res.status(201).json({ load: loadView({ ...load, source_name: s.name, port: s.port, pending_open: pendencias.length }), pending: pendencias.length, titulos });
+    const period = req.body?.period ? checarPeriodo(clean(req.body.period, 7)) : null;
+    if (!erpDaFonte(s)) throw new DadosError(`A leitura do ${s.system} ainda não está ligada.`);
+    let r;
+    try {
+      r = await sincronizarFonte(s.id, { periodos: period ? [period] : null, userId: req.user.id, actorLabel: req.user.name });
+    } catch (err) {
+      await db.run('UPDATE data_sources SET sync_error = $2 WHERE id = $1', [s.id, String(err.message).slice(0, 300)]);
+      throw err;
+    }
+    if (r.emCurso) throw new DadosError(`O PENN já está lendo o ${s.system} agora. Espere alguns instantes.`, 409);
+    if (period && !r.titulos) throw new DadosError(`O ${s.system} não tem títulos em ${period} pelo regime de ${REGIMES[s.regime].toLowerCase()}.`);
+    const um = period ? r.periodos.find((x) => x.period === period) : null;
+    const load = um?.loadId ? await db.get('SELECT l.*, s.name AS source_name, s.port FROM data_loads l JOIN data_sources s ON s.id = l.source_id WHERE l.id = $1', [um.loadId]) : null;
+    res.status(201).json({
+      periodos: r.periodos,
+      titulos: r.titulos,
+      contasClassificadas: r.contasNovas.length,
+      load: load ? loadView({ ...load, pending_open: um.pendencias ?? 0 }) : null,
+      pending: r.periodos.reduce((t, x) => t + (x.status === 'pendente' ? x.pendencias || 0 : 0), 0),
+    });
   }));
-
-  // Botão "Ler e aprovar o mês" (ERP): aprova a fonte, lê o mês (ou usa a leitura pendente do mesmo mês), grava o
-  // de-para que a pessoa escolheu agora, confirma as pendências de de-para já resolvidas e aprova a carga, numa ação.
-  // Para e devolve o que falta quando há conta sem de-para ou diferença contra a leitura já aprovada (RN-08):
-  // essas decisões continuam da pessoa. Exige as duas capacidades da matriz: enviar dados e aprovar.
-  app.post('/api/data-sources/:id/carregar', requireOrg('dados'), agir, hd(async (req, res) => {
-    if (!can(req.user, 'aprovar')) throw new DadosError('Ler e aprovar numa ação só exige também a permissão de aprovar. Use "Ler o mês" e peça a aprovação.', 403);
-    const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
-    if (!s) throw new DadosError('Fonte não encontrada.', 404);
-    if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não é um ERP conectado.');
-    const period = checarPeriodo(clean(req.body?.period, 7));
-
-    // De-para escolhido agora (só as contas enviadas; o resto do de-para fica como está).
-    const novos = (Array.isArray(req.body?.dePara) ? req.body.dePara.slice(0, 500) : [])
-      .map((x) => ({ account: clean(x.account, 60), category: clean(x.category, 30) }))
-      .filter((x) => x.account && x.category);
-    const bad = novos.find((x) => !(x.category in CATEGORIAS));
-    if (bad) throw new DadosError(`Categoria inválida para a conta ${bad.account}.`);
-    if (novos.length) {
-      await db.tx(async (t) => {
-        for (const x of novos) await t.run('INSERT INTO account_map (org_id, account, category) VALUES ($1, $2, $3) ON CONFLICT (org_id, account) DO UPDATE SET category = EXCLUDED.category', [req.user.orgId, x.account, x.category]);
-      });
-      await audit({ ...actor(req), action: 'atualizou o de-para', entity: 'de_para', after: novos });
-    }
-
-    if (s.status !== 'aprovada') {
-      await db.run("UPDATE data_sources SET status = 'aprovada', approved_by = $3, approved_at = now() WHERE id = $1 AND org_id = $2", [s.id, req.user.orgId, req.user.id]);
-      await audit({ ...actor(req), action: 'aprovou fonte de dados', entity: 'fonte', entityId: s.id, before: { status: s.status }, after: { status: 'aprovada' } });
-    }
-
-    let load = await db.get("SELECT * FROM data_loads WHERE org_id = $1 AND source_id = $2 AND period = $3 AND status = 'pendente' ORDER BY id DESC LIMIT 1", [req.user.orgId, s.id, period]);
-    let titulos = null;
-    if (!load) ({ load, titulos } = await lerMesDoErp(req, s, period));
-
-    const map = await dePara(req.user.orgId);
-    const abertas = await db.all("SELECT * FROM data_pending WHERE load_id = $1 AND status = 'aberta' ORDER BY id", [load.id]);
-    for (const p of abertas.filter((x) => x.kind === 'de_para' && map[x.key])) {
-      await db.run("UPDATE data_pending SET status = 'decidida', decision = 'aceitar', decided_by = $2, decided_at = now() WHERE id = $1", [p.id, req.user.id]);
-      await audit({ ...actor(req), action: 'decidiu pendência de dado', entity: 'pendencia', entityId: p.id, before: { status: 'aberta' }, after: { status: 'decidida', decision: 'aceitar', categoria: map[p.key] } });
-    }
-    const restam = abertas.filter((x) => !(x.kind === 'de_para' && map[x.key]));
-    if (restam.length) {
-      const semDePara = restam.filter((x) => x.kind === 'de_para').map((x) => ({ conta: x.key, valor: num(x.new_value) }));
-      const outras = restam.filter((x) => x.kind !== 'de_para').map((x) => ({ id: x.id, tipo: x.kind, texto: x.text }));
-      return res.json({ status: semDePara.length ? 'falta_de_para' : 'falta_decidir', loadId: load.id, period, titulos, semDePara, outras });
-    }
-    const entries = await aprovarCarga(req, load);
-    res.json({ status: 'aprovada', loadId: load.id, period, titulos, entries });
-  }));
-
-  async function lerMesDoErp(req, s, period) {
-    const erp = erpDaFonte(s);
-    if (!erp || !ADAPTADORES[erp]) throw new DadosError(`A leitura do ${s.system} ainda não está ligada.`);
-    // Token renovado no meio da leitura é gravado na hora: o ERP pode descartar o anterior.
-    const gravar = (novo) => db.run('UPDATE data_sources SET credentials_enc = $3 WHERE id = $1 AND org_id = $2', [s.id, req.user.orgId, encrypt(novo)]);
-    const lido = await ADAPTADORES[erp].ler(decrypt(s.credentials_enc), { period, regime: s.regime }, gravar);
-    const { ignorados } = lido;
-    const doMes = lido.lancamentos;
-    if (!doMes.length) throw new DadosError(`O ${s.system} não tem títulos em ${period} pelo regime de ${REGIMES[s.regime].toLowerCase()}.`);
-    // Dado nativo: o total de referência é a soma do próprio ERP; a auditoria confere centros e de-para.
-    const total = Math.round(doMes.reduce((t, x) => t + x.valor, 0) * 100) / 100;
-    const auditoria = auditarCarga({ lancamentos: doMes, periodo: period, totalInformado: String(total).replace('.', ','), dePara: await dePara(req.user.orgId) });
-    const erros = lido.completo ? [] : [{ linha: 0, erro: 'O ERP tem mais de 20 mil títulos; a leitura parou no limite. Fale com a EC11.' }];
-    const original = JSON.stringify({ erp: s.system, regime: s.regime, periodo: period, titulos: doMes.length, ignorados: ignorados.length });
-    const { load, pendencias } = await gravarCarga(req, s, { period, lancamentos: doMes, erros, auditoria, fileName: `${s.system} ${period}`, original });
-    await db.run('UPDATE data_sources SET last_sync_at = now() WHERE id = $1 AND org_id = $2', [s.id, req.user.orgId]);
-    await audit({ ...actor(req), action: `sincronizou o ${s.system}`, entity: 'carga', entityId: load.id, after: { period, total: auditoria.total, titulos: doMes.length, pendencias: pendencias.length } });
-    return { load, pendencias, titulos: doMes.length };
-  }
 
   // Aprovar a carga: só com as pendências decididas. Libera a trava de fonte e passa a valer no financeiro.
   app.post('/api/data-loads/:id/approve', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const l = await db.get('SELECT * FROM data_loads WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!l) throw new DadosError('Carga não encontrada.', 404);
     if (l.status !== 'pendente') throw new DadosError('Esta carga já foi decidida.');
-    const entries = await aprovarCarga(req, l);
-    res.json({ ok: true, entries });
-  }));
-
-  // Aprovação da carga (rota de aprovação e botão "Ler e aprovar"): só com a fonte aprovada e as pendências decididas.
-  async function aprovarCarga(req, l) {
-    const src = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [l.source_id, req.user.orgId]);
+    const src = await db.get('SELECT * FROM data_sources WHERE id = $1', [l.source_id]);
     if (src.status !== 'aprovada') throw new DadosError('Aprove a fonte de dados antes da carga.');
-    const pend = (await db.all('SELECT * FROM data_pending WHERE load_id = $1', [l.id])).map((p) => ({ tipo: p.kind, chave: p.key, status: p.status, decisao: p.decision }));
-    const gate = podeAprovar(pend);
-    if (!gate.ok) throw new DadosError(gate.motivo);
-    const anteriores = l.previous_load_id ? (await db.all('SELECT * FROM entries WHERE load_id = $1 AND active', [l.previous_load_id])).map(toLanc) : [];
-    const efetivos = lancamentosEfetivos({ novos: l.rows, anteriores, pendencias: pend });
-    await db.tx(async (t) => {
-      await t.run('UPDATE entries SET active = false WHERE org_id = $1 AND source_id = $2 AND period = $3 AND active', [l.org_id, l.source_id, l.period]);
-      for (const x of efetivos) {
-        await t.run('INSERT INTO entries (org_id, load_id, source_id, period, entry_date, account, cost_center, amount, description, port) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [l.org_id, l.id, l.source_id, l.period, x.data, x.conta, x.centroCusto, x.valor, x.descricao || '', src.port]);
-      }
-      await t.run("UPDATE data_loads SET status = 'aprovada', approved_by = $2, approved_at = now() WHERE id = $1", [l.id, req.user.id]);
-    });
-    await audit({ ...actor(req), action: 'aprovou carga', entity: 'carga', entityId: l.id, before: { status: 'pendente' }, after: { status: 'aprovada', period: l.period, lancamentos: efetivos.length } });
-    return efetivos.length;
-  }
+    const r = await aprovarCarga(l, req.user.id);
+    if (!r.ok) throw new DadosError(r.motivo);
+    await audit({ ...actor(req), action: 'aprovou carga', entity: 'carga', entityId: l.id, before: { status: 'pendente' }, after: { status: 'aprovada', period: l.period, lancamentos: r.entries } });
+    res.json({ ok: true, entries: r.entries });
+  }));
 
   app.post('/api/data-loads/:id/reject', requireOrg('aprovar'), agir, hd(async (req, res) => {
     const reason = clean(req.body?.reason, 300);
@@ -401,6 +319,12 @@ export function registerDadosRoutes(app) {
     const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : periodoAtual();
     const r = await leituraFinanceira(req.user.orgId, period);
     res.json({ status: r.status, periodo: r.periodo, dre: r.dre, origem: r.origem, avisos: r.avisos });
+  }));
+
+  // Painel do Início: indicadores e gráficos do financeiro, cada número com a origem.
+  app.get('/api/finance/painel', requireOrg('financeiro'), ler, hd(async (req, res) => {
+    const period = req.query.period ? checarPeriodo(clean(req.query.period, 7)) : null;
+    res.json(await painelFinanceiro(req.user.orgId, { period }));
   }));
 
   // Períodos com carga aprovada (para o seletor do painel).
