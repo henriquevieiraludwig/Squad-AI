@@ -1,6 +1,6 @@
 // Leitura financeira do mês a partir dos lançamentos efetivos e do de-para (Onda 3).
 // Usa só as fórmulas oficiais de domain/formulas.js; cada número sai com fonte, período e filtro (RN-01).
-import { margemContribuicao, pontoEquilibrio, FormulaError } from './formulas.js';
+import { margemContribuicao, margemBruta, pontoEquilibrio, FormulaError } from './formulas.js';
 import { CATEGORIAS } from './cargas.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -33,6 +33,10 @@ export function leituraDoMes({ lancamentos, dePara, periodo, fonte, filtro = 'em
   if (cat.faturamento !== null && cat.cmv !== null) {
     mc = margemContribuicao({ faturamento: cat.faturamento, cmv: cat.cmv, impostos: cat.impostos, taxasCartao: cat.taxas_cartao });
     kpis.cmv = tag(cat.cmv, 'soma das contas de CMV');
+    if (cat.faturamento > 0) {
+      const mb = margemBruta({ faturamento: cat.faturamento, cmv: cat.cmv });
+      kpis.margemBruta = tag(mb.valor, 'Margem bruta = (Faturamento − CMV) ÷ Faturamento', { percentual: mb.percentual });
+    }
     kpis.margemContribuicao = tag(mc.valor, 'MC = Faturamento − (CMV + Impostos + Taxas de cartão)', { percentual: mc.percentual, reservas: mc.reservas });
     if (cat.custo_fixo !== null) {
       try {

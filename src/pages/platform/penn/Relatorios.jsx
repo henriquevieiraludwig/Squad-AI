@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import GestorIcon from '../../../components/GestorIcon.jsx';
 import { gestorIdOf } from '../../../../shared/gestores.js';
+import { CATEGORIAS } from '../../../../domain/cargas.js';
 
 const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 
@@ -29,23 +30,28 @@ const EXEMPLO = {
 };
 const KPI_NAMES = ['Faturamento do mês', 'Margem bruta', 'Caixa hoje', 'Inadimplência'];
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const MESES_EXT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesExt = (p) => `${MESES_EXT[Number(p.slice(5, 7)) - 1]} de ${p.slice(0, 4)}`;
+const mesCurto = (p) => `${MESES[Number(p.slice(5, 7)) - 1]}/${p.slice(2, 4)}`;
+const fmtPct = (v) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+const fmtMil = (v) => `R$ ${v} mil`;
 
-function LineChart({ fat, meta }) {
+function LineChart({ fat, meta = null, labels = MESES, fmt = fmtMil, aria = 'Faturamento realizado e meta por mês (exemplo fictício)' }) {
   const [hover, setHover] = useState(null);
   const W = 560, H = 180, P = 10;
-  const all = [...fat, ...meta];
+  const all = [...fat, ...(meta || [])];
   const max = Math.max(...all) * 1.05, min = Math.min(...all) * 0.92;
   const x = (i) => P + (i * (W - P * 2)) / (fat.length - 1);
   const y = (v) => H - P - ((v - min) / (max - min)) * (H - P * 2);
   const path = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   return (
     <div className="rchart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Faturamento realizado e meta por mês (exemplo fictício)" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} onMouseLeave={() => setHover(null)}>
         {[0.25, 0.5, 0.75].map((f) => (
           <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} className="rgrid" />
         ))}
         <path d={`${path(fat)} L${x(fat.length - 1)} ${H} L${x(0)} ${H} Z`} className="rarea" />
-        <path d={path(meta)} className="rline-meta" />
+        {meta && <path d={path(meta)} className="rline-meta" />}
         <path d={path(fat)} className="rline" />
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} className="rcross" />}
         {hover !== null && <circle cx={x(hover)} cy={y(fat[hover])} r="4.5" className="rdot" />}
@@ -55,13 +61,13 @@ function LineChart({ fat, meta }) {
       </svg>
       {hover !== null && (
         <div className="rtip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-          <b>{MESES[hover]}</b>
-          <span>Realizado: R$ {fat[hover]} mil</span>
-          <span>Meta: R$ {meta[hover]} mil</span>
+          <b>{labels[hover]}</b>
+          <span>Realizado: {fmt(fat[hover])}</span>
+          {meta && <span>Meta: {fmt(meta[hover])}</span>}
         </div>
       )}
       <div className="raxis">
-        {['Jan', 'Abr', 'Jul', 'Out', 'Dez'].map((m) => (
+        {labels.filter((_, i) => labels.length <= 6 || i % 3 === 0 || i === labels.length - 1).map((m) => (
           <span key={m}>{m}</span>
         ))}
       </div>
@@ -69,18 +75,15 @@ function LineChart({ fat, meta }) {
   );
 }
 
-function HBars({ rows, unit = '', max }) {
+function HBars({ rows, unit = '', max, fmt = null }) {
   const top = max ?? Math.max(1, ...rows.map((r) => r[1]));
   return (
     <div className="rbars">
       {rows.map(([label, v]) => (
-        <div key={label} className="rbar" title={`${label}: ${v}${unit}`}>
+        <div key={label} className="rbar" title={`${label}: ${fmt ? fmt(v) : `${v}${unit}`}`}>
           <span>{label}</span>
           <i style={{ width: v ? `${Math.max(2, (v / top) * 100)}%` : 0 }} />
-          <b>
-            {v}
-            {unit}
-          </b>
+          <b>{fmt ? fmt(v) : `${v}${unit}`}</b>
         </div>
       ))}
     </div>
@@ -212,6 +215,31 @@ export default function Relatorios({ d, canConfig, canApprove }) {
       return !v;
     });
   const r = d.reports || { tasksByState: [], actionsByWeek: [], onTime: { open: 0, late: 0 } };
+  // Números do negócio (só para quem vê o financeiro): mês mais recente com leitura aprovada, com a origem.
+  const f = d.financeiro || null;
+  const real = f?.status === 'ok' && !exemplo;
+  const k = real ? f.kpis : {};
+  const sistema = f?.origem?.cargas?.[0]?.sistema;
+  const fonteTxt = real ? `Fonte: ${[f.origem?.rotulo, sistema].filter(Boolean).join(' · ') || 'leitura aprovada'} · ${mesExt(f.periodo)}` : '';
+  const AINDA_NAO = 'Fonte: o PENN ainda não lê este dado do ERP';
+  const kpis = exemplo
+    ? EXEMPLO.kpis.map((x) => [...x, 'Fonte: exemplo'])
+    : real
+      ? [
+          ['Faturamento do mês', k.faturamento ? fmtBRL(k.faturamento.valor) : '—', k.faturamento ? `Soma das contas de faturamento` : 'Nenhuma conta em Faturamento no de-para', 'none', fonteTxt],
+          ['Margem bruta', k.margemBruta ? fmtPct(k.margemBruta.percentual) : '—', k.margemBruta ? `${fmtBRL(k.margemBruta.valor)} · (Faturamento − CMV) ÷ Faturamento` : 'Falta conta de CMV no de-para', 'none', fonteTxt],
+          ['Caixa hoje', '—', 'Saldo bancário ainda não é lido', 'none', AINDA_NAO],
+          ['Inadimplência', '—', 'Títulos vencidos ainda não são lidos', 'none', AINDA_NAO],
+        ]
+      : KPI_NAMES.map((n) => [n, '—', 'Aguardando fonte', 'none', 'Fonte: não aprovada']);
+  const serie = real ? f.serie.filter((x) => x.faturamento !== null) : [];
+  const despesas = real
+    ? Object.entries(f.categorias || {})
+        .filter(([c, v]) => !['faturamento', 'outras'].includes(c) && v > 0)
+        .map(([c, v]) => [CATEGORIAS[c], v])
+        .sort((a, b) => b[1] - a[1])
+    : [];
+  const falta = exemplo ? [] : f?.falta || [];
   const totalActions = r.actionsByWeek.reduce((n, w) => n + w.executed + w.refused + w.pending, 0);
   const totalTasks = r.tasksByState.reduce((n, s) => n + s.n, 0);
   const onTimePct = r.onTime.open ? Math.round(((r.onTime.open - r.onTime.late) / r.onTime.open) * 100) : null;
@@ -222,14 +250,16 @@ export default function Relatorios({ d, canConfig, canApprove }) {
         <span className="muted">
           {exemplo ? (
             <b className="rexample-flag">Exemplo fictício: não são números da sua empresa</b>
+          ) : real ? (
+            `Números de ${mesExt(f.periodo)}, o mês mais recente com leitura aprovada.`
           ) : (
             'Indicadores do negócio aparecem quando a fonte de dados for aprovada. O PENN não mostra número sem fonte.'
           )}
         </span>
         <div className="rhead-actions">
-          {canConfig && !exemplo && (
+          {canConfig && !exemplo && (!real || falta.length > 0) && (
             <Link to="/app/fundacao" className="btn btn-secondary btn-sm">
-              Aprovar fonte
+              {falta.length ? 'Resolver na Fundação' : 'Aprovar fonte'}
             </Link>
           )}
           <button type="button" className={`btn btn-sm ${exemplo ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={exemplo} onClick={toggleExemplo}>
@@ -238,13 +268,24 @@ export default function Relatorios({ d, canConfig, canApprove }) {
         </div>
       </div>
 
+      {falta.length > 0 && (
+        <div className="rfalta" role="status">
+          <b>{real ? 'Também pendente nos dados:' : 'Para os números aparecerem, falta:'}</b>
+          <ol>
+            {falta.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       <div className="rkpis">
-        {(exemplo ? EXEMPLO.kpis : KPI_NAMES.map((n) => [n, '—', 'Aguardando fonte', 'none'])).map(([l, v, dd, t]) => (
+        {kpis.map(([l, v, dd, t, src]) => (
           <div key={l} className={`rkpi tone-${t}`}>
             <span>{l}</span>
             <b>{v}</b>
             <em>{dd}</em>
-            <small>{exemplo ? 'Fonte: exemplo' : 'Fonte: não aprovada'}</small>
+            <small>{src}</small>
           </div>
         ))}
       </div>
@@ -252,7 +293,7 @@ export default function Relatorios({ d, canConfig, canApprove }) {
       <div className="rrow">
         <div className="rcard">
           <div className="rcard-head">
-            <b>Faturamento × meta</b>
+            <b>{exemplo ? 'Faturamento × meta' : 'Faturamento por mês'}</b>
             {exemplo && (
               <span className="rlegend">
                 <i className="ink" /> Realizado <i className="gold" /> Meta
@@ -264,12 +305,23 @@ export default function Relatorios({ d, canConfig, canApprove }) {
               <LineChart fat={EXEMPLO.fat} meta={EXEMPLO.meta} />
               <small className="rsrc">R$ mil por mês · exemplo fictício</small>
             </>
+          ) : serie.length > 1 ? (
+            <>
+              <LineChart fat={serie.map((x) => x.faturamento)} labels={serie.map((x) => mesCurto(x.periodo))} fmt={fmtBRL} aria="Faturamento por mês, das leituras aprovadas" />
+              <small className="rsrc">Meses com leitura aprovada · {fonteTxt.replace(/^Fonte: /, 'fonte: ')}</small>
+            </>
+          ) : serie.length === 1 ? (
+            <div className="rempty">
+              <span>
+                {fmtBRL(serie[0].faturamento)} em {mesExt(serie[0].periodo)}. A linha aparece quando houver mais de um mês aprovado.
+              </span>
+            </div>
           ) : (
             <div className="rempty">
               <svg viewBox="0 0 560 120" aria-hidden="true">
                 <path d="M10 95 L90 82 L170 86 L250 64 L330 58 L410 40 L490 34 L550 22" />
               </svg>
-              <span>Sem fonte de dados aprovada</span>
+              <span>{real ? 'Nenhuma conta em Faturamento no de-para' : 'Sem fonte de dados aprovada'}</span>
             </div>
           )}
         </div>
@@ -284,9 +336,14 @@ export default function Relatorios({ d, canConfig, canApprove }) {
           </div>
           {exemplo ? (
             <HBars rows={EXEMPLO.desp} unit="%" max={41} />
+          ) : despesas.length ? (
+            <>
+              <HBars rows={despesas} fmt={fmtBRL} />
+              <small className="rsrc">Categorias do de-para · {fonteTxt.replace(/^Fonte: /, 'fonte: ')}</small>
+            </>
           ) : (
             <div className="rempty">
-              <span>Sem fonte de dados aprovada</span>
+              <span>{real ? 'Nenhuma conta de despesa no de-para deste mês' : 'Sem fonte de dados aprovada'}</span>
             </div>
           )}
         </div>

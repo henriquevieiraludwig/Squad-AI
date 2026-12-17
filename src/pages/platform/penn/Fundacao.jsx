@@ -33,8 +33,22 @@ export default function Fundacao({ user, notify }) {
     { title: 'Ferramentas conectadas', text: d.integrations.length ? d.integrations.map((i) => i.name).join(', ') : 'Nenhuma ainda', status: <Pill tone={d.integrations.length ? 'ok' : 'neutral'}>{d.integrations.length}</Pill> },
     { title: 'Triagem de 17 perguntas', text: 'Perguntas de implantação; o conteúdo vem da trilha da EC11', status: <Pill tone="gold">Aguarda EC11</Pill> },
     { title: 'De-para do plano de contas', text: `${d.st.dePara} conta(s) apontando para as categorias das fórmulas`, status: <Pill tone={d.st.dePara ? 'ok' : 'neutral'}>{d.st.dePara ? 'Iniciado' : 'Não iniciado'}</Pill> },
-    { title: 'Primeira carga auditada e aprovada', text: d.st.pendenciasAbertas ? `${d.st.pendenciasAbertas} pendência(s) aguardando decisão` : 'Período e total conferidos antes de liberar relatórios', status: <Pill tone={d.st.travas.fonte ? 'ok' : 'warn'}>{d.st.travas.fonte ? 'Feito' : 'Falta'}</Pill> },
-    { title: 'ERP conectado (VHSYS ou STI3)', text: 'Depende do teste das APIs do ERP (T-002). Até lá, planilha padronizada.', status: <Pill tone="gold">Aguarda T-002</Pill> },
+    {
+      title: 'Primeira carga auditada e aprovada',
+      text: d.st.pendenciasAbertas
+        ? `${d.st.pendenciasAbertas} pendência(s) aguardando decisão`
+        : d.st.cargasPendentes
+          ? `${d.st.cargasPendentes} leitura(s) esperando aprovação em Dados, abaixo`
+          : 'Período e total conferidos antes de liberar relatórios',
+      status: <Pill tone={d.st.travas.fonte ? 'ok' : 'warn'}>{d.st.travas.fonte ? 'Feito' : 'Falta'}</Pill>,
+    },
+    {
+      title: 'ERP conectado',
+      text: !d.st.erp
+        ? 'Nenhum ERP conectado. Conecte em Dados, abaixo, ou use a planilha padronizada.'
+        : `${d.st.erp.sistema} conectado${d.st.erp.aprovado ? ' e aprovado' : '; falta aprovar a fonte em Dados, abaixo'}${d.st.erp.ultimaLeitura ? ' · já leu pelo menos um mês' : ' · nenhum mês lido ainda'}`,
+      status: <Pill tone={!d.st.erp ? 'neutral' : d.st.erp.aprovado ? 'ok' : 'warn'}>{!d.st.erp ? 'Não conectado' : d.st.erp.aprovado ? 'Conectado' : 'Falta aprovar'}</Pill>,
+    },
   ];
 
   return (

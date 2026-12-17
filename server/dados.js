@@ -59,3 +59,53 @@ export async function leituraFinanceira(orgId, period) {
   return { status: 'ok', ...r };
 }
 
+
+const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesPorExtenso = (p) => `${MESES_PT[Number(p.slice(5, 7)) - 1]} de ${p.slice(0, 4)}`;
+
+// Painel do Início: o mês mais recente com carga aprovada, a série de faturamento dos últimos meses aprovados e,
+// enquanto o número não pode sair, o que falta para ele sair (fonte, leitura, pendências, aprovação, de-para).
+export async function painelFinanceiro(orgId) {
+  const [fontes, pendentes, aprovados] = await Promise.all([
+    db.all('SELECT id, name, system, port, status, last_sync_at FROM data_sources WHERE org_id = $1 ORDER BY id', [orgId]),
+    db.all(
+      `SELECT l.id, l.period, s.system,
+              (SELECT COUNT(*) FROM data_pending p WHERE p.load_id = l.id AND p.status = 'aberta')::int AS abertas,
+              (SELECT COUNT(*) FROM data_pending p WHERE p.load_id = l.id AND p.status = 'aberta' AND p.kind = 'de_para')::int AS sem_de_para
+         FROM data_loads l JOIN data_sources s ON s.id = l.source_id
+        WHERE l.org_id = $1 AND l.status = 'pendente' ORDER BY l.period DESC, l.id DESC`,
+      [orgId],
+    ),
+    db.all(
+      `SELECT DISTINCT l.period FROM data_loads l JOIN data_sources s ON s.id = l.source_id
+        WHERE l.org_id = $1 AND l.status = 'aprovada' AND s.status = 'aprovada' ORDER BY l.period DESC LIMIT 12`,
+      [orgId],
+    ),
+  ]);
+  const falta = [];
+  if (!fontes.length) falta.push('Conectar o ERP ou cadastrar a planilha padronizada (Fundação → Dados).');
+  for (const f of fontes) {
+    if (f.status !== 'aprovada') falta.push(`Aprovar a fonte ${f.system || f.name}: está cadastrada, mas ainda não foi aprovada (Fundação → Dados).`);
+  }
+  const lidas = await db.get('SELECT COUNT(*)::int AS n FROM data_loads WHERE org_id = $1', [orgId]);
+  if (fontes.length && !lidas.n) falta.push(`Ler o primeiro mês ${fontes.some((f) => f.port === 'api') ? 'do ERP' : 'da planilha'} (Fundação → Dados).`);
+  for (const l of pendentes) {
+    const quando = `${mesPorExtenso(l.period)} do ${l.system}`;
+    if (l.abertas) {
+      const dePara = l.sem_de_para ? `: ${l.sem_de_para} conta(s) sem de-para. Aponte cada conta para uma categoria (Faturamento, CMV, Custo fixo…) e confirme` : '';
+      falta.push(`Decidir ${l.abertas} pendência(s) da leitura de ${quando}${dePara}. Depois, aprovar a leitura.`);
+    } else falta.push(`Aprovar a leitura de ${quando}: não tem pendências.`);
+  }
+  const periodos = aprovados.map((r) => r.period);
+  if (!periodos.length) return { status: 'sem_numero', falta, serie: [] };
+  const leituras = await Promise.all(periodos.map((p) => leituraFinanceira(orgId, p)));
+  const atual = leituras[0];
+  if (atual.status === 'ok' && !atual.kpis.faturamento) {
+    falta.push(`Nenhuma conta da leitura de ${mesPorExtenso(atual.periodo)} aponta para Faturamento no de-para: aponte as contas de receita para Faturamento.`);
+  }
+  const serie = leituras
+    .filter((l) => l.status === 'ok')
+    .map((l) => ({ periodo: l.periodo, faturamento: l.kpis.faturamento?.valor ?? null }))
+    .reverse();
+  return { status: atual.status, periodo: atual.periodo, kpis: atual.kpis || {}, categorias: atual.categorias || {}, origem: atual.origem || null, avisos: atual.avisos || [], serie, falta };
+}

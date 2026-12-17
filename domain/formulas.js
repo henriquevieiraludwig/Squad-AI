@@ -31,6 +31,17 @@ export function margemContribuicao({ faturamento, cmv, impostos, taxasCartao }) 
   return { valor, percentual: fat ? round2((valor / fat) * 100) : 0, impostos: imp, taxasCartao: tax, reservas };
 }
 
+// Margem bruta = (faturamento − CMV) ÷ faturamento, em %.
+export function margemBruta({ faturamento, cmv: custo }) {
+  const fat = num(faturamento);
+  const c = num(custo);
+  if (fat === null || c === null) throw new FormulaError('Faturamento e CMV são obrigatórios.');
+  if (fat <= 0) throw new FormulaError('Sem faturamento no período não há margem bruta.');
+  if (c < 0) throw new FormulaError('Valores não podem ser negativos.');
+  const valor = round2(fat - c);
+  return { valor, percentual: round2((valor / fat) * 100) };
+}
+
 // Ponto de equilíbrio = custo fixo ÷ (MC% ÷ 100).
 export function pontoEquilibrio({ custoFixo, mcPercentual }) {
   const cf = num(custoFixo);

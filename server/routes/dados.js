@@ -295,12 +295,14 @@ export function registerDadosRoutes(app) {
 
   // ---------- Fundação e financeiro ----------
   app.get('/api/fundacao/status', requireOrg(), hd(async (req, res) => {
-    const [fonte, mapa, sources, pend] = await Promise.all([
+    const [fonte, mapa, sources, pend, cargas] = await Promise.all([
       fonteLiberada(req.user.orgId),
       mapaCompleto(req.user.orgId),
       db.get("SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE status = 'aprovada') AS ok FROM data_sources WHERE org_id = $1", [req.user.orgId]),
       db.get("SELECT COUNT(*) AS n FROM data_pending p JOIN data_loads l ON l.id = p.load_id WHERE p.org_id = $1 AND p.status = 'aberta' AND l.status = 'pendente'", [req.user.orgId]),
+      db.get("SELECT COUNT(*) AS n FROM data_loads WHERE org_id = $1 AND status = 'pendente'", [req.user.orgId]),
     ]);
+    const erp = await db.get("SELECT system, status, last_sync_at FROM data_sources WHERE org_id = $1 AND port = 'api' ORDER BY id LIMIT 1", [req.user.orgId]);
     const map = await dePara(req.user.orgId);
     // Para a tela: o bloco de dados só aparece para quem tem o escopo do Financeiro (sem telas de 403).
     const esc = await escopoDe(req.user);
@@ -313,6 +315,8 @@ export function registerDadosRoutes(app) {
       fontes: { total: Number(sources.n), aprovadas: Number(sources.ok) },
       dePara: Object.keys(map).length,
       pendenciasAbertas: Number(pend.n),
+      cargasPendentes: Number(cargas.n),
+      erp: erp ? { sistema: erp.system, aprovado: erp.status === 'aprovada', ultimaLeitura: erp.last_sync_at } : null,
     });
   }));
 

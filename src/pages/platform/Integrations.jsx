@@ -291,6 +291,7 @@ export default function Integrations({ user, notify, refreshSummary }) {
               </div>
               <p className="integration-summary">{e.summary}</p>
               {src?.lastSyncAt && <p className="integration-account">Última leitura em {formatDate(src.lastSyncAt)}</p>}
+              {src && src.status !== 'aprovada' && <p className="integration-summary">Conectado não basta: aprove a fonte e a leitura do mês na Fundação para os números aparecerem.</p>}
               {!soon && (
                 <div className="integration-foot">
                   <Link to="/app/fundacao" className={`btn btn-sm ${src ? 'btn-secondary' : 'btn-primary'}`}>
