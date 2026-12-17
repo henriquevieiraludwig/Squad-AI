@@ -44,9 +44,13 @@ async function chamar(cred, path, query = {}) {
   } catch {
     /* resposta sem JSON */
   }
-  if (res.status === 401 || res.status === 403) throw new VhsysError('O VHSYS recusou os tokens. Confira o access token e o secret access token gerados no VHSYS.', 400);
-  if (res.status === 429) throw new VhsysError('O VHSYS limitou as requisições. Tente de novo em alguns minutos.', 429);
-  if (!res.ok) throw new VhsysError(`O VHSYS respondeu com erro (${res.status}).`);
+  // A API responde erros de negócio com HTTP 200 e o erro no corpo ({ code: 401, status: 'error' }): confere os dois.
+  const codigo = Number(body?.code ?? res.status);
+  const erroNoCorpo = body && (body.status === 'error' || (Number.isFinite(codigo) && codigo >= 400));
+  const cod = erroNoCorpo ? codigo : res.status;
+  if (cod === 401 || cod === 403 || res.status === 401 || res.status === 403) throw new VhsysError('O VHSYS recusou os tokens. Confira o access token e o secret access token gerados no VHSYS (no app "Integração via API").', 400);
+  if (cod === 429 || res.status === 429) throw new VhsysError('O VHSYS limitou as requisições. Tente de novo em alguns minutos.', 429);
+  if (!res.ok || erroNoCorpo) throw new VhsysError(`O VHSYS respondeu com erro (${cod}).`);
   return body || {};
 }
 
@@ -56,7 +60,9 @@ export async function listarTudo(cred, path, query = {}) {
   let offset = 0;
   for (let p = 0; p < MAX_PAGINAS; p++) {
     const r = await chamar(cred, path, { ...query, limit: POR_PAGINA, offset });
-    const data = Array.isArray(r.data) ? r.data : [];
+    // Resposta de sucesso sem a lista: não é "sem títulos", é resposta inesperada da API.
+    if (!Array.isArray(r.data)) throw new VhsysError('O VHSYS respondeu sem a lista de títulos. Fale com a EC11.');
+    const data = r.data;
     itens.push(...data);
     const total = Number(r.paging?.total ?? r.paging?.total_count ?? NaN);
     offset += data.length;

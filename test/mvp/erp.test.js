@@ -40,8 +40,9 @@ describe('ERP: VHSYS pela API do PENN', () => {
       const url = new URL(req.url, 'http://x');
       pedidos.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), headers: req.headers });
       if (req.headers['access-token'] !== 'tok-a' || req.headers['secret-access-token'] !== 'seg-a') {
-        res.writeHead(403, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ code: 403, status: 'error', data: 'Acesso negado' }));
+        // Como a API real: HTTP 200 com o erro no corpo.
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ code: 401, status: 'error', data: 'Aplicativo API não está instalado na sua conta do VHSYS' }));
       }
       const lista = url.pathname === '/contas-receber' ? REC : url.pathname === '/contas-pagar' ? PAG : [{ id_banco: 1 }];
       const offset = Number(url.searchParams.get('offset') || 0);
