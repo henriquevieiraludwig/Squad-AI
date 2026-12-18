@@ -15,7 +15,9 @@ import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as v
 import { completeness } from '../domain/penn.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../domain/cargas.js';
 import { leituraDoMes } from '../domain/financeiro.js';
-import { ConselhoError, checarMes, limparRascunho, fecharAta } from '../domain/conselho.js';
+import { ConselhoError, checarMes, limparRascunho, fecharAta, tipoConselho, ehConsultivo, TIPOS_CONSELHO, periodoDoConselho, rotuloPeriodo, mesesDoPeriodo, mesAnteriorA, limparAnalise, checarAnalise, consolidarFiscal, decidirRecomendacao, acaoDaRecomendacao, acaoDoApontamento, apontamentoPorChave, mesEmBrasilia, SWOT, PESTEL } from '../domain/conselho.js';
+import { planejamentoDemo } from './demoPlanejamento.js';
+import { planosDemo, rascunhoDeAcaoDemo } from './demoPlanos.js';
 import { CadenciaError, validarHorario, horarioEfetivo, descreverHorario, HORARIO_PADRAO, DIAS } from '../domain/cadencia.js';
 
 let state = null;
@@ -78,7 +80,7 @@ function currentUser() {
     twoFactor: { enabled: Boolean(u.totpOn), required: role === 'owner' || role === 'admin' },
     isPartnerAdmin: false,
     isPlatformAdmin: false,
-    permissions: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar'],
+    permissions: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar', ...(role === 'owner' ? ['planejamento', 'conselho'] : [])],
   };
 }
 
@@ -571,6 +573,19 @@ async function integrationRoutes(s, method, path, body) {
     }
   }
 
+  // ---------- Planejamento Estratégico e rascunhos da IA (src/demoPlanejamento.js) ----------
+  // Planos em cascata (src/demoPlanos.js): /planos e a aprovação/ajuste dos rascunhos de plano e de ação.
+  const planosOut = planosDemo(s, path, method, body, { requireUser, nextId });
+  if (planosOut !== undefined) {
+    save();
+    return planosOut;
+  }
+  const planOut = planejamentoDemo(s, path, method, body, { requireUser, nextId });
+  if (planOut !== undefined) {
+    save();
+    return planOut;
+  }
+
   // ---------- PENN App (simulado com o mesmo núcleo de regras) ----------
   const pennOut = pennDemo(s, path, method, body);
   if (pennOut !== undefined) {
@@ -993,29 +1008,119 @@ function dadosDemo(s, path, method, body) {
     s.councils ??= [];
     const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const get = (id) => s.councils.find((c) => c.id === Number(id) && c.orgId === org) || fail('Conselho não encontrado.', 404);
+    const kindDe = (c) => tipoConselho(c.kind);
+    const fiscal = (mes) => {
+      const atual = leitura(mes);
+      return { ...atual, consolidacao: consolidarFiscal({ mes, atual, anterior: atual.status === 'ok' ? leitura(mesAnteriorA(mes)) : null, metas: [] }) };
+    };
+    // Estado do item levado ao plano, lido da fila da demonstração (último rascunho do grupo).
+    const estado = (mk) => {
+      if (!mk) return mk;
+      const d0 = (s.drafts || []).find((d) => d.id === mk.draftId && d.orgId === org);
+      const d = d0 && [...s.drafts].filter((x) => x.orgId === org && x.groupId === d0.groupId).sort((a, b) => b.version - a.version)[0];
+      return d ? { ...mk, estado: { status: d.status, motivo: d.reason || '', tarefa: d.result?.tarefas?.[0] || null, rascunho: d.id } } : mk;
+    };
+    const view = (c) => ({
+      ...c,
+      kind: kindDe(c),
+      label: TIPOS_CONSELHO[kindDe(c)].label,
+      periodLabel: rotuloPeriodo(kindDe(c), c.month),
+      recommendations: (c.recommendations || []).map((r) => (r.levadaAoPlano ? { ...r, levadaAoPlano: estado(r.levadaAoPlano) } : r)),
+      apontamentosLevados: Object.fromEntries(Object.entries(c.apontamentosLevados || {}).map(([k, mk]) => [k, estado(mk)])),
+      analysis: ehConsultivo(c.kind) ? c.analysis || {} : null,
+    });
+    const dono = u.role === 'owner'; // só o dono decide recomendações da IA
     try {
-      if (p === '/councils' && method === 'GET') return { councils: s.councils.filter((c) => c.orgId === org).sort((a, b) => (a.month < b.month ? 1 : -1)) };
+      if (p === '/councils' && method === 'GET') {
+        const kind = tipoConselho(qs.get('kind'));
+        return { councils: s.councils.filter((c) => c.orgId === org && kindDe(c) === kind).sort((a, b) => (a.month < b.month ? 1 : -1)).map(view) };
+      }
       if (p === '/councils' && method === 'POST') {
-        const month = checarMes(String(body.month || ''));
-        if (s.councils.some((c) => c.orgId === org && c.month === month)) fail(`Já existe o Conselho de ${month}.`);
-        const c = { id: nextId(), orgId: org, month, participants: [u.name], agenda: '', notes: '', decisions: [], numbers: null, status: 'aberta', createdAt: new Date().toISOString() };
+        const kind = tipoConselho(body.kind);
+        const month = periodoDoConselho(kind, checarMes(String(body.month || '')));
+        if (kind === 'fiscal' && month >= mesEmBrasilia()) fail('O Conselho Fiscal olha um mês já fechado. Escolha um mês anterior ao atual.');
+        const meses = mesesDoPeriodo(kind, month);
+        if (s.councils.some((c) => c.orgId === org && kindDe(c) === kind && meses.includes(c.month))) fail(`Já existe o ${TIPOS_CONSELHO[kind].label} de ${rotuloPeriodo(kind, month)}.`);
+        const c = { id: nextId(), orgId: org, kind, month, participants: [u.name], agenda: '', notes: '', decisions: [], numbers: null, analysis: {}, recommendations: [], status: 'aberta', createdAt: new Date().toISOString() };
         s.councils.push(c);
-        log('abriu Conselho Fiscal', { month });
-        return { council: c };
+        log(`abriu ${TIPOS_CONSELHO[kind].label}`, { month, kind });
+        return { council: view(c) };
       }
       if ((m = p.match(/^\/councils\/(\d+)$/)) && method === 'GET') {
         const c = get(m[1]);
-        return { council: { ...c, numbers: c.status === 'fechada' ? c.numbers : leitura(c.month) } };
+        return { council: { ...view(c), numbers: kindDe(c) !== 'fiscal' ? null : c.status === 'fechada' ? c.numbers : fiscal(c.month) } };
       }
       if ((m = p.match(/^\/councils\/(\d+)$/)) && method === 'PUT') {
         const c = get(m[1]);
         if (c.status === 'fechada') fail('Esta ata já foi fechada e não muda mais.');
         const d = limparRascunho({ participantes: body.participants, pauta: body.agenda, notas: body.notes, decisoes: body.decisions });
         Object.assign(c, { participants: d.participantes, agenda: d.pauta, notes: d.notas, decisions: d.decisoes });
-        return { council: c };
+        if (ehConsultivo(c.kind) && body.analysis) c.analysis = limparAnalise(body.analysis, c.kind);
+        return { council: view(c) };
+      }
+      // Demonstração: sem modelo de IA. As recomendações saem dos alertas do mês (Fiscal) ou da análise (Consultivos).
+      if ((m = p.match(/^\/councils\/(\d+)\/recommendations$/))) {
+        if (!dono) fail('Só o dono pede recomendações ao PENN.', 403);
+        const c = get(m[1]);
+        if (c.status === 'fechada') fail('Esta ata já foi fechada e não muda mais.');
+        let base = [];
+        if (kindDe(c) === 'fiscal') {
+          const n = fiscal(c.month);
+          if (n.status !== 'ok') fail('Sem números aprovados do mês: o PENN não recomenda sem fonte. Aprove a carga do mês na Fundação.');
+          base = n.consolidacao.alertas.filter((a) => a.tom !== 'neutral').map((a) => ({ texto: 'Investigar a causa e definir um responsável para corrigir', porque: a.texto }));
+          if (!base.length) base = [{ texto: 'Manter o ritmo e revisar as metas do próximo mês', porque: `Sem alertas em ${c.month}.` }];
+        } else {
+          const a = c.analysis || {};
+          base = [...SWOT.filter(([k]) => a.swot?.[k]).map(([k, l]) => ({ texto: `Transformar "${l}" em uma ação do mês`, porque: a.swot[k] })), ...PESTEL.filter(([k]) => a.pestel?.[k]).map(([k, l]) => ({ texto: `Preparar a empresa para o fator ${l.toLowerCase()}`, porque: a.pestel[k] }))];
+          if (!base.length) fail(`Escreva a análise ${kindDe(c) === 'consultivo_menor' ? 'SWOT' : 'PESTAL'} ou a discussão antes de pedir recomendações.`);
+        }
+        let prox = (c.recommendations || []).reduce((mx, r) => Math.max(mx, r.id), 0);
+        c.recommendations = [...(c.recommendations || []).filter((r) => r.status !== 'rascunho' || r.levadaAoPlano), ...base.slice(0, 5).map((r) => ({ id: ++prox, ...r, status: 'rascunho', motivo: '', origem: 'ia' }))];
+        log(`PENN propôs recomendações ao ${TIPOS_CONSELHO[kindDe(c)].label}`, { quantidade: base.length });
+        return { recommendations: c.recommendations, barradas: 0 };
+      }
+      // Levar para o plano: rascunho de ação na fila do Planejamento (mesmas regras do servidor). Sem tarefa ainda.
+      if ((m = p.match(/^\/councils\/(\d+)\/recommendations\/(\d+)\/levar-ao-plano$/))) {
+        if (!dono) fail('Só o dono leva recomendações para o plano.', 403);
+        const c = get(m[1]);
+        const rid = Number(m[2]);
+        const cv = view(c);
+        const draft = rascunhoDeAcaoDemo(s, { u, nextId, ...acaoDaRecomendacao(cv.recommendations.find((r) => r.id === rid), body, { conselho: cv }), originId: c.id });
+        c.recommendations = c.recommendations.map((r) => (r.id === rid ? { ...r, levadaAoPlano: { draftId: draft.id, em: new Date().toISOString(), por: u.id } } : r));
+        log(`levou recomendação do ${cv.label} para o plano`, { recomendacao: rid, rascunho: draft.id });
+        return { draft, council: view(c) };
+      }
+      // Apontamento do Fiscal pela chave: o alerta é relido aqui (o texto do cliente não vale).
+      if ((m = p.match(/^\/councils\/(\d+)\/apontamentos\/levar-ao-plano$/))) {
+        if (!dono) fail('Só o dono leva itens do conselho para o plano.', 403);
+        const c = get(m[1]);
+        if (kindDe(c) !== 'fiscal') fail('Apontamentos de números são do Conselho Fiscal.');
+        const cv = view(c);
+        const numeros = c.status === 'fechada' ? c.numbers : fiscal(c.month);
+        const chave = String(body.chave || '');
+        const ap = apontamentoPorChave(numeros?.consolidacao, chave);
+        const draft = rascunhoDeAcaoDemo(s, { u, nextId, ...acaoDoApontamento(ap, body, { conselho: cv, marca: cv.apontamentosLevados[chave] }), originId: c.id });
+        c.apontamentosLevados = { ...(c.apontamentosLevados || {}), [chave]: { draftId: draft.id, em: new Date().toISOString(), por: u.id } };
+        log(`levou apontamento do ${cv.label} para o plano`, { apontamento: chave, rascunho: draft.id });
+        return { draft, council: { ...view(c), numbers: numeros } };
+      }
+      if ((m = p.match(/^\/councils\/(\d+)\/recommendations\/(\d+)\/decide$/))) {
+        if (!dono) fail('Só o dono aceita ou recusa recomendações da IA.', 403);
+        const c = get(m[1]);
+        if (c.status === 'fechada') fail('Esta ata já foi fechada e não muda mais.');
+        const rid = Number(m[2]);
+        const depois = decidirRecomendacao(view(c).recommendations.find((r) => r.id === rid), { aceitar: Boolean(body.aceitar), motivo: body.motivo });
+        if (depois.levadaAoPlano) delete depois.levadaAoPlano; // recusada na fila: decidida aqui agora
+        c.recommendations = c.recommendations.map((r) => (r.id === rid ? depois : r));
+        if (depois.status === 'aceita') c.decisions = limparRascunho({ decisoes: [...c.decisions.filter((d) => d.what || d.why), { what: depois.texto, why: depois.porque, level: 'importante', recomendacaoId: rid }] }).decisoes;
+        log(depois.status === 'aceita' ? 'aceitou recomendação da IA' : 'recusou recomendação da IA', { recomendacao: rid, motivo: depois.motivo || undefined });
+        return { recommendation: depois, council: view(c) };
       }
       if ((m = p.match(/^\/councils\/(\d+)\/close$/))) {
         const c = get(m[1]);
+        const kind = kindDe(c);
+        if (c.status === 'fechada') fail('Esta ata já foi fechada e não muda mais.');
+        checarAnalise(kind, c.analysis);
         const equipe = s.users.filter((x) => x.orgId === org).map((x) => x.id);
         const tarefas = fecharAta({ status: c.status, participantes: c.participants, decisoes: c.decisions }, { equipe });
         s.tasks ??= [];
@@ -1024,26 +1129,39 @@ function dadosDemo(s, path, method, body) {
           s.tasks.push({ ...t, id, orgId: org, origin: 'conselho', createdAt: new Date().toISOString() });
           return id;
         });
-        Object.assign(c, { status: 'fechada', numbers: leitura(c.month), decisions: c.decisions.map((d, i) => ({ ...d, taskId: ids[i] })), closedAt: new Date().toISOString() });
-        log('fechou a ata do Conselho Fiscal', { month: c.month, tarefas: ids });
-        return { ok: true, tasks: ids };
+        Object.assign(c, { status: 'fechada', numbers: kind === 'fiscal' ? fiscal(c.month) : null, decisions: c.decisions.map((d, i) => ({ ...d, taskId: ids[i] })), closedAt: new Date().toISOString() });
+        log(`fechou a ata do ${TIPOS_CONSELHO[kind].label}`, { month: c.month, tarefas: ids });
+        return { ok: true, tasks: ids, objectives: [] };
       }
       if ((m = p.match(/^\/councils\/(\d+)\/minutes$/))) {
-        const c = get(m[1]);
+        const c = view(get(m[1]));
         const nome = (id) => s.users.find((x) => x.id === id && x.orgId === org)?.name || '—';
-        const l = [`Ata do Conselho Fiscal · ${c.month}`, '', `Participantes: ${c.participants.join(', ')}`];
-        if (c.numbers?.status === 'ok') {
-          l.push('', 'Números do mês (fonte: cargas aprovadas):');
+        const l = [`Ata do ${c.label} · ${c.periodLabel}`, '', `Participantes: ${c.participants.join(', ')}`];
+        if (ehConsultivo(c.kind)) {
+          for (const [titulo, obj, lista] of [['SWOT', c.analysis?.swot, SWOT], ['PESTAL', c.analysis?.pestel, PESTEL]]) {
+            const itens = lista.filter(([k]) => obj?.[k]);
+            if (itens.length) l.push('', `${titulo}:`, ...itens.map(([k, label]) => `- ${label}: ${obj[k]}`));
+          }
+        } else if (c.numbers?.status === 'ok') {
+          l.push('', `Números de ${c.month} (fonte: cargas aprovadas):`);
           for (const [k, v] of Object.entries(c.numbers.kpis)) l.push(`- ${k}: ${brl(v.valor)} (${v.formula})`);
+          const al = c.numbers.consolidacao?.alertas || [];
+          if (al.length) l.push('', 'Alertas:', ...al.map((x) => `- ${x.texto}`));
         } else l.push('', 'Números do mês: sem fonte de dados aprovada para o período.');
         if (c.agenda) l.push('', `Pauta: ${c.agenda}`);
         if (c.notes) l.push('', `Discussão: ${c.notes}`);
+        const decididas = c.recommendations.filter((r) => r.status !== 'rascunho');
+        const levadas = c.recommendations.filter((r) => r.levadaAoPlano);
+        const ESTADOS = { rascunho: 'aguarda aprovação na fila', aprovado: 'aprovada', recusado: 'recusada na fila' };
+        const tl = (mk) => `rascunho nº ${mk.estado?.rascunho || mk.draftId} · ${ESTADOS[mk.estado?.status] || 'aguarda aprovação na fila'}${mk.estado?.tarefa ? ` · tarefa nº ${mk.estado.tarefa}` : ''}${mk.estado?.status === 'recusado' && mk.estado.motivo ? `: ${mk.estado.motivo}` : ''}`;
+        if (levadas.length || Object.keys(c.apontamentosLevados).length) l.push('', 'Levados para o plano de ação:', ...levadas.map((r) => `- Recomendação: ${r.texto} · ${tl(r.levadaAoPlano)}`), ...Object.entries(c.apontamentosLevados).map(([k, mk]) => `- Apontamento: ${k} · ${tl(mk)}`));
+        if (decididas.length) l.push('', 'Recomendações da IA (decididas pelo dono):', ...decididas.map((r) => `- ${r.texto} · ${r.status === 'aceita' ? 'aceita' : `recusada: ${r.motivo}`}`));
         l.push('', 'Decisões:');
         c.decisions.forEach((d, i) => l.push(`${i + 1}. ${d.what}. Por quê: ${d.why}. Responsável: ${nome(d.responsibleId)}. Prazo: ${d.dueDate}.${d.taskId ? ` Tarefa nº ${d.taskId}.` : ''}`));
         return { status: c.status, text: l.join('\n') };
       }
     } catch (e) {
-      if (e instanceof ConselhoError) fail(e.message);
+      if (e instanceof ConselhoError) fail(e.message, e.status || 400);
       throw e;
     }
     return undefined;

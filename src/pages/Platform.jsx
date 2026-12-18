@@ -12,6 +12,7 @@ import PennPage from './platform/penn/PennPage.jsx';
 import Fundacao from './platform/penn/Fundacao.jsx';
 import Auditoria from './platform/penn/Auditoria.jsx';
 import Conselho from './platform/penn/Conselho.jsx';
+import Planejamento from './platform/penn/Planejamento.jsx';
 import Conta from './platform/penn/Conta.jsx';
 import { AreasLista, AreaPage, SalaDoDono } from './platform/penn/Areas.jsx';
 import PennConversa from './platform/PennConversa.jsx';
@@ -317,8 +318,11 @@ export default function Platform() {
           <Route path="sala/estrategia" element={guarda('/app/sala/estrategia', <Estrategia notify={notify} />)} />
           <Route path="sala/departamentos" element={guarda('/app/sala/departamentos', <Departamentos notify={notify} />)} />
           <Route path="sala/penn" element={<Navigate to="/app/penn-ia" replace />} />
-          <Route path="conselho-consultivo" element={guarda('/app/conselho-consultivo', <Conselho {...shared} kind="consultivo" key="consultivo" />)} />
+          <Route path="conselho-menor" element={guarda('/app/conselho-menor', <Conselho {...shared} kind="consultivo_menor" key="consultivo_menor" />)} />
+          <Route path="conselho-consultivo" element={guarda('/app/conselho-consultivo', <Conselho {...shared} kind="consultivo_maior" key="consultivo_maior" />)} />
           <Route path="conselho" element={guarda('/app/conselho', <Conselho {...shared} key="fiscal" />)} />
+          <Route path="planejamento" element={guarda('/app/planejamento', <Planejamento {...shared} />)} />
+          <Route path="planejamento/:aba" element={guarda('/app/planejamento', <Planejamento {...shared} />)} />
           <Route path="conta" element={<Conta {...shared} />} />
           <Route path="arquitetura" element={guarda('/app/arquitetura', <Arquitetura {...shared} />)} />
           <Route path="base" element={guarda('/app/base', <BaseCompartilhada {...shared} />)} />

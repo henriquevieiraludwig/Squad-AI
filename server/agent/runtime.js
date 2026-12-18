@@ -56,7 +56,7 @@ import { directivesForPrompt } from '../../domain/penn.js';
 import { descreverHorario } from '../../domain/cadencia.js';
 import { horarioDaEmpresa } from '../cadencia.js';
 
-const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
+export const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 8;
 const HISTORY_LIMIT = 60;
 const TZ = process.env.DEFAULT_TIMEZONE || 'America/Sao_Paulo';
@@ -274,7 +274,7 @@ async function runTool(ctx, block, toolsByName) {
 
 // ---------- Loop principal ----------
 
-async function callModel(params) {
+export async function callModel(params) {
   try {
     return await getClient().beta.messages.create(params);
   } catch (err) {

@@ -33,13 +33,27 @@ export const MENU = [
       { to: '/app/sala/departamentos', label: 'Departamentos', dono: true },
     ],
   },
+  {
+    // Planejamento Estratégico com a IA: diagnóstico, estratégia, planos em cascata e a fila de rascunhos da IA.
+    // Todos com a função 'planejamento' veem; só o dono aprova (regra no servidor).
+    label: 'Planejamento',
+    icon: 'list',
+    tabs: [
+      { to: '/app/planejamento', label: 'Diagnóstico', end: true, perm: 'planejamento' },
+      { to: '/app/planejamento/estrategia', label: 'Estratégia', perm: 'planejamento' },
+      { to: '/app/planejamento/plano-geral', label: 'Plano geral', perm: 'planejamento' },
+      { to: '/app/planejamento/setores', label: 'Setores', perm: 'planejamento' },
+      { to: '/app/planejamento/rascunhos', label: 'Rascunhos da IA', perm: 'planejamento' },
+    ],
+  },
   { areas: true }, // Áreas (dono) ou Minha área (demais): montado com /api/areas em itensDeArea()
   {
     label: 'Conselhos',
     icon: 'scale',
     tabs: [
       { to: '/app/conselho', label: 'Conselho Fiscal', perm: 'conselho' },
-      { to: '/app/conselho-consultivo', label: 'Conselho Consultivo', perm: 'conselho' },
+      { to: '/app/conselho-menor', label: 'Consultivo Menor', perm: 'conselho' },
+      { to: '/app/conselho-consultivo', label: 'Consultivo Maior', perm: 'conselho' },
     ],
   },
   {

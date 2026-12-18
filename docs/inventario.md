@@ -31,7 +31,7 @@ Estado do código em 06/12/2026, linha a linha da tabela de lacunas da Documenta
 | PDCA de 9 campos, GUT, 5W2H, Ishikawa | 4 | Parcial | GUT em `domain/formulas.js`; 5W2H na tarefa; processos existem sem os 9 campos |
 | ToDo de 6 estados e régua | 4 | Existe | `domain/tasks.js`, `tasks`, Plano de ação, Meu ToDo, `criar_tarefa` |
 | Onboarding e adoção | 4 | Falta | |
-| Conselho Fiscal e atas | 4 | Existe | `councils`, `/api/councils`, tela Conselho Fiscal: números do mês com origem, decisões viram tarefas agendadas (RN-06), ata fechada não muda (`test/conselho.test.js`) |
+| Conselhos e atas (Fiscal, Consultivo Menor, Consultivo Maior) | 4 | Existe | `councils`, `/api/councils`, `domain/conselho.js`. Fiscal: mês fechado (fuso de Brasília), números com origem e consolidação em código (comparação com o mês anterior, desvios contra as metas de indicador do Financeiro, alertas), oculta para quem não vê o financeiro. Consultivo Menor (mensal): ata só fecha com a SWOT completa. Consultivo Maior (trimestral, guarda o 1º mês do trimestre): ata só fecha com a PESTAL completa; decisões marcadas viram objetivos da empresa. Migração: o `consultivo` antigo virou `consultivo_maior` (o nome antigo continua aceito). Abertura automática (`server/conselhos-auto.js`, a cada 6 h, idempotente, só empresas clientes, auditada como sistema). Recomendações da IA (`server/agent/completar.js`) nascem rascunho; barreira RN-01 só com os valores dos dados e o texto das pessoas; só o dono aceita (vira decisão na ata) ou recusa com motivo. "Levar para o plano" (`POST /api/councils/:id/recommendations/:rid/levar-ao-plano`, dono com `planejamento`): a recomendação em rascunho vira rascunho `acao` na fila do Planejamento com o 5W2H completado pelo dono; destino único (ata ou plano, não os dois); a tarefa só nasce quando o dono aprova. No Fiscal, cada alerta com chave (resultado negativo, abaixo do equilíbrio, variação, meta) também pode ser levado (`POST /api/councils/:id/apontamentos/levar-ao-plano`), relido dos números guardados; o rascunho leva a marca `financeiro` e fica oculto na fila para quem não vê o financeiro. O estado do item levado (aguarda, aprovado com nº da tarefa, recusado com motivo) é lido do último rascunho do grupo, não gravado; recusado na fila, o item volta a poder ser levado ou decidido. A ata lista os itens levados. Gerar de novo preserva as recomendações levadas (`test/levar-ao-plano.test.js`). Decisões viram tarefas agendadas (RN-06), ata fechada não muda (`test/conselho.test.js`, `test/conselhos-tres.test.js`) |
 | Horário comercial e cadência (T-407) | 4 | Existe | horário por empresa (fuso de Brasília), diretriz "nada no domingo" fecha o dia; tarefa agendada fora do horário espera a próxima abertura; gestor recebe o horário no contexto (`domain/cadencia.js`, `test/cadencia.test.js`) |
 | Gestores prontos e estúdio EC11 | 1 | Existe | Comercial e Marketing, Financeiro, Gerente de Projetos e Secretária Executiva (`server/agent/gestoresProntos.js`) nascem na empresa da EC11 (o estúdio), que treina: instruções, contexto, processos e skills com versão (`agent_skills`, ferramenta `usar_skill`). O cliente só recebe os gestores liberados no console (`agents.template_id`), usa sempre a versão mais nova e não vê nem edita o treino (`server/estudio.js`, `test/mvp/estudio.test.js`) |
 | Marketing, publicação, CRM, site | 5 | Parcial | agentes A20, A5, A8 e Atendimento voltaram com a arquitetura v2 (rascunho para aprovação); telas de CRM/interessados e publicação automática continuam desligadas em `shared/mvp.js` |
@@ -52,6 +52,63 @@ gestor "retirado" (não responde, histórico guardado). Console → Pessoas move
 Sem cadastro aberto: o site só tem login; a empresa nasce em Clientes → Novo cliente, com convite ao administrador.
 Clientes → Acessos: gestores liberados + matriz de permissões. No log do cliente a EC11 aparece só como "EC11";
 consumo de tokens e o console ficam só com a EC11.
+
+## Planejamento Estratégico (dono + IA)
+Página Planejamento (`/app/planejamento`, função `planejamento` da matriz; o dono sempre a tem). Abas: Diagnóstico,
+Estratégia, Plano geral, Setores e Rascunhos da IA.
+
+Fila de rascunhos da IA:
+- Tabela `ai_drafts`, com regras em `domain/rascunhos.js` e servidor em `server/rascunhos.js`.
+- Tudo o que a IA propõe nasce `rascunho`. Só o dono aprova, recusa (com motivo) ou pede ajuste.
+- Um ajuste gera uma versão nova no mesmo grupo, e a anterior fica `substituido`.
+- Cada tipo registra um aplicador, que roda na transação da aprovação, e, se quiser, um ajustador.
+
+Diagnóstico guiado:
+- O questionário fica em `domain/diagnostico.js`. É provisório até a EC11 mandar a triagem oficial.
+- As respostas ficam com histórico em `diagnostic_answers`.
+- O diagnóstico aprovado passa a ser o vigente. Planejamento aprovado cria objetivos da empresa e metas (origem
+  `planejamento`). Missão e visão ficam no rascunho aprovado.
+
+Chamada ao modelo: `server/agent/completar.js`.
+
+Barreira RN-01:
+- Fontes aceitas: respostas do dono, pedidos de ajuste do grupo, dados do sistema com origem e o diagnóstico aprovado.
+  Nunca o prompt, as instruções nem o texto anterior do próprio modelo.
+- Valores em reais, percentuais e a partir de 1.000 são conferidos no texto da proposta. Os alvos das metas são
+  conferidos em qualquer tamanho e só contra respostas, pedidos e dados do sistema.
+- O ponto de partida (baseline) nunca vem da IA.
+- A IA refaz uma vez; se insistir, nada é gravado. Na aprovação, os alvos são conferidos de novo
+  (`registrarConferencia`).
+
+Planejamento novo aprovado substitui o vigente:
+- Os objetivos da empresa com origem `planejamento` do anterior ficam `cancelado`, com auditoria. Nada é apagado.
+- Objetivos de setor (`parent_id`) e tarefas ligadas (`tasks.objective_id`) continuam: cada tarefa tem responsável e
+  prazo, e só o dono decide encerrá-la.
+- O resultado da aprovação (`setoresLigadosAosEncerrados`, `tarefasLigadasAosEncerrados`) e a auditoria listam esses
+  itens para revisão nos planos dos setores.
+
+Quem vê números (`podeVerNumeros`, em `server/routes/planejamento.js`) é o dono, sempre, e quem vê o financeiro (mesma
+regra do Conselho). Os demais recebem diagnóstico e planejamento ocultos, com aviso. O mesmo vale para as respostas do
+bloco Finanças e as que têm número financeiro.
+
+Proteções:
+- Quem decide nunca recebe conteúdo oculto, e o servidor recusa aprovar o que o aprovador não pode ver.
+- Salvar as respostas nunca apaga as que a pessoa não viu.
+- Alvo de meta só vale se vier de respostas, pedidos de ajuste ou valores de indicador com origem. Contagens do
+  sistema não servem de alvo.
+
+Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `server/routes/planos.js`):
+- Plano Geral (`plano_geral`): a IA propõe, para cada objetivo ativo da empresa, ações do dono em 5W2H, com
+  prioridades. Aprovado: cada ação vira tarefa agendada (estado 2), com `objective_id`, `goal_id` quando houver, origem
+  `planejamento` e a área de quem executa.
+- Planos dos Setores (`plano_setor`, um rascunho aberto por área): só depois do plano geral aprovado. Objetivos da área
+  com pai obrigatório (objetivo ativo da própria empresa, período dentro do dele), metas e ações. O responsável é da
+  área, o responsável nomeado dela ou o dono. Aprovado: cria objetivos, metas e tarefas da área.
+- Ação avulsa (`acao`): uma ação 5W2H. Aprovada, vira tarefa; com origem `conselho`, a tarefa leva origem `conselho`. Nasce de "Levar para o plano" nos conselhos; o texto que o dono completa ou edita ali é dele (origem humana, como as respostas do diagnóstico).
+- Tudo é revalidado na aprovação contra o banco de agora (objetivo ainda ativo, meta do objetivo, pessoa da empresa).
+- RN-01: as mesmas fontes do planejamento. Os alvos das metas do setor são conferidos em qualquer tamanho, na proposta
+  e de novo na aprovação.
+- A tarefa ganhou `objective_id` para guardar o objetivo a que serve, mesmo sem meta.
 
 ## Bloqueado por decisão ou conteúdo externo
 - T-002: API do VHSYS e do STI3 (porta "dado nativo"). VHSYS pronto para o teste com token real; STI3 aguarda documentação.

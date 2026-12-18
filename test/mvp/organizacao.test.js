@@ -249,7 +249,8 @@ describe('organização: API', () => {
     const id = c.body.council.id;
     await dono.put(`/api/councils/${id}`, {
       participants: ['Dona', 'Conselheiro'],
-      analysis: { swot: { forcas: 'Marca conhecida no bairro' }, pestel: { economico: 'Juros altos' } },
+      // Consultivo antigo = Consultivo Maior: só fecha com a PESTAL completa.
+      analysis: { swot: { forcas: 'Marca conhecida no bairro' }, pestel: { politico: 'Ano eleitoral', economico: 'Juros altos', social: 'Bairro cresce', tecnologico: 'Pedidos por app', ambiental: 'não se aplica', legal: 'Nova regra sanitária' } },
       decisions: [{ what: 'Abrir a segunda loja', why: 'Demanda reprimida', responsibleId: donoId, dueDate: '2027-06-30', virarObjetivo: true }],
     });
     const fechou = await dono.post(`/api/councils/${id}/close`);

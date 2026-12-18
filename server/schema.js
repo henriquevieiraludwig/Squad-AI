@@ -854,4 +854,58 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS erp_snapshots_org ON erp_snapshots (org_id, kind, taken_at DESC);
   ALTER TABLE erp_snapshots ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Três conselhos: o Consultivo antigo (com PESTEL) vira o Consultivo Maior (trimestral); o Menor é mensal com SWOT.
+  -- Recomendações da IA ficam no conselho como rascunho até o dono aceitar ou recusar (com motivo).
+  UPDATE councils SET kind = 'consultivo_maior' WHERE kind = 'consultivo';
+  ALTER TABLE councils ADD COLUMN IF NOT EXISTS recommendations JSONB NOT NULL DEFAULT '[]'::jsonb;
+  `,
+  `
+  -- Planejamento Estratégico (dono + IA): fila de rascunhos da IA com versão. Tudo o que a IA propõe nasce
+  -- 'rascunho' e só vale com a aprovação do dono. O rascunho aprovado é o registro do que foi decidido (missão,
+  -- visão e diagnóstico vigentes = o último aprovado de cada tipo); "result" guarda o que a aprovação criou.
+  CREATE TABLE IF NOT EXISTS ai_drafts (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    area TEXT,
+    title TEXT NOT NULL DEFAULT '',
+    content JSONB NOT NULL DEFAULT '{}'::jsonb,
+    version INT NOT NULL DEFAULT 1,
+    group_id INT,
+    status TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'aprovado', 'recusado', 'substituido')),
+    reason TEXT,
+    request TEXT,
+    origin TEXT NOT NULL DEFAULT 'ia' CHECK (origin IN ('ia', 'conselho', 'dono')),
+    origin_id INT,
+    result JSONB,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    decided_by INT REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS ai_drafts_org ON ai_drafts (org_id, kind, status);
+  CREATE INDEX IF NOT EXISTS ai_drafts_group ON ai_drafts (org_id, group_id);
+  ALTER TABLE ai_drafts ENABLE ROW LEVEL SECURITY;
+  -- Respostas do diagnóstico guiado: cada gravação é uma linha (histórico); a última vale.
+  CREATE TABLE IF NOT EXISTS diagnostic_answers (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    questionnaire TEXT NOT NULL,
+    answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS diagnostic_answers_org ON diagnostic_answers (org_id, id DESC);
+  ALTER TABLE diagnostic_answers ENABLE ROW LEVEL SECURITY;
+  `,
+  // Planos de ação em cascata (Plano Geral → Setores): a tarefa guarda o objetivo a que serve, mesmo sem meta.
+  `
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS objective_id INT REFERENCES objectives(id) ON DELETE SET NULL;
+  CREATE INDEX IF NOT EXISTS tasks_objective ON tasks (org_id, objective_id);
+  `,
+  // "Levar para o plano" dos apontamentos do Conselho Fiscal: { chave do alerta: { draftId, em, por } }.
+  `
+  ALTER TABLE councils ADD COLUMN IF NOT EXISTS apontamentos_levados JSONB NOT NULL DEFAULT '{}'::jsonb;
+  `,
 ];

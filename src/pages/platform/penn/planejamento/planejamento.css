@@ -1,0 +1,47 @@
+/* Planejamento Estratégico (tema Papel). O ouro só no fio do rascunho em aberto; texto de destaque com --accent-text. */
+.panel.plj-rascunho { border-left: 3px solid var(--line); }
+.panel.plj-st-rascunho { border-left-color: var(--accent); }
+.panel.plj-st-aprovado { border-left-color: var(--ok-solid); }
+.panel.plj-st-recusado { border-left-color: var(--danger-solid); }
+.panel.plj-st-substituido { opacity: 0.75; }
+.plj-rascunho .panel-head h2 small { font-weight: 500; }
+.plj-meta { margin: 0 0 12px; font-size: 0.85rem; }
+.plj-motivo { margin: 0 0 12px; color: var(--danger); }
+.plj-conteudo { color: var(--ink-soft); }
+.plj-resumo { margin: 0 0 16px; line-height: 1.55; white-space: pre-wrap; }
+.plj-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.plj-grade h3, .plj-mv dt { margin: 0 0 6px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-text); }
+.plj-grade ul, .plj-objetivos ul { margin: 0; padding-left: 18px; }
+.plj-grade li, .plj-objetivos li { margin-bottom: 4px; }
+.plj-mv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; }
+.plj-mv dd { margin: 0; }
+.plj-objetivos { margin: 0; padding-left: 20px; }
+.plj-objetivos > li { margin-bottom: 14px; }
+.plj-objetivos > li > strong { display: block; color: var(--ink); }
+.plj-objetivos > li > p { margin: 4px 0 6px; }
+.plj-json { margin: 0; padding: 12px; background: var(--soft); border-radius: var(--r-input); font-size: 0.8rem; overflow: auto; white-space: pre-wrap; }
+.plj-aviso { margin: 0 0 16px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--accent-wash); color: var(--ink-soft); }
+.plj-bloco { border: 0; padding: 0; margin: 0 0 20px; }
+.plj-bloco legend { padding: 0; margin-bottom: 8px; font-weight: 700; color: var(--ink); }
+.plj-bloco .field { margin-bottom: 10px; }
+.plj-contador { font-size: 0.85rem; font-weight: 600; color: var(--accent-text); }
+@media (max-width: 640px) { .plj-mv { grid-template-columns: 1fr; } }
+/* Planos em cascata (Plano geral e Setores). */
+.plj-prioridades, .plj-plano-obj { margin-bottom: 18px; }
+.plj-prioridades h3, .plj-plano-obj > h3, .plj-sub { margin: 0 0 8px; font-size: 0.95rem; font-weight: 700; color: var(--ink); }
+.plj-prioridades ol { margin: 0; padding-left: 20px; }
+.plj-vinculo { margin: 0 0 6px; font-size: 0.85rem; }
+.plj-acoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.plj-acao { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-input); background: var(--surface, transparent); }
+.plj-acao-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
+.plj-acao-topo strong { color: var(--ink); }
+.plj-5w2h { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; font-size: 0.85rem; }
+.plj-5w2h dt { font-weight: 600; color: var(--ink-soft); }
+.plj-5w2h dd { margin: 0; }
+.plj-metas { margin: 4px 0 8px; padding-left: 18px; }
+.plj-tarefas { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.plj-tarefas li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
+.plj-setor .org-toolbar { margin-bottom: 12px; }
+.plj-sub { margin-top: 12px; }
+@media (max-width: 640px) { .plj-tarefas li { grid-template-columns: 1fr; } }
+.plj-encerrado { margin: 0 0 6px; font-size: 0.85rem; color: var(--danger); font-weight: 600; }

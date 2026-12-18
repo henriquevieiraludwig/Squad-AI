@@ -17,8 +17,9 @@ export class LimitError extends Error {
 // sem limite de pessoas e mensagens. O espaço de contexto continua limitado (é o que cabe na leitura do modelo).
 export const UNLIMITED = 1_000_000_000;
 
-export async function limitsFor(orgId) {
-  const row = await db.get(
+// q: a conexão (db) ou a transação em curso (não abrir consulta fora da transação dentro dela).
+export async function limitsFor(orgId, q = db) {
+  const row = await q.get(
     `SELECT o.limits, p.settings,
             COALESCE(o.is_studio, false) AS platform_owner
        FROM organizations o JOIN partners p ON p.id = o.partner_id WHERE o.id = $1`,

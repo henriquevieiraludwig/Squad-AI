@@ -72,7 +72,9 @@ export function permissionsFor(role, matriz = null, isStudio = false) {
   if (isStudio && role === 'owner') return [...IDS, 'configurar'];
   // A matriz é só para clientes: na EC11 vale sempre o padrão.
   const lista = matrizEfetiva(isStudio ? null : matriz)[colunaDo(role)] || [];
-  return ['owner', 'superior'].includes(normalizarPerfil(role)) ? [...lista, 'configurar'] : lista;
+  // O dono conduz o planejamento com a IA e é o único que aprova os rascunhos: não depende da matriz.
+  const comDono = role === 'owner' && !lista.includes('planejamento') ? [...lista, 'planejamento'] : lista;
+  return ['owner', 'superior'].includes(normalizarPerfil(role)) ? [...comDono, 'configurar'] : comDono;
 }
 export const can = (user, perm) => Boolean(user?.orgId) && (user.permissions || []).includes(perm);
 

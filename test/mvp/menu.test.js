@@ -26,7 +26,7 @@ const colabCom = areas('colaborador', { comercial: 'registros' });
 describe('menu por perfil', () => {
   it('proprietário: Sala do Dono, Clientes e a manutenção da plataforma', () => {
     const m = menuFor(PROP, tudo);
-    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Áreas', 'Conselhos', 'Empresa', 'Clientes', 'Configurações']);
+    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Conselhos', 'Empresa', 'Clientes', 'Configurações']);
     assert.ok(abas(m, 'Empresa').includes('Contexto da empresa'));
     assert.ok(abas(m, 'Configurações').includes('Processos'));
     assert.ok(abas(m, 'Configurações').includes('Base compartilhada'));
@@ -34,7 +34,7 @@ describe('menu por perfil', () => {
 
   it('dono do cliente: Sala do Dono sem manutenção da plataforma; PENN logo depois de Início', () => {
     const m = menuFor(DONO, tudo);
-    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Áreas', 'Conselhos', 'Empresa', 'Configurações']);
+    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Conselhos', 'Empresa', 'Configurações']);
     assert.deepEqual(abas(m, 'Empresa'), ['Equipe', 'Diretrizes', 'Fundação']);
     assert.ok(!abas(m, 'Configurações').includes('Processos'));
     assert.ok(abas(m, 'Configurações').includes('Base compartilhada'), 'no cliente o dono lê a base');
@@ -114,6 +114,7 @@ describe('menu por perfil', () => {
     assert.equal(podeAbrir(COLAB, '/app/auditoria?x=1'), false);
     assert.equal(podeAbrir(COLAB, '/app/fundacao'), false);
     assert.equal(podeAbrir(COLAB, '/app/conselho-consultivo'), false);
+    assert.equal(podeAbrir(COLAB, '/app/conselho-menor'), false, 'Consultivo Menor segue a permissão conselho');
     for (const p of ['/app', '/app/todo', '/app/penn-ia', '/app/area/comercial/bi', '/app/conta', '/app/qualquer', '', undefined]) assert.equal(podeAbrir(COLAB, p), true, String(p));
   });
 });

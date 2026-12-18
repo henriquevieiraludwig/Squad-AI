@@ -462,13 +462,19 @@ export function PainelDono({ notify }) {
           <li>
             <Link to="/app/conselho" className="area-card">
               <strong>Conselho Fiscal</strong>
-              <span className="muted">Fechamento do mês com os números conferidos contra a fonte e ata que vira tarefa.</span>
+              <span className="muted">No início do mês, o mês anterior fechado: resultados, desvios contra as metas, alertas e decisões que viram tarefa.</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/app/conselho-menor" className="area-card">
+              <strong>Conselho Consultivo Menor</strong>
+              <span className="muted">Mensal, tático, com a análise SWOT atualizada; as decisões viram tarefas.</span>
             </Link>
           </li>
           <li>
             <Link to="/app/conselho-consultivo" className="area-card">
-              <strong>Conselho Consultivo</strong>
-              <span className="muted">SWOT e PESTEL; as decisões viram tarefas e objetivos do planejamento estratégico.</span>
+              <strong>Conselho Consultivo Maior</strong>
+              <span className="muted">Trimestral, estratégico, com a análise PESTAL; decisões viram tarefas e objetivos do planejamento.</span>
             </Link>
           </li>
         </ul>

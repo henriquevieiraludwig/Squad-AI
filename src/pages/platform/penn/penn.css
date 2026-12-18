@@ -1868,3 +1868,48 @@
 .chat-aviso {
   margin-bottom: 12px;
 }
+
+/* Conselhos: alertas do Fiscal e recomendações da IA */
+.palert-danger {
+  background: var(--danger-wash);
+  border-left-color: var(--danger-solid);
+}
+.pconselho-alertas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pconselho-rec > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+.pconselho-new .input {
+  width: auto;
+}
+
+/* Levar para o plano: o 5W2H da recomendação ocupa a largura do item. */
+.plevar {
+  margin: 10px 0 0;
+}
+.plevar > .muted,
+.plevar > .pdados-actions {
+  grid-column: 1 / -1;
+}
+@media (max-width: 720px) {
+  .plevar {
+    grid-template-columns: 1fr;
+  }
+}
+
+.papont {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.papont > span:first-child {
+  flex: 1 1 280px;
+}

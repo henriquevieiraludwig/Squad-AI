@@ -89,6 +89,7 @@
 :root[data-theme='dark'] .ppill-gold { background: var(--surface); }
 :root[data-theme='dark'] .palert { background: var(--soft); }
 :root[data-theme='dark'] .palert-info { background: var(--soft); }
+:root[data-theme='dark'] .palert-danger { background: var(--soft); }
 :root[data-theme='dark'] .pchip { background: var(--surface); }
 :root[data-theme='dark'] .pkpis li { background: var(--surface); }
 :root[data-theme='dark'] .ptable tbody tr:hover, :root[data-theme='dark'] .ptable tbody tr.is-selected { background: var(--bg-app); }
