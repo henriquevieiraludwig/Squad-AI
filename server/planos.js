@@ -70,7 +70,6 @@ const oficiaisTexto = (objs) => JSON.stringify(objs.map((o) => ({ title: o.title
 
 // Plano geral aprovado como fonte do setor: só os campos de texto (nunca datas, ids nem o JSON inteiro, que fariam de
 // "2027-03-15" ou de um id números "conhecidos").
-const textoDoGeral = (c) => JSON.stringify({ resumo: c?.resumo || '', prioridades: c?.prioridades || [], acoes: (c?.acoes || []).map((a) => [a.what, a.why, a.where, a.how, a.howMuch]) });
 // Conferências extras dos planos: alvos das metas (só fontes oficiais) e todo número do "quanto" das ações.
 const conferirQuantias = (o, fontes) => quantiasSemOrigem(o, fontes);
 
@@ -93,7 +92,9 @@ const pessoasTexto = (equipe) => equipe.map((p) => ({ id: p.id, nome: p.nome, ca
 const semRotulos = (c) => JSON.parse(JSON.stringify(c || {}, (k, v) => (['objetivoTitulo', 'metaTitulo', 'responsavelNome', 'parentTitulo', 'areaLabel', 'metaTituloIndice'].includes(k) ? undefined : v)));
 
 // ---------- Plano Geral ----------
-const fontesDoGeral = ({ contexto, objetivos, diag, pedidos }) => [JSON.stringify(contexto), oficiaisTexto(objetivos), diag ? JSON.stringify(diag.content) : '', ...pedidos];
+// Fontes de número (RN-01): dados do sistema, objetivos e metas oficiais e pedidos do dono. O diagnóstico e o plano geral
+// aprovados vão no prompt como contexto, mas são texto da IA: nunca fonte de número.
+const fontesDoGeral = ({ contexto, objetivos, pedidos }) => [JSON.stringify(contexto), oficiaisTexto(objetivos), ...pedidos];
 
 async function gerarPlanoGeral(user, { draft = null, pedido = null } = {}) {
   const orgId = user.orgId;
@@ -120,7 +121,7 @@ async function gerarPlanoGeral(user, { draft = null, pedido = null } = {}) {
   ].join('\n');
   const ctx = { objetivos, equipe: equipe.map((p) => p.id), hoje: hojeISO() };
   const pedidos = [...(await pedidosDoGrupo(orgId, draft)), pedido || ''];
-  const plano = await pedirComBarreira({ orgId, prompt, fontes: fontesDoGeral({ contexto, objetivos, diag, pedidos }), ler: (o) => lerPlanoGeral(o, ctx), conferir: conferirQuantias });
+  const plano = await pedirComBarreira({ orgId, prompt, fontes: fontesDoGeral({ contexto, objetivos, pedidos }), ler: (o) => lerPlanoGeral(o, ctx), conferir: conferirQuantias });
   return rotularGeral(plano, objetivos, equipe);
 }
 
@@ -185,7 +186,7 @@ async function gerarPlanoSetor(user, area, { draft = null, pedido = null } = {})
   const plano = await pedirComBarreira({
     orgId,
     prompt,
-    fontes: [...fontesAlvo, textoDoGeral(geral.content)],
+    fontes: fontesAlvo,
     ler: (o) => lerPlanoSetor(o, ctx),
     // Alvos das metas do setor: só dados do sistema, metas oficiais e pedidos do dono (o plano geral é texto da IA).
     conferir: (o, fontes) => [...conferirAlvos(o, fontesDeAlvo(contexto, pais, pedidos)), ...conferirQuantias(o, fontes)],
@@ -221,14 +222,14 @@ registrarConferencia('plano_setor', async (draft, { user }) => {
   const [contexto, pais, pedidos, geral] = await Promise.all([contextoDaEmpresa(user), objetivosAtivos(db, user.orgId, { area: null }), pedidosDoGrupo(user.orgId, draft), planoGeralVigente(db, user.orgId)]);
   if (!geral) throw new RascunhoError('Não dá para aprovar: o plano geral vigente mudou ou foi feito sobre um planejamento já substituído. Aprove o plano geral de novo e peça nova proposta do setor.', 409);
   const fontesAlvo = [JSON.stringify(contexto), oficiaisTexto(pais), ...pedidos];
-  const sem = [...conferirAlvos(draft.content, fontesDeAlvo(contexto, pais, pedidos)), ...conferirQuantias(draft.content, [...fontesAlvo, textoDoGeral(geral.content)])];
+  const sem = [...conferirAlvos(draft.content, fontesDeAlvo(contexto, pais, pedidos)), ...conferirQuantias(draft.content, fontesAlvo)];
   if (sem.length) throw new RascunhoError(`Não dá para aprovar: ${sem.join(', ')} não tem origem nos dados do sistema, nas metas oficiais nem nos seus pedidos de ajuste (RN-01). Peça ajuste informando o número.`, 409);
 });
 
 // Antes de aprovar o plano geral: todo número do "quanto" ainda tem origem nos dados de agora? (RN-01)
 registrarConferencia('plano_geral', async (draft, { user }) => {
-  const [contexto, objetivos, pedidos, diag] = await Promise.all([contextoDaEmpresa(user), objetivosAtivos(db, user.orgId, { area: null }), pedidosDoGrupo(user.orgId, draft), vigente(user.orgId, 'diagnostico')]);
-  const sem = conferirQuantias(draft.content, fontesDoGeral({ contexto, objetivos, diag, pedidos }));
+  const [contexto, objetivos, pedidos] = await Promise.all([contextoDaEmpresa(user), objetivosAtivos(db, user.orgId, { area: null }), pedidosDoGrupo(user.orgId, draft)]);
+  const sem = conferirQuantias(draft.content, fontesDoGeral({ contexto, objetivos, pedidos }));
   if (sem.length) throw new RascunhoError(`Não dá para aprovar: ${sem.join(', ')} não tem origem nos dados do sistema nem nos seus pedidos de ajuste (RN-01). Peça ajuste informando o número.`, 409);
 });
 

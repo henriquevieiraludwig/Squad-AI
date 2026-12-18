@@ -281,16 +281,19 @@ function Recomendacoes({ c, dono, podeLevar, people, fechada, busy, onPedir, onD
   const [recusando, setRecusando] = useState(null);
   const [motivo, setMotivo] = useState('');
   const lista = c.recommendations || [];
+  // Fiscal sem acesso ao financeiro (a matriz da EC11 vale também para o dono): nada a pedir nem decidir às cegas.
+  const semNumeros = c.kind === 'fiscal' && c.numbers?.status === 'sem_acesso';
   return (
     <section className="panel">
       <div className="panel-head">
         <h2>Recomendações da IA</h2>
-        {dono && !fechada && (
+        {dono && !fechada && !semNumeros && (
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={onPedir}>
             {lista.some((r) => r.status === 'rascunho' && !r.levadaAoPlano) ? 'Pedir de novo ao PENN' : 'Pedir recomendações ao PENN'}
           </button>
         )}
       </div>
+      {dono && semNumeros && <p className="muted">As recomendações do Fiscal têm números do financeiro, e o seu perfil não tem acesso ao financeiro (a EC11 define isso). Peça à EC11 para liberar.</p>}
       {lista.length === 0 ? (
         <p className="muted">
           {fechada ? 'Nenhuma recomendação da IA neste conselho.' : c.kind === 'fiscal' ? 'O PENN lê os resultados, os desvios e os alertas do mês e propõe recomendações. Elas chegam como rascunho para o dono decidir.' : 'O PENN lê a análise e a discussão e propõe recomendações. Elas chegam como rascunho para o dono decidir.'}

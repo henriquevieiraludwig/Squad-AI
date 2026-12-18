@@ -267,11 +267,14 @@ export function fontesParaRecomendar(dados = {}) {
 export const levadaAtiva = (marca) => Boolean(marca) && marca.estado?.status !== 'recusado';
 
 // Quem leva: só o dono, com a função 'planejamento' e vendo os números (no Fiscal). Status 403 nos três casos.
+// Quem não vê o financeiro (a matriz vale também para o dono) não decide nem leva o que fala desses números.
+export const SEM_NUMEROS_FISCAL = 'Este item tem números do financeiro, e o seu perfil não tem acesso ao financeiro (a EC11 define isso). Peça à EC11 para liberar.';
+
 export function checarPodeLevar({ dono, temPlanejamento, veNumeros = true }) {
   const nega = (msg) => Object.assign(new ConselhoError(msg), { status: 403 });
   if (!dono) throw nega('Só o dono leva itens do conselho para o plano.');
   if (!temPlanejamento) throw nega('Levar para o plano pede acesso ao Planejamento.');
-  if (!veNumeros) throw nega('Este item fala de números do financeiro, que você não vê.');
+  if (!veNumeros) throw nega(SEM_NUMEROS_FISCAL);
 }
 
 const tituloDaAcao = (conselho, what) => (tipoConselho(conselho.kind) === 'fiscal' ? `Ação do ${conselho.label} de ${conselho.periodLabel}` : what);

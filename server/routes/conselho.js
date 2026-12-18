@@ -8,12 +8,11 @@ import { requireOrg, can } from '../auth.js';
 import { inserirRascunho, auditarCriacao, draftView } from '../rascunhos.js';
 import { contextoDaAcao } from '../planos.js';
 import { lerAcaoAvulsa } from '../../domain/planos.js';
-import { podeVerNumeros } from './planejamento.js';
 import { RascunhoError } from '../../domain/rascunhos.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { leituraFinanceira } from '../dados.js';
-import { veFinanceiro, escopoDe, ehDonoDoEscopo } from '../escopo.js';
+import { podeVerNumeros, escopoDe, ehDonoDoEscopo } from '../escopo.js';
 import { pode } from '../../domain/acesso.js';
 import { areaIdDe } from '../../shared/catalogoAreas.js';
 import { numerosSemOrigem } from '../../domain/numeros.js';
@@ -46,6 +45,7 @@ import {
   levadaAtiva,
   SWOT,
   PESTEL,
+  SEM_NUMEROS_FISCAL,
 } from '../../domain/conselho.js';
 
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -91,7 +91,8 @@ async function load(req) {
   return r;
 }
 
-// Números (e as recomendações do Fiscal, que falam deles) só para quem vê o financeiro. A recomendação aceita
+// Números (e as recomendações do Fiscal, que falam deles) só para quem vê números (podeVerNumeros, em
+// server/escopo.js: a matriz, para todos, inclusive o dono). A recomendação aceita
 // vira decisão com o "porquê" escrito sobre os números: no Fiscal, esse porquê também fica oculto (na tela, na
 // lista e na ata). A tarefa criada ao fechar leva o porquê inteiro: quem fecha é o dono ou quem age nas áreas
 // das decisões, e o responsável escolhido pelo dono precisa do motivo para executar (RN-06).
@@ -104,7 +105,7 @@ function ocultar(c, ve) {
   return c.kind === 'fiscal' ? { ...sem, recommendations: [], apontamentosLevados: {}, decisions: mascarar(c.decisions) } : sem;
 }
 async function comNumeros(req, c) {
-  return ocultar(c, await veFinanceiro(req.user));
+  return ocultar(c, await podeVerNumeros(req.user));
 }
 
 // Metas de indicador do Financeiro (objetivos ativos) que o Fiscal confronta com o mês.
@@ -248,7 +249,7 @@ export function registerConselhoRoutes(app) {
   app.get('/api/councils', requireOrg('conselho'), hc(async (req, res) => {
     const kind = tipoConselho(req.query.kind);
     const rows = await db.all("SELECT * FROM councils WHERE org_id = $1 AND COALESCE(kind, 'fiscal') = $2 ORDER BY month DESC", [req.user.orgId, kind]);
-    const ve = await veFinanceiro(req.user);
+    const ve = await podeVerNumeros(req.user);
     res.json({ councils: rows.map(view).map((c) => ocultar(c, ve)) });
   }));
 
@@ -277,7 +278,7 @@ export function registerConselhoRoutes(app) {
     if (c.status === 'fechada') throw new ConselhoError('Esta ata já foi fechada e não muda mais.');
     const d = limparRascunho({ participantes: req.body?.participants, pauta: req.body?.agenda, notas: req.body?.notes, decisoes: req.body?.decisions });
     // Quem não vê o financeiro recebeu o porquê oculto: ao salvar, o porquê guardado volta (não grava a máscara).
-    if (tipoConselho(c.kind) === 'fiscal' && !(await veFinanceiro(req.user))) {
+    if (tipoConselho(c.kind) === 'fiscal' && !(await podeVerNumeros(req.user))) {
       d.decisoes = d.decisoes.map((x) => {
         const antes = x.recomendacaoId && (c.decisions || []).find((y) => Number(y.recomendacaoId) === x.recomendacaoId);
         return antes ? { ...x, why: antes.why } : x.why === PORQUE_OCULTO ? { ...x, why: '' } : x;
@@ -347,6 +348,8 @@ export function registerConselhoRoutes(app) {
     if (!ehDono(req.user)) return res.status(403).json({ error: 'Só o dono pede recomendações ao PENN.' });
     const row = await load(req);
     if (row.status === 'fechada') throw new ConselhoError('Esta ata já foi fechada e não muda mais.');
+    // As recomendações do Fiscal falam dos números do mês: quem não os vê (a matriz vale para o dono) não as pede.
+    if (tipoConselho(row.kind) === 'fiscal' && !(await podeVerNumeros(req.user))) return res.status(403).json({ error: SEM_NUMEROS_FISCAL });
     const c = view(row);
     if (c.kind === 'fiscal') c.numbers = await numerosDoFiscal(req.user.orgId, c.month);
     const dados = dadosParaRecomendar(c);
@@ -372,7 +375,9 @@ export function registerConselhoRoutes(app) {
   // Ler, decidir e gravar com o conselho travado: duas decisões ao mesmo tempo não duplicam a decisão da ata.
   app.post('/api/councils/:id/recommendations/:rid/decide', requireOrg('conselho'), hc(async (req, res) => {
     if (!ehDono(req.user)) return res.status(403).json({ error: 'Só o dono aceita ou recusa recomendações da IA.' });
-    await load(req); // 404 para conselho de outra empresa
+    const row0 = await load(req); // 404 para conselho de outra empresa
+    // Ninguém decide o que não vê: recomendação do Fiscal pede acesso ao financeiro (a matriz vale para o dono).
+    if (tipoConselho(row0.kind) === 'fiscal' && !(await podeVerNumeros(req.user))) return res.status(403).json({ error: SEM_NUMEROS_FISCAL });
     const rid = Number(req.params.rid);
     const { c, depois, lista, decisions } = await db.tx(async (t) => {
       const row = await t.get('SELECT * FROM councils WHERE id = $1 AND org_id = $2 FOR UPDATE', [Number(req.params.id), req.user.orgId]);

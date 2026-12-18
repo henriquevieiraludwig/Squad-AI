@@ -4,7 +4,7 @@
 // de ajuste ou nos dados do sistema enviados (com origem). A IA refaz uma vez; se insistir, nada é gravado.
 import { db } from './db.js';
 import { leituraFinanceira } from './dados.js';
-import { veFinanceiro } from './escopo.js';
+import { podeVerNumeros } from './escopo.js';
 import { completar } from './agent/completar.js';
 import { AREAS_PENN, AREA_BY_ID } from '../shared/catalogoAreas.js';
 import { numerosSemOrigem } from '../domain/numeros.js';
@@ -33,7 +33,7 @@ export async function contextoDaEmpresa(user) {
   const orgId = user.orgId;
   const ctx = {};
   const ult = await db.get("SELECT period FROM data_loads WHERE org_id = $1 AND status = 'aprovada' ORDER BY period DESC LIMIT 1", [orgId]);
-  if (ult && (await veFinanceiro(user))) {
+  if (ult && (await podeVerNumeros(user))) {
     const l = await leituraFinanceira(orgId, ult.period);
     if (l.status === 'ok') {
       const c = l.origem?.cargas?.[0];
@@ -85,15 +85,16 @@ export async function contextoDaEmpresa(user) {
 const REGRAS_COMUNS = `Você é o PENN, conselheiro de gestão de pequenas e médias empresas brasileiras, trabalhando junto com o dono.
 Escreva em português do Brasil, direto e concreto.
 Regra de números (RN-01): use só números que aparecem nas respostas do dono, no pedido de ajuste ou nos DADOS DO SISTEMA enviados.
+Número que só aparece num diagnóstico ou plano escrito pela IA (mesmo aprovado) não tem origem: não o repita.
 Nunca estime, arredonde nem invente valores, percentuais ou metas em números. Se faltar o número, escreva sem ele.
 Tudo o que você escrever é um RASCUNHO que o dono vai revisar e aprovar.
 Responda só com um objeto JSON, sem texto fora dele.`;
 
 // Barreira RN-01 única para tudo o que a IA propõe no planejamento (diagnóstico, estratégia e planos em cascata).
-// fontes: só o que tem origem (respostas do dono, pedidos de ajuste, dados do sistema, oficiais aprovados). Nunca o
-// prompt, as instruções ou o texto anterior do próprio modelo. preparar(obj): o que entra na conferência (ex.: tirar
-// rótulos copiados do banco). conferir(obj, fontes): conferência extra do tipo (ex.: alvos das metas, de qualquer
-// tamanho); devolve os textos sem origem. A IA refaz uma vez; se insistir, nada é gravado (422).
+// fontes: só o que tem origem humana ou do sistema (respostas do dono, pedidos de ajuste, dados do sistema, objetivos e
+// metas oficiais). Nunca o prompt, as instruções nem texto da IA, mesmo aprovado (diagnóstico, plano geral, versões).
+// preparar(obj): o que entra na conferência (ex.: tirar rótulos copiados do banco). conferir(obj, fontes): conferência
+// extra do tipo (ex.: alvos das metas, de qualquer tamanho); devolve os textos sem origem. A IA refaz uma vez; se insistir, nada é gravado (422).
 export async function pedirComBarreira({ orgId, system, prompt, fontes, ler, conferir = null, preparar = (o) => o, maxTokens = 4000 }) {
   let aviso = '';
   for (let tentativa = 0; tentativa < 2; tentativa++) {
@@ -201,7 +202,8 @@ export async function gerarPlanejamento(user, { draft = null, pedido = null } = 
     orgId: user.orgId,
     system: REGRAS_COMUNS,
     prompt,
-    fontes: [JSON.stringify(respostas), JSON.stringify(contexto), JSON.stringify(diag.content), ...pedidos],
+    // O diagnóstico vai no prompt como contexto, mas é texto da IA: não é fonte de número (RN-01).
+    fontes: [JSON.stringify(respostas), JSON.stringify(contexto), ...pedidos],
     ler: (obj) => lerPlanejamento(obj, { indicadorExiste }),
     // Alvos: só respostas, pedidos e dados do sistema (o diagnóstico é texto da IA, mesmo aprovado).
     conferir: (obj) => conferirAlvos(obj, [JSON.stringify(respostas), valoresDeIndicador(contexto), ...pedidos]),

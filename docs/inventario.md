@@ -72,8 +72,10 @@ Diagnóstico guiado:
 Chamada ao modelo: `server/agent/completar.js`.
 
 Barreira RN-01:
-- Fontes aceitas: respostas do dono, pedidos de ajuste do grupo, dados do sistema com origem e o diagnóstico aprovado.
-  Nunca o prompt, as instruções nem o texto anterior do próprio modelo.
+- Fontes aceitas: só humanas e do sistema. São as respostas do dono, os pedidos de ajuste do grupo, os dados do sistema
+  com origem e os objetivos e metas oficiais (criados quando o dono aprova).
+- Texto da IA nunca é fonte de número, mesmo aprovado: diagnóstico, plano geral, versões anteriores. Ele vai ao modelo
+  como contexto. Nunca o prompt nem as instruções.
 - Valores em reais, percentuais e a partir de 1.000 são conferidos no texto da proposta. Os alvos das metas são
   conferidos em qualquer tamanho e só contra respostas, pedidos e dados do sistema.
 - O ponto de partida (baseline) nunca vem da IA.
@@ -87,12 +89,41 @@ Planejamento novo aprovado substitui o vigente:
 - O resultado da aprovação (`setoresLigadosAosEncerrados`, `tarefasLigadasAosEncerrados`) e a auditoria listam esses
   itens para revisão nos planos dos setores.
 
-Quem vê números (`podeVerNumeros`, em `server/routes/planejamento.js`) é o dono, sempre, e quem vê o financeiro (mesma
-regra do Conselho). Os demais recebem diagnóstico e planejamento ocultos, com aviso. O mesmo vale para as respostas do
-bloco Finanças e as que têm número financeiro.
+Quem vê números (`podeVerNumeros`, em `server/escopo.js`): quem a matriz deixa ver o financeiro (`veFinanceiro`), inclusive
+o dono, porque a EC11 define a matriz de cada cliente. É a única regra em
+planejamento, planos, estratégia, fila de rascunhos e conselhos (números, recomendações, apontamentos, porquê, ata e
+lista).
+
+Para os demais, a regra é invertida, para não vazar (`mascararNumeros`, `conteudoFinanceiro` e `objetivoSemNumeros`, em
+`domain/numeros.js`):
+- Todo número vira "•••", menos ano, data e hora.
+- Também ficam as contagens claramente não monetárias: número com unidade da lista de permitidos (pessoas, mesas,
+  clientes, pizzas, pedidos, garçons, cozinheiros, pontos, lojas, faltas, reuniões, horas, dias...) ou percentual com termo permitido (conversão, retrabalho, no
+  prazo...). Só valem se nem o texto nem o contexto falam de dinheiro. Exemplos que ficam: "Vender 10 pizzas" e
+  "Entregas no prazo em 95%".
+- Moeda sai sempre: R$, US$, reais, dólares, euros, mil, mi, k.
+- O contexto do objetivo vale para as metas e ações dele. Exemplo: em "Melhorar o caixa", "Atender 30 mesas" sai.
+- Meta financeira (`metaFinanceira`): título sem números, sem alvo nem ponto de partida. Conta todo indicador do
+  Financeiro e, em qualquer área, os em reais do catálogo (`unidade: 'brl'` em `shared/catalogoAreas.js`: vendas,
+  ticket médio, custo por interessado, gasto com pessoal) e os percentuais financeiros marcados (carga tributária).
+  Os demais indicadores (`pct`, `qtd`, `vezes`) mantêm o alvo para quem vê os indicadores da área.
+- O "quanto" das ações sai inteiro. Número por extenso em texto sobre dinheiro ("nove mil reais") também sai.
+- Rascunhos de todos os tipos, diagnóstico e planejamento incluídos, ficam ocultos pelo conteúdo, não pelo tipo.
+  Sem números, aparecem e podem ser aprovados. O marcado `origem.financeiro` (vindo do Fiscal) fica oculto sempre.
+- As respostas do questionário são palavras do dono: o dono sempre vê e edita as respostas, mesmo sem o financeiro.
+  Para os demais, o bloco Finanças e as respostas com número ficam ocultos.
+
+Recorte por área nos planos e na fila (`areasDosPlanos`, em `server/escopo.js`):
+- Setor: aparece para quem vê os indicadores da área.
+- Ações: o mesmo recorte de `/api/tasks`.
+- Rascunhos `plano_setor` e `acao` com área: só para quem age na área (para os demais, 404).
 
 Proteções:
-- Quem decide nunca recebe conteúdo oculto, e o servidor recusa aprovar o que o aprovador não pode ver.
+- Ninguém aprova o que não vê. Para quem não vê (o dono incluído), aprovar rascunho oculto e pedir, decidir ou levar
+  ao plano as recomendações e apontamentos do Fiscal dão 403 com a mensagem: "Este rascunho tem números do
+  financeiro, e o seu perfil não tem acesso ao financeiro (a EC11 define isso). Peça à EC11 para liberar." A tela
+  mostra esse aviso no lugar do botão Aprovar.
+- Quem pede proposta sem ver o financeiro não manda dados do financeiro ao modelo (`contextoDaEmpresa`).
 - Salvar as respostas nunca apaga as que a pessoa não viu.
 - Alvo de meta só vale se vier de respostas, pedidos de ajuste ou valores de indicador com origem. Contagens do
   sistema não servem de alvo.

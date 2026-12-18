@@ -259,16 +259,20 @@ describe('Planejamento com a IA (API)', () => {
     assert.match(JSON.stringify((await dono.get('/api/audit')).body), /encerrou objetivo do planejamento anterior/);
   });
 
-  it('quem não vê o financeiro não recebe diagnóstico, planejamento nem respostas com números', async () => {
+  it('quem não vê o financeiro não recebe conteúdo com números (pelo conteúdo, não pelo tipo) nem respostas com números', async () => {
     await dono.put('/api/planejamento/diagnostico/respostas', { respostas: respostasCompletas({ numerosChave: 'Faturamos 85.000 no mês.', umAno: 'Chegar a 120.000 por mês.' }) });
     const d = (await dono.get('/api/planejamento')).body;
     assert.ok(d.diagnostico.content.resumo, 'o dono vê');
     assert.equal(d.respostas.numerosChave, 'Faturamos 85.000 no mês.');
     const s = await superior.get('/api/planejamento');
     assert.equal(s.status, 200);
+    // Pelo conteúdo: o diagnóstico vigente cita "R$ 912.345" e o planejamento tem meta do Financeiro.
     assert.equal(s.body.diagnostico.oculto, true);
     assert.equal(s.body.diagnostico.content, null);
-    assert.equal(s.body.planejamento.content, null);
+    // O planejamento vigente ("Delegar a operação", só meta por tarefas) não tem números: aparece.
+    assert.equal(d.planejamento.content.objetivos[0].title, 'Delegar a operação');
+    assert.equal(s.body.planejamento.oculto, undefined);
+    assert.equal(s.body.planejamento.content.objetivos[0].title, 'Delegar a operação');
     assert.equal(s.body.respostas.numerosChave, undefined);
     assert.equal(s.body.respostas.umAno, undefined);
     assert.equal(s.body.respostas.saude, undefined, 'bloco Finanças oculto');
@@ -280,10 +284,27 @@ describe('Planejamento com a IA (API)', () => {
     // Só número financeiro esconde: resposta com dígito comum continua visível.
     await dono.put('/api/planejamento/diagnostico/respostas', { respostas: respostasCompletas({ numerosChave: 'Faturamos 85.000 no mês.', umAno: 'Chegar a 120.000 por mês.', tempo: 'Abrimos há 8 anos.' }) });
     assert.equal((await superior.get('/api/planejamento')).body.respostas.tempo, 'Abrimos há 8 anos.');
+    // Planejamento com meta do Financeiro (alvo 120.000, das respostas): oculto.
+    P.fakes.claude.queue.push(resposta(PLANO));
+    const pf = await dono.post('/api/planejamento/estrategia/gerar');
+    assert.equal(pf.status, 201, JSON.stringify(pf.body));
+    assert.equal((await dono.post(`/api/drafts/${pf.body.draft.id}/approve`)).status, 200);
+    const s2 = (await superior.get('/api/planejamento')).body;
+    assert.equal(s2.planejamento.oculto, true);
+    assert.equal(s2.planejamento.content, null);
+    // Aprovados até aqui, com valores fixos. Ocultos: o diagnóstico com "R$ 85.000" e os dois planejamentos com meta
+    // do Financeiro (o ajustado no começo e o de agora). Visível: só o "Delegar a operação".
     const lista = (await superior.get('/api/drafts?status=aprovado')).body.drafts;
-    assert.ok(lista.length > 0 && lista.every((x) => x.content === null && x.oculto));
-    const det = (await superior.get(`/api/drafts/${lista[0].id}`)).body;
-    assert.ok(det.versions.every((x) => x.content === null));
+    const doDono = (await dono.get('/api/drafts?status=aprovado')).body.drafts;
+    const rotulo = (y) => `${y.kind}:${y.kind === 'planejamento' ? y.content.objetivos[0].title : y.content.resumo}`;
+    const vistos = lista.map((x) => `${rotulo(doDono.find((y) => y.id === x.id))}:${x.oculto ? 'oculto' : 'visível'}`).sort();
+    assert.deepEqual(vistos, [
+      `diagnostico:${DIAG.resumo} Faturamento de R$ 85.000 no último mês.:oculto`,
+      'planejamento:Delegar a operação:visível',
+      'planejamento:Organizar o financeiro:oculto',
+      'planejamento:Organizar o financeiro:oculto',
+    ].sort());
+    for (const x of lista.filter((y) => y.oculto)) assert.equal((await superior.get(`/api/drafts/${x.id}`)).body.draft.content, null);
   });
 
   it('tipo sem aplicador não é aprovado em silêncio', async () => {
@@ -304,25 +325,37 @@ describe('Planejamento com a IA (API)', () => {
     assert.equal(abertos.length, 1);
     assert.equal(abertos[0].version, 3);
   });
-  it('dono sem "financeiro" na matriz vê tudo, salva sem perder nada e aprova o que viu', async () => {
+  it('dono sem "financeiro" na matriz (a EC11 define): vê e edita as próprias respostas, aprova o que não tem números e não aprova às cegas', async () => {
     const d2 = P.client();
     await d2.post('/api/auth/signup', { name: 'Dona Dois', company: 'Sem Fin', email: 'dona@semfin.com', password: 'senhaforte1' });
-    const resp = respostasCompletas({ saude: 'Caixa apertado', umAno: 'Crescer 20% em 12 meses' });
+    const resp = respostasCompletas({ oQueFaz: 'Comida caseira', saude: 'Caixa apertado, devemos 300 ao fornecedor', umAno: 'Faturar 120.000 por mês' });
     await d2.put('/api/planejamento/diagnostico/respostas', { respostas: resp });
     await P.db.run("UPDATE organizations SET permissions = $1 WHERE name = 'Sem Fin'", [JSON.stringify({ superior: ['conversar', 'aprovar', 'tarefas', 'conselho'] })]);
     const me = (await d2.get('/api/auth/me')).body.user;
     assert.ok(!me.permissions.includes('financeiro') && me.permissions.includes('planejamento'));
+    // As respostas são palavras dela: vê todas, inclusive as de Finanças, e edita.
     const e = (await d2.get('/api/planejamento')).body;
     assert.equal(e.respostasOcultas, 0);
-    assert.equal(e.respostas.umAno, 'Crescer 20% em 12 meses');
-    assert.equal(e.respostas.saude, 'Caixa apertado');
-    const salvo = await d2.put('/api/planejamento/diagnostico/respostas', { respostas: e.respostas });
+    assert.equal(e.respostas.saude, 'Caixa apertado, devemos 300 ao fornecedor');
+    assert.equal(e.respostas.umAno, 'Faturar 120.000 por mês');
+    const salvo = await d2.put('/api/planejamento/diagnostico/respostas', { respostas: { ...e.respostas, saude: 'Caixa apertado, devemos 350 ao fornecedor' } });
     assert.deepEqual(salvo.body.faltando, []);
+    assert.equal((await d2.get('/api/planejamento')).body.respostas.saude, 'Caixa apertado, devemos 350 ao fornecedor');
+    // Diagnóstico sem números: aparece e ela aprova.
     P.fakes.claude.queue.push(resposta(DIAG));
     const g = await d2.post('/api/planejamento/diagnostico/gerar');
     assert.equal(g.status, 201);
-    assert.ok(!g.body.draft.oculto && g.body.draft.content.resumo, 'quem decide vê o que decide');
+    assert.ok(!g.body.draft.oculto && g.body.draft.content.resumo);
     assert.equal((await d2.post(`/api/drafts/${g.body.draft.id}/approve`)).status, 200);
+    // Planejamento com meta do Financeiro: oculto e 403 com a mensagem da matriz.
+    P.fakes.claude.queue.push(resposta(PLANO));
+    const p = await d2.post('/api/planejamento/estrategia/gerar');
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+    assert.equal(p.body.draft.oculto, true);
+    const ap = await d2.post(`/api/drafts/${p.body.draft.id}/approve`);
+    assert.equal(ap.status, 403);
+    assert.match(ap.body.error, /seu perfil não tem acesso ao financeiro \(a EC11 define isso\)\. Peça à EC11 para liberar\./);
+    assert.equal((await P.db.get('SELECT status FROM ai_drafts WHERE id = $1', [p.body.draft.id])).status, 'rascunho');
   });
 
   it('RN-01 nos alvos: contagem do sistema (total da equipe) não serve de alvo', async () => {

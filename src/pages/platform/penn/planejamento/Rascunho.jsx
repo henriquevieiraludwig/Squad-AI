@@ -177,9 +177,14 @@ export default function Rascunho({ draft, podeDecidir, onChange, notify, compact
                     Pedir ajuste
                   </button>
                 )}
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run('approve', {}, 'Aprovado. Agora vale como oficial.')}>
-                  Aprovar
-                </button>
+                {draft.oculto ? (
+                  // Ninguém aprova o que não vê: a matriz da EC11 vale também para o dono.
+                  <p className="plj-aviso">Este rascunho tem números do financeiro, e o seu perfil não tem acesso ao financeiro (a EC11 define isso). Peça à EC11 para liberar.</p>
+                ) : (
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run('approve', {}, 'Aprovado. Agora vale como oficial.')}>
+                    Aprovar
+                  </button>
+                )}
               </>
             )}
           </div>

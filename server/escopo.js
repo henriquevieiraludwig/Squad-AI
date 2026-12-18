@@ -43,6 +43,22 @@ export async function veFinanceiro(user, esc = null) {
   return pode(esc || (await escopoDe(user)), 'financeiro', 'registros');
 }
 
+// Quem vê números do planejamento, dos planos, da estratégia, da fila de rascunhos e dos conselhos (regra única): a
+// matriz, para todos, inclusive o dono (a EC11 define a matriz de cada cliente). É o mesmo que veFinanceiro.
+export async function podeVerNumeros(user, esc = null) {
+  return veFinanceiro(user, esc);
+}
+
+// Recusa a quem decide sem ver: ninguém aprova nem decide o que não consegue ver.
+export const SEM_ACESSO_FINANCEIRO = 'Este rascunho tem números do financeiro, e o seu perfil não tem acesso ao financeiro (a EC11 define isso). Peça à EC11 para liberar.';
+
+// Áreas cujos planos de setor e ações (rascunhos 'plano_setor' e 'acao' com área) a pessoa vê: as mesmas em que
+// /api/tasks mostra as tarefas da área (onde ela age; colaborador, nenhuma). null = o dono, tudo.
+export function areasDosPlanos(esc) {
+  if (ehDonoDoEscopo(esc)) return null;
+  return esc.soPropriasTarefas ? [] : areasQueAge(esc);
+}
+
 // Middleware: exige o nível de acesso a uma área e, se pedida, uma das capacidades da matriz. Sem acesso: 403.
 export function requireArea(areaId, nivel, { capacidade = null } = {}) {
   const caps = capacidade ? [].concat(capacidade) : [];

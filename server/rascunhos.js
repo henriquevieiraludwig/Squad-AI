@@ -77,7 +77,7 @@ export async function inserirRascunho(t, { orgId, kind, area = null, title = '',
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
     [orgId, kind, area, String(title || TIPOS_RASCUNHO[kind].label).slice(0, 200), json(content), version, groupId, origin, originId, userId, request],
   );
-  if (!r.group_id) return t.get('UPDATE ai_drafts SET group_id = id WHERE id = $1 RETURNING *', [r.id]);
+  if (!r.group_id) return t.get('UPDATE ai_drafts SET group_id = id WHERE id = $1 AND org_id = $2 RETURNING *', [r.id, orgId]);
   return r;
 }
 
@@ -122,7 +122,7 @@ export async function aprovarRascunho({ user, id, ehDono }) {
     const marcado = await t.get("UPDATE ai_drafts SET status = 'aprovado', decided_by = $3, decided_at = now() WHERE id = $1 AND org_id = $2 AND status = 'rascunho' RETURNING *", [d.id, user.orgId, user.id]);
     if (!marcado) throw new RascunhoError('Este rascunho acabou de ser decidido por outra pessoa.', 409);
     const result = await fn(t, marcado, { user, auditar });
-    return t.get('UPDATE ai_drafts SET result = $2 WHERE id = $1 RETURNING *', [d.id, json(result)]);
+    return t.get('UPDATE ai_drafts SET result = $3 WHERE id = $1 AND org_id = $2 RETURNING *', [d.id, user.orgId, json(result)]);
   });
   for (const e of pendentes) await audit({ orgId: user.orgId, ...ator(user), ...e });
   await audit({ orgId: user.orgId, ...ator(user), action: `aprovou rascunho da IA: ${TIPOS_RASCUNHO[d.kind].label}`, entity: 'rascunho', entityId: d.id, before: { status: 'rascunho' }, after: { status: 'aprovado', version: d.version, resultado: row.result } });

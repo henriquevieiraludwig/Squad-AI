@@ -8,7 +8,8 @@ import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
 import { leituraFinanceira } from '../dados.js';
 import { escopoDe } from './areas.js';
-import { veFinanceiro, filtroRunsSql } from '../escopo.js';
+import { veFinanceiro, podeVerNumeros, filtroRunsSql } from '../escopo.js';
+import { objetivoSemNumeros } from '../../domain/numeros.js';
 import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
 import { pode } from '../../domain/acesso.js';
 import { novoObjetivo, novaMeta, avaliarMeta, EstrategiaError } from '../../domain/estrategia.js';
@@ -35,11 +36,12 @@ async function kpisDoMes(user, esc) {
 }
 
 async function objetivosAvaliados(user, esc) {
-  const [objs, metas, tarefas, kpis] = await Promise.all([
+  const [objs, metas, tarefas, kpis, veNumeros] = await Promise.all([
     db.all('SELECT o.*, u.name AS owner_name FROM objectives o LEFT JOIN users u ON u.id = o.owner_id WHERE o.org_id = $1 AND o.status <> $2 ORDER BY o.area NULLS FIRST, o.period_end, o.id', [user.orgId, 'cancelado']),
     db.all('SELECT * FROM goals WHERE org_id = $1 ORDER BY id', [user.orgId]),
     db.all('SELECT id, goal_id, state FROM tasks WHERE org_id = $1 AND goal_id IS NOT NULL', [user.orgId]),
     kpisDoMes(user, esc),
+    podeVerNumeros(user, esc),
   ]);
   // Objetivo da empresa: todos veem (a estratégia é comunicada). Da área: quem vê os indicadores dela.
   const visiveis = objs.filter((o) => !o.area || pode(esc, o.area, 'indicadores'));
@@ -66,7 +68,10 @@ async function objetivosAvaliados(user, esc) {
           avaliacao: avaliarMeta(meta, { kpi, tarefas: tarefas.filter((t) => t.goal_id === m.id), start, end }),
         };
       });
-    return { id: o.id, title: o.title, why: o.why, area: o.area, areaLabel: o.area ? AREA_BY_ID[o.area]?.label : null, parentId: o.parent_id, start, end, ownerId: o.owner_id, ownerName: o.owner_name, status: o.status, origin: o.origin, metas: ms };
+    const ob = { id: o.id, title: o.title, why: o.why, area: o.area, areaLabel: o.area ? AREA_BY_ID[o.area]?.label : null, parentId: o.parent_id, start, end, ownerId: o.owner_id, ownerName: o.owner_name, status: o.status, origin: o.origin, metas: ms };
+    // Quem não vê números (podeVerNumeros, a mesma regra dos planos e dos conselhos): dinheiro nos textos vira "•••" e a
+    // meta do Financeiro sai sem alvo nem ponto de partida (domain/numeros.js). As demais áreas ficam como estão.
+    return veNumeros ? ob : objetivoSemNumeros(ob);
   });
 }
 

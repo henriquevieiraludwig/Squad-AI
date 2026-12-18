@@ -5,7 +5,11 @@ import { h } from './org.js';
 import { RascunhoError } from '../../domain/rascunhos.js';
 import { draftView } from '../rascunhos.js';
 import { planosDaEmpresa, proporPlanoGeral, proporPlanoSetor } from '../planos.js';
-import { ocultarDraft, podeVerNumeros } from './planejamento.js';
+import { db } from '../db.js';
+import { ocultarDraft } from './planejamento.js';
+import { podeVerNumeros, escopoDe, filtroTarefasSql, areasDosPlanos } from '../escopo.js';
+import { pode } from '../../domain/acesso.js';
+import { objetivoSemNumeros } from '../../domain/numeros.js';
 
 const ehDono = (u) => u.role === 'owner';
 const hp = (fn) =>
@@ -20,17 +24,40 @@ const hp = (fn) =>
 const soDono = (req) => {
   if (!ehDono(req.user)) throw new RascunhoError('Só o dono da empresa pede à IA os planos de ação.', 403);
 };
-// Números do financeiro só para quem vê o financeiro (mesma regra da Estratégia e do Conselho): rascunho com valores
-// fica oculto (ocultarDraft) e o alvo de meta por indicador não sai.
+// Números só para quem os vê (podeVerNumeros: a matriz, para todos, inclusive o dono; mesma regra da Estratégia e
+// dos conselhos). Só o financeiro sai: rascunho com algo financeiro fica oculto (ocultarDraft); nos objetivos, metas e
+// ações, dinheiro vira "•••" e a meta do Financeiro sai sem alvo (objetivoSemNumeros). Percentuais e contagens de
+// outras áreas ficam.
 const v = (d, veFin) => (d ? ocultarDraft(draftView(d), veFin) : null);
-const semAlvo = (objs, veFin) => (veFin ? objs : objs.map((o) => ({ ...o, metas: o.metas.map((m) => (m.kind === 'indicador' ? { ...m, target: null, alvoOculto: true } : m)) })));
+const semNumeros = (objs, veFin) => (veFin ? objs : objs.map(objetivoSemNumeros));
+
+// Ações (tarefas) que a pessoa vê: o mesmo recorte de /api/tasks (no SQL). null = o dono, todas.
+async function tarefasVisiveis(orgId, esc) {
+  const f = filtroTarefasSql(esc, 2);
+  if (!f) return null;
+  const rows = await db.all(
+    `SELECT t.id FROM tasks t JOIN users r ON r.id = t.responsible_id LEFT JOIN processes p ON p.id = t.process_id AND p.org_id = t.org_id
+      WHERE t.org_id = $1 AND (t.objective_id IS NOT NULL OR t.goal_id IS NOT NULL) AND ${f.sql}`,
+    [orgId, ...f.params],
+  );
+  return new Set(rows.map((r) => Number(r.id)));
+}
+const soVisiveis = (objs, ids) => (ids ? objs.map((o) => ({ ...o, acoes: o.acoes.filter((a) => ids.has(Number(a.id))) })) : objs);
 
 export function registerPlanosRoutes(app) {
   app.get('/api/planos', requireOrg('planejamento'), hp(async (req, res) => {
-    const [p, veFin] = await Promise.all([planosDaEmpresa(req.user.orgId), podeVerNumeros(req.user)]);
+    const esc = await escopoDe(req.user);
+    const [p, veFin, ids] = await Promise.all([planosDaEmpresa(req.user.orgId), podeVerNumeros(req.user, esc), tarefasVisiveis(req.user.orgId, esc)]);
+    // Recorte por área: o setor aparece para quem vê os indicadores dele (como na Estratégia); as ações, como em
+    // /api/tasks; os rascunhos do setor, para quem age nele (areasDosPlanos). O dono vê tudo.
+    const areas = areasDosPlanos(esc);
+    const veRascunho = (area) => !areas || areas.includes(area);
+    const objs = (lista) => semNumeros(soVisiveis(lista, ids), veFin);
     res.json({
-      geral: { ...p.geral, objetivos: semAlvo(p.geral.objetivos, veFin), aprovado: v(p.geral.aprovado, veFin), aberto: v(p.geral.aberto, veFin) },
-      setores: p.setores.map((s) => ({ ...s, objetivos: semAlvo(s.objetivos, veFin), aprovado: v(s.aprovado, veFin), aberto: v(s.aberto, veFin) })),
+      geral: { ...p.geral, objetivos: objs(p.geral.objetivos), aprovado: v(p.geral.aprovado, veFin), aberto: v(p.geral.aberto, veFin) },
+      setores: p.setores
+        .filter((s) => pode(esc, s.id, 'indicadores'))
+        .map((s) => ({ ...s, objetivos: objs(s.objetivos), aprovado: veRascunho(s.id) ? v(s.aprovado, veFin) : null, aberto: veRascunho(s.id) ? v(s.aberto, veFin) : null })),
       avisoOculto: veFin ? null : 'Alvos e valores do financeiro só aparecem para quem tem acesso à área Financeiro.',
       podeDecidir: ehDono(req.user),
     });

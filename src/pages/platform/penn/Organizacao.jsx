@@ -66,7 +66,7 @@ function MetaLinha({ m, onRemove }) {
       )}
       <small className="muted">
         {m.kind === 'indicador'
-          ? `${m.kpiLabel || m.kpiId}: alvo ${brl(m.target)}${medida ? ` · atual ${brl(a.atual)}` : ''}`
+          ? `${m.kpiLabel || m.kpiId}: ${m.alvoOculto ? 'alvo visível só para quem vê os números' : `alvo ${brl(m.target)}`}${medida ? ` · atual ${brl(a.atual)}` : ''}`
           : medida
             ? `${a.feitas} de ${a.total} tarefas validadas`
             : 'Ligue tarefas do plano de ação a esta meta'}

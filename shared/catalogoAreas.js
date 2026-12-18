@@ -13,11 +13,11 @@ export const AREAS_PENN = [
     modulo: 'financeiro',
     gestores: ['financeiro', 'notas'],
     piso: [
-      { id: 'faturamento', label: 'Faturamento' },
-      { id: 'margemContribuicao', label: 'Margem de contribuição' },
-      { id: 'pontoEquilibrio', label: 'Ponto de equilíbrio' },
-      { id: 'resultado', label: 'Resultado' },
-      { id: 'custoFixo', label: 'Custo fixo' },
+      { id: 'faturamento', label: 'Faturamento', unidade: 'brl' },
+      { id: 'margemContribuicao', label: 'Margem de contribuição', unidade: 'brl' },
+      { id: 'pontoEquilibrio', label: 'Ponto de equilíbrio', unidade: 'brl' },
+      { id: 'resultado', label: 'Resultado', unidade: 'brl' },
+      { id: 'custoFixo', label: 'Custo fixo', unidade: 'brl' },
     ],
     afeta: ['comercial', 'pessoas', 'estoque', 'fiscal'],
     valor: 'DRE, margem, ponto de equilíbrio e resultado do mês, com a origem de cada número e o Conselho Fiscal.',
@@ -29,9 +29,9 @@ export const AREAS_PENN = [
     modulo: 'comercial',
     gestores: ['comercial', 'atendimento'],
     piso: [
-      { id: 'vendas', label: 'Vendas do mês' },
-      { id: 'ticketMedio', label: 'Ticket médio' },
-      { id: 'conversao', label: 'Conversão do funil' },
+      { id: 'vendas', label: 'Vendas do mês', unidade: 'brl' },
+      { id: 'ticketMedio', label: 'Ticket médio', unidade: 'brl' },
+      { id: 'conversao', label: 'Conversão do funil', unidade: 'pct' },
     ],
     afeta: ['financeiro', 'marketing', 'estoque'],
     valor: 'Funil, conversão e ticket médio, com os interessados atendidos e registrados.',
@@ -44,9 +44,9 @@ export const AREAS_PENN = [
     // O Gestor Comercial e Marketing cobre as duas áreas (shared/gestores.js).
     gestores: ['especialista_marketing', 'marketing', 'social', 'site', 'comercial'],
     piso: [
-      { id: 'leads', label: 'Interessados gerados' },
-      { id: 'custoPorLead', label: 'Custo por interessado' },
-      { id: 'publicacoes', label: 'Publicações no calendário' },
+      { id: 'leads', label: 'Interessados gerados', unidade: 'qtd' },
+      { id: 'custoPorLead', label: 'Custo por interessado', unidade: 'brl' },
+      { id: 'publicacoes', label: 'Publicações no calendário', unidade: 'qtd' },
     ],
     afeta: ['comercial', 'financeiro'],
     valor: 'Estratégia, calendário e conteúdo, com publicação só depois da aprovação.',
@@ -58,8 +58,8 @@ export const AREAS_PENN = [
     modulo: null,
     gestores: ['projetos'],
     piso: [
-      { id: 'entregasNoPrazo', label: 'Entregas no prazo' },
-      { id: 'retrabalho', label: 'Retrabalho' },
+      { id: 'entregasNoPrazo', label: 'Entregas no prazo', unidade: 'pct' },
+      { id: 'retrabalho', label: 'Retrabalho', unidade: 'pct' },
     ],
     afeta: ['estoque', 'comercial'],
     valor: 'Processos da operação com prazo, prova de conclusão e indicadores de qualidade.',
@@ -71,8 +71,8 @@ export const AREAS_PENN = [
     modulo: null,
     gestores: ['pessoas', 'ensino'],
     piso: [
-      { id: 'gastoPessoal', label: 'Gasto total com pessoal' },
-      { id: 'rotatividade', label: 'Rotatividade' },
+      { id: 'gastoPessoal', label: 'Gasto total com pessoal', unidade: 'brl' },
+      { id: 'rotatividade', label: 'Rotatividade', unidade: 'pct' },
     ],
     afeta: ['financeiro'],
     valor: 'Equipe, onboarding e gasto com pessoal, com dados individuais protegidos (LGPD).',
@@ -84,8 +84,8 @@ export const AREAS_PENN = [
     modulo: null,
     gestores: ['estoque'],
     piso: [
-      { id: 'giro', label: 'Giro de estoque' },
-      { id: 'ruptura', label: 'Ruptura' },
+      { id: 'giro', label: 'Giro de estoque', unidade: 'vezes' },
+      { id: 'ruptura', label: 'Ruptura', unidade: 'pct' },
     ],
     afeta: ['financeiro', 'comercial'],
     valor: 'Giro, ruptura e compras ligados à venda e ao caixa.',
@@ -96,7 +96,7 @@ export const AREAS_PENN = [
     label: 'Fiscal',
     modulo: null,
     gestores: ['fiscal'],
-    piso: [{ id: 'cargaTributaria', label: 'Carga tributária' }],
+    piso: [{ id: 'cargaTributaria', label: 'Carga tributária', unidade: 'pct', financeiro: true }],
     afeta: ['financeiro'],
     valor: 'Obrigações e carga tributária acompanhadas, com prazo e prova.',
     entregas: ['Calendário de obrigações', 'Carga tributária do mês'],
@@ -106,7 +106,7 @@ export const AREAS_PENN = [
     label: 'Jurídico',
     modulo: null,
     gestores: ['juridico'],
-    piso: [{ id: 'contratosVencendo', label: 'Contratos a vencer' }],
+    piso: [{ id: 'contratosVencendo', label: 'Contratos a vencer', unidade: 'qtd' }],
     afeta: [],
     valor: 'Contratos, prazos e pendências jurídicas, com responsável e evidência.',
     entregas: ['Contratos e prazos', 'Pendências com responsável'],
@@ -114,6 +114,15 @@ export const AREAS_PENN = [
 ];
 
 export const AREA_BY_ID = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a]));
+
+// Indicador com número do financeiro (quem não vê o financeiro não vê alvo nem ponto de partida): todo o Financeiro,
+// os em reais (unidade 'brl') de qualquer área e os percentuais financeiros marcados (financeiro: true).
+// Unidades: brl (reais), pct (percentual), qtd (contagem), vezes (giro).
+export function indicadorFinanceiro(area, id) {
+  if (area === 'financeiro') return true;
+  const p = AREA_BY_ID[area]?.piso.find((x) => x.id === id);
+  return Boolean(p && (p.unidade === 'brl' || p.financeiro));
+}
 export const AREA_IDS = AREAS_PENN.map((a) => a.id);
 
 // Mapa de responsáveis grava a área como texto livre ("Operação", "RH"…): traduz para o id do catálogo.
