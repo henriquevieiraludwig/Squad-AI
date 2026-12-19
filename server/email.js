@@ -27,6 +27,12 @@ function layout(partner, { title, intro, cta, url, outro }) {
   return { html, text };
 }
 
+export function mascararEmail(email) {
+  const [u, d] = String(email || '').split('@');
+  if (!d) return '***';
+  return `${u.slice(0, 1)}***@${d}`;
+}
+
 export async function sendEmail(partner, { to, subject, ...content }) {
   const b = mergeBrand(partner.brand);
   const { html, text } = layout(partner, content);
@@ -38,7 +44,10 @@ export async function sendEmail(partner, { to, subject, ...content }) {
   if (!process.env.RESEND_API_KEY) {
     outbox.push({ to, subject, text, html, from, at: new Date() });
     if (outbox.length > 50) outbox.shift();
-    if (process.env.NODE_ENV !== 'test') console.log(`[e-mail sem provedor] para ${to}: ${subject}\n${text}\n`);
+    // Sem provedor: em desenvolvimento mostra o texto (links de teste); em produção nunca registra o corpo,
+    // que leva links de acesso de uso único, nem o e-mail completo.
+    if (process.env.NODE_ENV === 'production') console.warn(`[e-mail sem provedor] não enviado para ${mascararEmail(to)}: ${subject}. Configure RESEND_API_KEY.`);
+    else if (process.env.NODE_ENV !== 'test') console.log(`[e-mail sem provedor] para ${to}: ${subject}\n${text}\n`);
     return { simulated: true };
   }
 

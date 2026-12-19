@@ -2,7 +2,7 @@ import { uniqueSlug, accessUrlFor } from '../orgs.js';
 import { nomeEmUso, MSG_NOME_REPETIDO } from '../empresas.js';
 // Console do parceiro (white label) e console da plataforma (PENN App).
 import { db, json } from '../db.js';
-import { ROLES } from '../auth.js';
+import { ROLES, falta2faAdmin } from '../auth.js';
 import { mergeBrand, mergeSettings, publicBrand, invalidatePartnerCache, partnerOAuth, DEFAULT_LIMITS } from '../brand.js';
 import { usageSummary } from '../usage.js';
 import { createToken, sendTemplate } from './auth.js';
@@ -26,6 +26,7 @@ async function targetPartner(req, res) {
     res.status(403).json({ error: 'Esta área é da equipe do parceiro.' });
     return null;
   }
+  if (falta2faAdmin(req, res)) return null;
   const pid = req.params.pid === 'me' ? req.user.partnerId : Number(req.params.pid);
   if (pid !== req.user.partnerId && !req.user.isPlatformAdmin) {
     res.status(403).json({ error: 'Você não tem acesso a este parceiro.' });
@@ -45,6 +46,7 @@ async function auditConsole(req, p, org, { action, before = null, after = null }
 
 function requirePlatform(req, res, next) {
   if (!req.user?.isPlatformAdmin) return res.status(403).json({ error: 'Esta área é da equipe da plataforma.' });
+  if (falta2faAdmin(req, res)) return;
   next();
 }
 

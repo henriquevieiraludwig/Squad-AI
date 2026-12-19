@@ -3,11 +3,12 @@
 // - LGPD: exportar os próprios dados, exportar os dados da empresa, anonimizar uma pessoa e pedir a exclusão da empresa.
 // Segredos nunca saem: senha, segredo do autenticador, credenciais de integração e tokens ficam fora da exportação.
 import { db } from '../db.js';
-import { requireAuth, requireOrg, verifyPassword, destroyUserSessions } from '../auth.js';
+import { requireAuth, requireOrg, verifyPassword, destroyUserSessions, usarCodigoTotp, rateLimit } from '../auth.js';
+import { eventoSeguranca, hashCurto } from '../security.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { encrypt, decrypt } from '../crypto.js';
-import { novoSegredo, confere, otpauth } from '../totp.js';
+import { novoSegredo, otpauth } from '../totp.js';
 
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
 const PRAZO_DIAS = 15; // LGPD, art. 19, II: resposta em até 15 dias.
@@ -44,6 +45,13 @@ async function colunasDe(tabela) {
 
 export function registerSegurancaRoutes(app) {
   // ---------- Duas etapas ----------
+  // Limite de tentativas por pessoa: 6 dígitos não resistem a tentativa e erro sem limite.
+  app.use('/api/auth/2fa', (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    const quem = req.cookies?.penn_session || req.cookies?.squadai_session || req.ip;
+    if (!rateLimit({ key: `2fa:${hashCurto(quem)}`, max: 10, windowMs: 15 * 60_000 })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Aguarde 15 minutos.' });
+    next();
+  });
   app.post('/api/auth/2fa/setup', requireAuth, h(async (req, res) => {
     const u = await db.get('SELECT totp_enabled_at FROM users WHERE id = $1', [req.user.id]);
     if (u.totp_enabled_at) return res.status(400).json({ error: 'A verificação em duas etapas já está ativa.' });
@@ -57,7 +65,7 @@ export function registerSegurancaRoutes(app) {
     const u = await db.get('SELECT totp_secret_enc, totp_enabled_at FROM users WHERE id = $1', [req.user.id]);
     if (u.totp_enabled_at) return res.status(400).json({ error: 'A verificação em duas etapas já está ativa.' });
     if (!u.totp_secret_enc) return res.status(400).json({ error: 'Comece pelo passo de cadastrar o aplicativo.' });
-    if (!confere(decrypt(u.totp_secret_enc), req.body?.code)) return res.status(400).json({ error: 'Código incorreto. Confira o aplicativo e digite os 6 dígitos de agora.' });
+    if (!(await usarCodigoTotp(req.user.id, decrypt(u.totp_secret_enc), req.body?.code))) return res.status(400).json({ error: 'Código incorreto. Confira o aplicativo e digite os 6 dígitos de agora.' });
     await db.run('UPDATE users SET totp_enabled_at = now() WHERE id = $1', [req.user.id]);
     if (req.user.orgId) await audit({ ...actor(req), action: 'ativou a verificação em duas etapas', entity: 'pessoa', entityId: req.user.id });
     res.json({ ok: true });
@@ -67,8 +75,11 @@ export function registerSegurancaRoutes(app) {
     const u = await db.get('SELECT password_hash, totp_secret_enc, totp_enabled_at FROM users WHERE id = $1', [req.user.id]);
     if (!u.totp_enabled_at) return res.status(400).json({ error: 'A verificação em duas etapas não está ativa.' });
     if (!(await verifyPassword(String(req.body?.password || ''), u.password_hash))) return res.status(400).json({ error: 'Senha incorreta.' });
-    if (!confere(decrypt(u.totp_secret_enc), req.body?.code)) return res.status(400).json({ error: 'Código incorreto.' });
-    await db.run('UPDATE users SET totp_enabled_at = NULL, totp_secret_enc = NULL WHERE id = $1', [req.user.id]);
+    if (!(await usarCodigoTotp(req.user.id, decrypt(u.totp_secret_enc), req.body?.code))) {
+      eventoSeguranca(req, '2fa_falhou', { usuario: hashCurto(req.user.id) });
+      return res.status(400).json({ error: 'Código incorreto.' });
+    }
+    await db.run('UPDATE users SET totp_enabled_at = NULL, totp_secret_enc = NULL, totp_last_step = NULL WHERE id = $1', [req.user.id]);
     if (req.user.orgId) await audit({ ...actor(req), action: 'desativou a verificação em duas etapas', entity: 'pessoa', entityId: req.user.id });
     res.json({ ok: true });
   }));

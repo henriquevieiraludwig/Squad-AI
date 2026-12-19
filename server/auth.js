@@ -2,6 +2,7 @@ import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { IDS, matrizEfetiva, colunaDo, rotuloPerfil, normalizarPerfil } from '../shared/permissoes.js';
 import { promisify } from 'node:util';
 import { db } from './db.js';
+import { passoDoCodigo } from './totp.js';
 
 const scryptAsync = promisify(scrypt);
 const SESSION_DAYS = 30;
@@ -10,18 +11,66 @@ export const COOKIE_NAME = 'penn_session';
 const LEGACY_COOKIE = 'squadai_session';
 const sessionToken = (req) => req.cookies?.[COOKIE_NAME] || req.cookies?.[LEGACY_COOKIE];
 
+// Senha: scrypt com custo equivalente ao recomendado pela OWASP (N=2^14, r=8, p=5).
+// Formato versionado "scrypt2$N$r$p$sal$chave"; o antigo "scrypt$sal$chave" (N=2^14, r=8, p=1) ainda confere
+// e é refeito no próximo login (needsRehash).
+const SCRYPT = { N: 16384, r: 8, p: 5 };
+const MAXMEM = 64 * 1024 * 1024;
+export const PASSWORD_MAX = 128;
+
 export async function hashPassword(password) {
   const salt = randomBytes(16);
-  const key = await scryptAsync(password, salt, 64);
-  return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`;
+  const key = await scryptAsync(String(password), salt, 64, { ...SCRYPT, maxmem: MAXMEM });
+  return `scrypt2$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString('hex')}$${key.toString('hex')}`;
 }
 
+function parseHash(stored) {
+  const parts = String(stored || '').split('$');
+  if (parts[0] === 'scrypt' && parts.length === 3) return { N: 16384, r: 8, p: 1, salt: parts[1], key: parts[2] };
+  if (parts[0] === 'scrypt2' && parts.length === 6) {
+    const [N, r, p] = parts.slice(1, 4).map(Number);
+    if (![N, r, p].every((n) => Number.isInteger(n) && n > 0) || N > 1 << 20 || r > 32 || p > 16) return null;
+    return { N, r, p, salt: parts[4], key: parts[5] };
+  }
+  return null;
+}
+
+// Hash de mentira: login com e-mail inexistente gasta o mesmo tempo que um com senha errada.
+let dummy = null;
+const dummyHash = async () => (dummy ||= await hashPassword(randomBytes(16).toString('hex')));
+
 export async function verifyPassword(password, stored) {
-  const [scheme, saltHex, keyHex] = String(stored).split('$');
-  if (scheme !== 'scrypt' || !saltHex || !keyHex) return false;
-  const expected = Buffer.from(keyHex, 'hex');
-  const key = await scryptAsync(password, Buffer.from(saltHex, 'hex'), expected.length);
+  const h = parseHash(stored);
+  if (!h || !h.salt || !h.key) {
+    await scryptAsync(String(password ?? ''), randomBytes(16), 64, { ...SCRYPT, maxmem: MAXMEM });
+    return false;
+  }
+  const expected = Buffer.from(h.key, 'hex');
+  const key = await scryptAsync(String(password ?? ''), Buffer.from(h.salt, 'hex'), expected.length, { N: h.N, r: h.r, p: h.p, maxmem: MAXMEM });
   return timingSafeEqual(key, expected);
+}
+
+// Gasta o tempo de uma verificação sem conferir nada (usuário não existe).
+export async function verifyDummy(password) {
+  await verifyPassword(password, await dummyHash());
+  return false;
+}
+
+export function needsRehash(stored) {
+  const h = parseHash(stored);
+  return !h || h.N !== SCRYPT.N || h.r !== SCRYPT.r || h.p !== SCRYPT.p || !String(stored).startsWith('scrypt2$');
+}
+
+// Confere o código do autenticador e o "gasta": o mesmo passo (ou um anterior) não vale de novo.
+// A atualização condicional no banco evita que dois pedidos simultâneos usem o mesmo código.
+export async function usarCodigoTotp(userId, segredo, recebido) {
+  const passo = passoDoCodigo(segredo, recebido);
+  if (passo === null) return false;
+  const r = await db.get(
+    'UPDATE users SET totp_last_step = $2 WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2) RETURNING id',
+    [userId, passo],
+  );
+  return Boolean(r);
 }
 
 export const sha256 = (v) => createHash('sha256').update(v).digest('hex');
@@ -108,7 +157,11 @@ function shapeUser(row) {
     isStudio: studio,
     isProprietario: proprietario,
     emailVerified: Boolean(row.email_verified_at),
-    twoFactor: { enabled: Boolean(row.totp_enabled_at), required: Boolean(row.org_id && ['owner', 'superior'].includes(row.role)) },
+    // Duas etapas exigidas (com EXIGIR_2FA=1) de quem administra: dono e superior da empresa, equipe do parceiro e da EC11.
+    twoFactor: {
+      enabled: Boolean(row.totp_enabled_at),
+      required: Boolean((row.org_id && ['owner', 'superior'].includes(row.role)) || adminWhiteLabel || ec11 || implantacao),
+    },
     permissions: row.org_id ? permissionsFor(row.role, row.org_permissions, studio) : [],
   };
 }
@@ -139,6 +192,13 @@ export async function loadUser(req, _res, next) {
   } catch (err) {
     next(err);
   }
+}
+
+// Console do parceiro e da plataforma (item 38 da auditoria): com EXIGIR_2FA=1, só entra quem ativou as duas etapas.
+export function falta2faAdmin(req, res) {
+  if (process.env.EXIGIR_2FA !== '1' || req.user?.twoFactor?.enabled) return false;
+  res.status(403).json({ error: 'Ative a verificação em duas etapas em Minha conta para usar o console.', code: '2fa_obrigatorio' });
+  return true;
 }
 
 export function requireAuth(req, res, next) {

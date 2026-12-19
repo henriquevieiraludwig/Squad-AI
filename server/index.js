@@ -31,6 +31,7 @@ import { startErpSync } from './erp-sync.js';
 import { startConselhosAuto } from './conselhos-auto.js';
 import { createToken } from './routes/auth.js';
 import { partnerBaseUrl } from './brand.js';
+import { securityHeaders, httpsOnly, csrfGuard, apiRateLimit, inlineScriptHashes, limparEventoSentry } from './security.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const VERSION = process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || 'dev';
@@ -42,12 +43,9 @@ export function createApp() {
   // Atrás de um proxy (Render, Railway, Fly), confia no cabeçalho de host e protocolo originais.
   if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY) app.set('trust proxy', 1);
 
-  app.use((req, res, next) => {
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.set('X-Frame-Options', 'SAMEORIGIN');
-    next();
-  });
+  const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+  app.use(httpsOnly);
+  app.use(securityHeaders({ scriptHashes: inlineScriptHashes(join(dist, 'index.html')) }));
 
   // Upload de documentos usa um limite maior; o resto, 1 MB. rawBody confere a assinatura do WhatsApp.
   const keepRaw = (req, _res, buf) => {
@@ -58,6 +56,8 @@ export function createApp() {
   app.use(/^\/api\/agents\/\d+\/chat$/, express.json({ limit: '70mb' }));
   app.use(express.json({ limit: '1mb', verify: keepRaw }));
   app.use(cookieParser());
+  app.use(csrfGuard);
+  app.use(apiRateLimit());
 
   app.get('/api/health', async (_req, res) => {
     try {
@@ -104,7 +104,6 @@ export function createApp() {
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
 
-  const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
   if (existsSync(dist)) {
     app.use(express.static(dist, { maxAge: '1h', index: false }));
     app.get('*', (_req, res) => res.sendFile(join(dist, 'index.html')));
@@ -123,7 +122,16 @@ export function createApp() {
 export async function start() {
   if (process.env.SENTRY_DSN) {
     Sentry = await import('@sentry/node');
-    Sentry.init({ dsn: process.env.SENTRY_DSN, environment: process.env.NODE_ENV || 'development', release: VERSION, tracesSampleRate: 0.1 });
+    Sentry.init({
+      dsn: process.env.SENTRY_DSN,
+      environment: process.env.NODE_ENV || 'development',
+      release: VERSION,
+      tracesSampleRate: 0.1,
+      // Nada de dado pessoal ou segredo no Sentry (item 32): sem IP, cookie, corpo ou cabeçalho de autenticação.
+      sendDefaultPii: false,
+      beforeSend: limparEventoSentry,
+      beforeSendTransaction: limparEventoSentry,
+    });
   }
   await initDb();
   const platform = await ensureDefaultPartner();
@@ -136,7 +144,7 @@ export async function start() {
   const app = createApp();
   return app.listen(PORT, () => {
     console.log(`PENN App ouvindo em http://localhost:${PORT} (banco: ${db.kind})`);
-    if (!process.env.RESEND_API_KEY) console.warn('[aviso] RESEND_API_KEY não definida: e-mails (redefinir senha, convites, confirmação) só aparecem neste log e não são entregues.');
+    if (!process.env.RESEND_API_KEY) console.warn('[aviso] RESEND_API_KEY não definida: e-mails (redefinir senha, convites, confirmação) não são entregues (em produção o conteúdo não vai para o log).');
   });
 }
 

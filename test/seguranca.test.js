@@ -37,7 +37,9 @@ describe('Duas etapas e LGPD (API)', () => {
     const { secret, otpauth } = (await a.post('/api/auth/2fa/setup')).body;
     assert.match(otpauth, /^otpauth:\/\/totp\//);
     assert.equal((await a.post('/api/auth/2fa/enable', { code: '000000' })).status, 400);
-    assert.equal((await a.post('/api/auth/2fa/enable', { code: codigo(secret) })).status, 200);
+    // Cada código vale uma vez só: ativa com o do passo anterior, entra com o de agora, desativa com o próximo.
+    const antes = codigo(secret, Date.now() - 30_000);
+    assert.equal((await a.post('/api/auth/2fa/enable', { code: antes })).status, 200);
     assert.equal((await a.get('/api/auth/me')).body.user.twoFactor.enabled, true);
     assert.equal((await a.put('/api/business-hours', { hours: { dias: { 1: { abre: '08:00', fecha: '18:00' } } } })).status, 200, 'liberado depois de ativar');
     delete process.env.EXIGIR_2FA;
@@ -47,10 +49,13 @@ describe('Duas etapas e LGPD (API)', () => {
     assert.equal(semCodigo.status, 401);
     assert.equal(semCodigo.body.needsCode, true);
     assert.equal((await c.post('/api/auth/login', { email: 'ana@a.com', password: 'senhaforte1', code: '123456' })).status, 401);
+    assert.equal((await c.post('/api/auth/login', { email: 'ana@a.com', password: 'senhaforte1', code: antes })).status, 401, 'código já usado não vale de novo');
     assert.equal((await c.post('/api/auth/login', { email: 'ana@a.com', password: 'senhaforte1', code: codigo(secret) })).status, 200);
+    assert.equal((await P.client().post('/api/auth/login', { email: 'ana@a.com', password: 'senhaforte1', code: codigo(secret) })).status, 401, 'nem em outro login');
 
-    assert.equal((await a.post('/api/auth/2fa/disable', { password: 'errada', code: codigo(secret) })).status, 400);
-    assert.equal((await a.post('/api/auth/2fa/disable', { password: 'senhaforte1', code: codigo(secret) })).status, 200);
+    const depois = codigo(secret, Date.now() + 30_000);
+    assert.equal((await a.post('/api/auth/2fa/disable', { password: 'errada', code: depois })).status, 400);
+    assert.equal((await a.post('/api/auth/2fa/disable', { password: 'senhaforte1', code: depois })).status, 200);
     assert.equal((await P.client().post('/api/auth/login', { email: 'ana@a.com', password: 'senhaforte1' })).status, 200);
   });
 

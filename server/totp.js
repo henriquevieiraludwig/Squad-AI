@@ -62,3 +62,16 @@ export function confere(segredo, recebido, instante = Date.now()) {
 
 export const otpauth = (segredo, conta, emissor = 'PENN App') =>
   `otpauth://totp/${encodeURIComponent(`${emissor}:${conta}`)}?secret=${segredo}&issuer=${encodeURIComponent(emissor)}&digits=6&period=30`;
+
+// Como confere, mas devolve o passo (contador de 30 s) do código aceito, ou null. Serve para recusar o mesmo código
+// duas vezes (reuso de um código visto por alguém por cima do ombro ou capturado).
+export function passoDoCodigo(segredo, recebido, instante = Date.now()) {
+  const r = String(recebido || '').replace(/\D/g, '');
+  if (r.length !== 6) return null;
+  let achado = null;
+  for (const k of [-1, 0, 1]) {
+    const t = instante + k * 30_000;
+    if (timingSafeEqual(Buffer.from(codigo(segredo, t)), Buffer.from(r))) achado = Math.floor(t / 30_000);
+  }
+  return achado;
+}

@@ -6,6 +6,10 @@ import { db, json } from '../db.js';
 import {
   hashPassword,
   verifyPassword,
+  verifyDummy,
+  needsRehash,
+  usarCodigoTotp,
+  PASSWORD_MAX,
   createSession,
   destroySession,
   destroyUserSessions,
@@ -19,7 +23,8 @@ import {
 import { mergeSettings } from '../brand.js';
 import { enqueue } from '../jobs.js';
 import { decrypt } from '../crypto.js';
-import { confere } from '../totp.js';
+import { eventoSeguranca, hashCurto } from '../security.js';
+import { audit } from '../audit.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -51,7 +56,9 @@ async function sendVerification(user, partnerId) {
 }
 
 export function passwordProblem(password) {
-  if (String(password || '').length < 8) return 'A senha precisa ter pelo menos 8 caracteres.';
+  const p = String(password || '');
+  if (p.length < 8) return 'A senha precisa ter pelo menos 8 caracteres.';
+  if (p.length > PASSWORD_MAX) return `A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`;
   return null;
 }
 
@@ -97,21 +104,31 @@ export function registerAuthRoutes(app) {
     const key = `login:${req.partner.id}:${req.ip}:${email}`;
     if (!rateLimit({ key, max: 8, windowMs: 15 * 60_000 })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Aguarde 15 minutos e tente de novo.' });
     if (!email || !password) return res.status(400).json({ error: 'Informe e-mail e senha para entrar.' });
+    if (password.length > PASSWORD_MAX) return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
 
     const user = await db.get(
-      'SELECT u.id, u.password_hash, u.totp_secret_enc, u.totp_enabled_at, o.slug AS org_slug FROM users u LEFT JOIN organizations o ON o.id = u.org_id WHERE u.partner_id = $1 AND u.email = $2',
+      'SELECT u.id, u.org_id, u.name, u.password_hash, u.totp_secret_enc, u.totp_enabled_at, o.slug AS org_slug FROM users u LEFT JOIN organizations o ON o.id = u.org_id WHERE u.partner_id = $1 AND u.email = $2',
       [req.partner.id, email],
     );
-    const ok = user ? await verifyPassword(password, user.password_hash) : false;
-    if (!ok) return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+    // Sem conta, gasta o mesmo tempo de uma senha errada (não revela quais e-mails existem).
+    const ok = user ? await verifyPassword(password, user.password_hash) : await verifyDummy(password);
+    if (!ok) {
+      eventoSeguranca(req, 'login_falhou', { conta: hashCurto(`${req.partner.id}:${email}`) });
+      return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+    }
     // Entrando pelo endereço de uma empresa, a conta precisa ser dessa empresa.
     const slug = clean(req.body.slug, 60);
     if (slug && user.org_slug !== slug) return res.status(403).json({ error: 'Esta conta não pertence a esta empresa. Use o endereço de acesso que você recebeu por e-mail.' });
-    // Segunda etapa (RNF-04): com o código ativado, a senha sozinha não basta.
+    // Segunda etapa (RNF-04): com o código ativado, a senha sozinha não basta. O mesmo código não vale duas vezes.
     if (user.totp_enabled_at) {
       if (!req.body.code) return res.status(401).json({ error: 'Digite o código de 6 dígitos do seu aplicativo autenticador.', needsCode: true });
-      if (!confere(decrypt(user.totp_secret_enc), req.body.code)) return res.status(401).json({ error: 'Código incorreto ou vencido. Confira o aplicativo e tente de novo.', needsCode: true });
+      if (!(await usarCodigoTotp(user.id, decrypt(user.totp_secret_enc), req.body.code))) {
+        eventoSeguranca(req, '2fa_falhou', { usuario: hashCurto(user.id) });
+        return res.status(401).json({ error: 'Código incorreto ou vencido. Confira o aplicativo e tente de novo.', needsCode: true });
+      }
     }
+    // Senha guardada no formato antigo: refaz com o custo atual, agora que temos a senha em mãos.
+    if (needsRehash(user.password_hash)) await db.run('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(password)]);
     resetRateLimit(key);
     await createSession(res, user.id, { persistent: req.body.remember !== false });
     res.json({ ok: true });
@@ -123,6 +140,30 @@ export function registerAuthRoutes(app) {
   });
 
   app.get('/api/auth/me', (req, res) => res.json({ user: req.user }));
+
+  // Troca de senha com a sessão aberta: pede a senha atual (e o código, se as duas etapas estiverem ativas),
+  // encerra as outras sessões da pessoa e fica na trilha de auditoria.
+  app.post('/api/auth/password', requireAuth, async (req, res) => {
+    if (!rateLimit({ key: `password:${req.user.id}`, max: 5, windowMs: 15 * 60_000 })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Aguarde 15 minutos.' });
+    const atual = String(req.body?.current ?? '');
+    const nova = String(req.body?.password ?? '');
+    const u = await db.get('SELECT password_hash, totp_secret_enc, totp_enabled_at FROM users WHERE id = $1', [req.user.id]);
+    if (atual.length > PASSWORD_MAX || !(await verifyPassword(atual, u.password_hash))) {
+      eventoSeguranca(req, 'troca_senha_falhou', { usuario: hashCurto(req.user.id) });
+      return res.status(400).json({ error: 'Senha atual incorreta.', fields: { current: 'Senha atual incorreta.' } });
+    }
+    if (u.totp_enabled_at && !(await usarCodigoTotp(req.user.id, decrypt(u.totp_secret_enc), req.body?.code))) {
+      return res.status(400).json({ error: 'Código do autenticador incorreto ou já usado.', needsCode: true });
+    }
+    const pw = passwordProblem(nova);
+    if (pw) return res.status(400).json({ error: pw, fields: { password: pw } });
+    if (nova === atual) return res.status(400).json({ error: 'A nova senha precisa ser diferente da atual.', fields: { password: 'Use uma senha diferente da atual.' } });
+    await db.run('UPDATE users SET password_hash = $2, password_changed_at = now() WHERE id = $1', [req.user.id, await hashPassword(nova)]);
+    await destroyUserSessions(req.user.id);
+    await createSession(res, req.user.id);
+    if (req.user.orgId) await audit({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name, action: 'trocou a própria senha', entity: 'pessoa', entityId: req.user.id });
+    res.json({ ok: true });
+  });
 
   // Formulário de contato do site do PENN App: grava e avisa os administradores da plataforma por e-mail.
   app.post('/api/contact', async (req, res) => {
@@ -163,11 +204,12 @@ export function registerAuthRoutes(app) {
   });
 
   app.post('/api/auth/reset', async (req, res) => {
+    if (!rateLimit({ key: `reset:${req.ip}`, max: 10, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Tente mais tarde.' });
     const { token, error } = await findToken(req.body.token, 'senha', req.partner.id);
     if (error) return res.status(400).json({ error });
     const pw = passwordProblem(req.body.password);
     if (pw) return res.status(400).json({ error: pw, fields: { password: pw } });
-    await db.run('UPDATE users SET password_hash = $1, email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $2', [
+    await db.run('UPDATE users SET password_hash = $1, password_changed_at = now(), email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $2', [
       await hashPassword(req.body.password),
       token.user_id,
     ]);
@@ -180,6 +222,7 @@ export function registerAuthRoutes(app) {
   // ---------- Verificação de e-mail ----------
 
   app.post('/api/auth/verify', async (req, res) => {
+    if (!rateLimit({ key: `verify-token:${req.ip}`, max: 20, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Tente mais tarde.' });
     const { token, error } = await findToken(req.body.token, 'verificacao', req.partner.id);
     if (error) return res.status(400).json({ error });
     await db.run('UPDATE users SET email_verified_at = now() WHERE id = $1', [token.user_id]);
@@ -197,6 +240,7 @@ export function registerAuthRoutes(app) {
   // ---------- Convites ----------
 
   app.get('/api/invites/:token', async (req, res) => {
+    if (!rateLimit({ key: `invite-view:${req.ip}`, max: 60, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Tente mais tarde.' });
     const { token, error } = await findToken(req.params.token, 'convite', req.partner.id);
     if (error) return res.status(400).json({ error });
     const org = token.org_id ? await db.get('SELECT name FROM organizations WHERE id = $1', [token.org_id]) : null;
@@ -212,6 +256,7 @@ export function registerAuthRoutes(app) {
   });
 
   app.post('/api/invites/:token/accept', async (req, res) => {
+    if (!rateLimit({ key: `invite:${req.ip}`, max: 10, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas seguidas. Tente mais tarde.' });
     const { token, error } = await findToken(req.params.token, 'convite', req.partner.id);
     if (error) return res.status(400).json({ error });
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, token.email])) {

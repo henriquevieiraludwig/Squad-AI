@@ -908,4 +908,10 @@ export const MIGRATIONS = [
   `
   ALTER TABLE councils ADD COLUMN IF NOT EXISTS apontamentos_levados JSONB NOT NULL DEFAULT '{}'::jsonb;
   `,
+  // Segurança (auditoria de 19/12/2026): último passo TOTP aceito, para o mesmo código não valer duas vezes;
+  // data da última troca de senha.
+  `
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
+  `,
 ];
