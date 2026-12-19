@@ -33,10 +33,10 @@ describe('áreas: domínio de acesso', () => {
     assert.ok(pode(e2, 'estoque', 'agir'));
     assert.ok(pode(e5, 'estoque', 'agir'));
   });
-  it('responsável age na própria área e só vê indicadores das que afetam a sua', () => {
+  it('responsável age na própria área e não vê as outras, nem indicadores', () => {
     const e = escopo({ ...base, user: { id: 3, role: 'responsavel', areaId: 'financeiro' }, pessoas });
     assert.ok(pode(e, 'financeiro', 'agir'));
-    assert.ok(pode(e, 'comercial', 'indicadores'));
+    assert.equal(pode(e, 'comercial', 'indicadores'), false);
     assert.equal(pode(e, 'comercial', 'registros'), false);
     assert.equal(pode(e, 'juridico', 'indicadores'), false);
   });

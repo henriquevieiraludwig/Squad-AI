@@ -106,7 +106,7 @@ function cenario(nome, criarDono) {
       assert.equal((await dono.get('/api/dono/painel')).status, 200);
     });
 
-    it('responsável do Financeiro: números e registros do Financeiro; das outras áreas, só indicadores do que o afeta', async () => {
+    it('responsável do Financeiro: números e registros do Financeiro; nenhuma outra área aparece', async () => {
       const { c } = ctx.pessoas.finResp;
       const kpis = (await c.get(`/api/finance/kpis?period=${PERIODO}`)).body;
       assert.equal(kpis.kpis.faturamento.valor, 10000);
@@ -120,12 +120,12 @@ function cenario(nome, criarDono) {
       assert.equal(bi.podeAgir, true);
       assert.equal((await c.get('/api/areas/financeiro/acoes')).status, 200);
       assert.ok(AFETA.financeiro.includes('comercial'));
-      assert.equal((await c.get('/api/areas/comercial/bi')).status, 200);
+      assert.equal((await c.get('/api/areas/comercial/bi')).status, 404, 'nem os indicadores da área que o afeta');
       assert.equal((await c.get('/api/areas/comercial/acoes')).status, 404);
       assert.equal((await c.get('/api/areas/comercial/pessoas')).status, 404);
       assert.equal((await c.get('/api/areas/juridico/bi')).status, 404);
       const areas = (await c.get('/api/areas')).body.areas;
-      assert.deepEqual(areas.map((a) => a.id).sort(), ['financeiro', ...AFETA.financeiro].sort());
+      assert.deepEqual(areas.map((a) => a.id), ['financeiro'], 'só a própria área');
       assert.ok(areas.every((a) => a.acesso !== 'nada'));
       const tarefas = (await c.get('/api/tasks')).body.tasks;
       assert.deepEqual(ids(tarefas), [ctx.tarefas.fin]);
@@ -142,11 +142,9 @@ function cenario(nome, criarDono) {
       assert.equal((await c.get(`/api/data-sources/${ctx.src.id}/loads`)).status, 403);
       assert.equal((await c.get('/api/data-pending')).status, 403);
       assert.equal((await c.get('/api/account-map')).status, 403);
-      // O BI do Financeiro aparece (indicador da área que o afeta), mas sem número.
-      const bi = (await c.get(`/api/areas/financeiro/bi?period=${PERIODO}`)).body;
-      assert.equal(bi.numeros, 'sem_acesso');
-      assert.ok(bi.indicadores.every((i) => i.valor === null));
-      assert.equal(bi.podeAgir, false);
+      // O Financeiro não aparece para o responsável do Comercial: nem indicadores.
+      assert.equal((await c.get(`/api/areas/financeiro/bi?period=${PERIODO}`)).status, 404);
+      assert.deepEqual((await c.get('/api/areas')).body.areas.map((a) => a.id), ['comercial']);
       assert.equal((await c.get('/api/areas/financeiro/acoes')).status, 404);
       assert.equal((await c.get('/api/fundacao/status')).body.dados.ler, false);
       // Escrita no Financeiro: nada, mesmo com "aprovar" e "tarefas" na matriz.

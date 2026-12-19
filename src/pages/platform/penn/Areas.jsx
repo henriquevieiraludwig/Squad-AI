@@ -81,7 +81,9 @@ export function AreasLista() {
         lede={
           dono
             ? 'Cada área tem a mesma tela: indicadores, ações, planos, pessoas e agentes, configurações. Indicador sem fonte de dados aparece como "Aguardando fonte".'
-            : 'A sua área e, das que afetam a sua, só os indicadores. Indicador sem fonte de dados aparece como "Aguardando fonte".'
+            : d.posicao === 'superior'
+              ? 'As áreas que você acompanha e, das que afetam a elas, só os indicadores. Indicador sem fonte de dados aparece como "Aguardando fonte".'
+              : 'A área pela qual você responde. Indicador sem fonte de dados aparece como "Aguardando fonte".'
         }
       />
       <ul className="area-grid">

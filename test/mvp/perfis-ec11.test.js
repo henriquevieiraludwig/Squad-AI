@@ -167,7 +167,7 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     });
   }
 
-  it('responsável do Financeiro na EC11: age no Financeiro; só indicadores das áreas que o afetam; nada nas outras', async () => {
+  it('responsável do Financeiro na EC11: age no Financeiro e não vê nenhuma outra área', async () => {
     const r = (await ec11.responsavel.get('/api/areas')).body;
     assert.equal(r.posicao, 'responsavel');
     const nivel = Object.fromEntries(r.areas.map((a) => [a.id, a.acesso]));
@@ -176,11 +176,13 @@ describe('perfis da EC11: proprietário mantém a plataforma; os demais são per
     for (const id of AREA_IDS) {
       if (id === 'financeiro') continue;
       // Área sem acesso nem aparece na lista (fica 'nada').
-      assert.equal(nivel[id] ?? 'nada', afeta.includes(id) ? 'indicadores' : 'nada', `área ${id}`);
+      assert.equal(nivel[id] ?? 'nada', 'nada', `área ${id}`);
     }
     // Registros de outra área: não revela que existem.
     const outra = AREA_IDS.find((id) => id !== 'financeiro' && !afeta.includes(id));
     assert.equal((await ec11.responsavel.get(`/api/areas/${outra}/acoes`)).status, 404);
+    // Nem os indicadores das áreas que afetam a dele.
+    if (afeta[0]) assert.equal((await ec11.responsavel.get(`/api/areas/${afeta[0]}/bi`)).status, 404);
     // Colaborador da EC11: só registros da própria área.
     const col = (await ec11.colaborador.get('/api/areas')).body;
     assert.equal(col.posicao, 'colaborador');

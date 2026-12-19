@@ -49,7 +49,7 @@ describe('organização: domínio', () => {
     const e = escopo({ ...base, user: { id: 9, role: 'colaborador' }, pessoas, responsavelDe: ['comercial'], inativas: ['juridico'] });
     assert.ok(pode(e, 'comercial', 'agir'));
     assert.equal(e.soPropriasTarefas, false);
-    assert.ok(pode(e, AFETA.comercial[0], 'indicadores'), 'vê indicadores das áreas que afetam a sua');
+    assert.equal(pode(e, AFETA.comercial[0], 'indicadores'), false, 'responsável não vê outras áreas, nem indicadores');
     const dono = escopo({ ...base, user: { id: 1, role: 'owner' }, pessoas, inativas: ['juridico'] });
     assert.ok(pode(dono, 'juridico', 'agir'));
     const resp = escopo({ ...base, user: { id: 9, role: 'colaborador' }, pessoas, responsavelDe: ['juridico'], inativas: ['juridico'] });

@@ -1,6 +1,6 @@
 // Acesso entre áreas (arquitetura dos três andares): indicador × registro.
 // - Colaborador: age só nas próprias tarefas; não consulta nada de outras áreas.
-// - Responsável de área: age na própria área; consulta só INDICADORES das áreas que afetam a sua.
+// - Responsável de área: age só na própria área e não vê as outras (nem indicadores).
 // - Superior: age nas áreas abaixo dele (árvore do mapa de responsáveis) e vê o consolidado delas.
 // - Dono (perfil 'owner' da empresa, inclusive o proprietário na EC11): tudo da própria empresa.
 // Na EC11 quem não é proprietário segue exatamente as mesmas regras do mesmo perfil num cliente.
@@ -14,12 +14,11 @@ const ordem = (n) => NIVEIS.indexOf(n);
 // inativas: áreas que o dono desativou; para quem não é dono, ficam sem acesso.
 export function escopo(args) {
   const e = escopoBase(args);
-  const { user, responsavelDe = [], inativas = [], afeta = {} } = args;
+  const { user, responsavelDe = [], inativas = [] } = args;
   const dono = user.role === 'owner';
   if (!dono) {
     for (const a of responsavelDe) {
       if (a in e.nivel) e.nivel[a] = 'agir';
-      for (const b of afeta[a] || []) if (b in e.nivel && e.nivel[b] === 'nada') e.nivel[b] = 'indicadores';
     }
     if (responsavelDe.length && e.posicao === 'colaborador') e.soPropriasTarefas = false;
     for (const a of inativas) if (a in e.nivel) e.nivel[a] = 'nada';
@@ -48,7 +47,6 @@ function escopoBase({ user, pessoas = [], afeta = {}, todas = [] }) {
   }
   if (role === 'responsavel') {
     sobe(user.areaId, 'agir');
-    for (const b of afeta[user.areaId] || []) sobe(b, 'indicadores');
     return { posicao: 'responsavel', nivel, consolidado: [], soPropriasTarefas: false };
   }
   // Colaborador: só as próprias tarefas, dentro da própria área.
