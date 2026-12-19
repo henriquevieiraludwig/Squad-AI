@@ -1,0 +1,16 @@
+# Atualizações de dependências (item 39 da auditoria). Correções de segurança chegam como PR;
+# cada uma passa pelo CI (testes, auditoria e build) antes do merge.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dependencias-menores:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

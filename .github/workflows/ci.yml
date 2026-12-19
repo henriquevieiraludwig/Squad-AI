@@ -28,6 +28,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Item 10 da auditoria: dependência com falha alta ou crítica conhecida barra o merge.
+      - name: Auditoria de dependências
+        run: npm audit --audit-level=high
       - name: Testes (PGlite)
         run: npm test
       - name: Testes (PostgreSQL)
