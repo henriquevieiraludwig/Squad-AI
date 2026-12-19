@@ -3230,3 +3230,10 @@
 .integration-logo.integration-logo-wide {
   width: 88px;
 }
+
+/* Seletor pequeno: o padding compacto não pode cobrir a seta; ela fica ao lado do texto. */
+.input-sm.sel-trigger,
+select.input-sm {
+  padding-right: 30px;
+  background-position: right 10px center;
+}
