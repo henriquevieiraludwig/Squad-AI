@@ -3237,3 +3237,14 @@ select.input-sm {
   padding-right: 30px;
   background-position: right 10px center;
 }
+
+/* Aviso de IA embaixo do campo de mensagem dos gestores. */
+.aviso-ia {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+.aviso-ia a {
+  color: var(--link);
+}

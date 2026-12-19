@@ -314,6 +314,13 @@ export default function TestChat({ user, agents, areaAcesso, openCreate, refresh
           notify={notify}
           placeholder={fixedAgent ? 'Escreva para o PENN' : 'Escreva uma mensagem'}
         />
+        {/* Transparência no uso de IA (item 30 da auditoria): quem conversa sabe que fala com uma IA. */}
+        <p className="aviso-ia">
+          Você está conversando com uma inteligência artificial (Claude, da Anthropic). Pode errar: confira antes de decidir. Números vêm das fontes indicadas, não da IA.{' '}
+          <a href="/transparencia-ia" target="_blank" rel="noopener noreferrer">
+            Saiba mais
+          </a>
+        </p>
       </section>
       {side}
       </div>

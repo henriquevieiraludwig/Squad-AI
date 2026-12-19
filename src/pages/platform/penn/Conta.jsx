@@ -7,6 +7,8 @@ import { PageHead, formatDate } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import Select from '../../../components/Select.jsx';
 import { TEMAS, useTema } from '../../../theme.js';
+import PasswordField from '../../../components/PasswordField.jsx';
+import { PEDIDOS_TITULAR } from '../../../../shared/legal.js';
 
 const baixar = (nome, dados) => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' }));
@@ -17,8 +19,8 @@ const baixar = (nome, dados) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-const TIPO = { exportacao: 'Exportação', exclusao_empresa: 'Exclusão da empresa', anonimizacao: 'Anonimização de pessoa' };
-const SITUACAO = { pendente: ['warn', 'Em andamento'], concluida: ['ok', 'Concluído'], cancelada: ['neutral', 'Cancelado'] };
+const TIPO = { exportacao: 'Exportação', exclusao_empresa: 'Exclusão da empresa', anonimizacao: 'Anonimização de pessoa', ...PEDIDOS_TITULAR };
+const SITUACAO = { pendente: ['warn', 'Em andamento'], concluida: ['ok', 'Concluído'], cancelada: ['neutral', 'Cancelado'], desistiu: ['neutral', 'Você desistiu'] };
 
 function DuasEtapas({ user, notify, refresh }) {
   const [setup, setSetup] = useState(null);
@@ -256,24 +258,243 @@ function Privacidade({ user, notify }) {
         </div>
       )}
 
+      <MeusPedidos notify={notify} />
+
       {admin && reqs.length > 0 && (
         <>
-          <h3 className="psection-title">Pedidos</h3>
+          <h3 className="psection-title">Pedidos da empresa</h3>
           <ul className="plist">
             {reqs.map((r) => (
-              <li key={r.id} className="prow">
-                <div>
-                  <strong>{TIPO[r.kind]}</strong>
-                  <span className="muted">
-                    {formatDate(r.createdAt)}
-                    {r.status === 'pendente' && r.dueAt ? ` · prazo ${formatDate(r.dueAt)}` : ''}
-                  </span>
+              <li key={r.id} className="prow prow-col">
+                <div className="pconta-linha" style={{ justifyContent: 'space-between' }}>
+                  <div>
+                    <strong>{TIPO[r.kind] || r.kind}</strong>
+                    <span className="muted">
+                      {r.subjectName ? `${r.subjectName} · ` : ''}
+                      {formatDate(r.createdAt)}
+                      {r.status === 'pendente' && r.dueAt ? ` · prazo ${formatDate(r.dueAt)}` : ''}
+                    </span>
+                  </div>
+                  <Pill tone={(SITUACAO[r.status] || SITUACAO.pendente)[0]}>{(SITUACAO[r.status] || SITUACAO.pendente)[1]}</Pill>
                 </div>
-                <Pill tone={SITUACAO[r.status][0]}>{SITUACAO[r.status][1]}</Pill>
+                {r.detail && <p className="muted">"{r.detail}"</p>}
+                {r.response && <p>Resposta: {r.response}</p>}
+                {r.status === 'pendente' && PEDIDOS_TITULAR[r.kind] && <Responder id={r.id} onDone={load} notify={notify} />}
               </li>
             ))}
           </ul>
         </>
+      )}
+    </section>
+  );
+}
+
+// Resposta do dono a um pedido de titular da equipe.
+function Responder({ id, onDone, notify }) {
+  const [txt, setTxt] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function enviar(status) {
+    setBusy(true);
+    try {
+      await api(`/lgpd/requests/${id}/responder`, { method: 'POST', body: { response: txt, status } });
+      notify(status === 'cancelada' ? 'Pedido recusado e respondido.' : 'Pedido respondido.');
+      await onDone();
+    } catch (e) {
+      notify(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="pconta-linha">
+      <input className="input" aria-label="Resposta à pessoa" placeholder="Resposta à pessoa (o que foi feito)" value={txt} onChange={(e) => setTxt(e.target.value)} />
+      <button className="btn btn-secondary btn-sm" disabled={busy || !txt.trim()} onClick={() => enviar('concluida')}>
+        Concluir
+      </button>
+      <button className="btn btn-ghost btn-sm" disabled={busy || !txt.trim()} onClick={() => enviar('cancelada')}>
+        Recusar com motivo
+      </button>
+    </div>
+  );
+}
+
+// Pedidos da própria pessoa sobre os próprios dados (LGPD, art. 18). Vão para o dono da empresa, que responde.
+function MeusPedidos({ notify }) {
+  const [lista, setLista] = useState([]);
+  const [novo, setNovo] = useState({ kind: '', detail: '' });
+  const [aberto, setAberto] = useState(false);
+  const load = useCallback(() => api('/lgpd/titular').then((r) => setLista(r.requests)), []);
+  useEffect(() => {
+    load().catch(() => {});
+  }, [load]);
+  async function enviar(e) {
+    e.preventDefault();
+    try {
+      await api('/lgpd/titular', { method: 'POST', body: novo });
+      notify('Pedido registrado. A empresa responde em até 15 dias.');
+      setNovo({ kind: '', detail: '' });
+      setAberto(false);
+      await load();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+  return (
+    <div className="pconta-acao">
+      <h3 className="psection-title">Pedidos sobre os meus dados</h3>
+      <p className="muted">Corrigir, acessar, saber com quem são compartilhados e os outros direitos da LGPD. Vai para o responsável pelos dados na sua empresa.</p>
+      {aberto ? (
+        <form className="pconta-off" onSubmit={enviar}>
+          <Select className="input" aria-label="Tipo de pedido" value={novo.kind} onChange={(e) => setNovo({ ...novo, kind: e.target.value })} placeholder="O que você quer">
+            {Object.entries(PEDIDOS_TITULAR).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </Select>
+          <input className="input" aria-label="Detalhes" placeholder="Detalhes (opcional)" value={novo.detail} onChange={(e) => setNovo({ ...novo, detail: e.target.value })} />
+          <div className="pactions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAberto(false)}>
+              Cancelar
+            </button>
+            <button className="btn btn-primary btn-sm" disabled={!novo.kind}>
+              Enviar pedido
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button className="btn btn-secondary btn-sm" onClick={() => setAberto(true)}>
+          Fazer um pedido
+        </button>
+      )}
+      {lista.length > 0 && (
+        <ul className="plist">
+          {lista.map((r) => (
+            <li key={r.id} className="prow">
+              <div>
+                <strong>{TIPO[r.kind]}</strong>
+                <span className="muted">
+                  {formatDate(r.createdAt)}
+                  {r.status === 'pendente' ? ` · prazo ${formatDate(r.dueAt)}` : ''}
+                  {r.response ? ` · Resposta: ${r.response}` : ''}
+                </span>
+              </div>
+              <Pill tone={(SITUACAO[r.status] || SITUACAO.pendente)[0]}>{(SITUACAO[r.status] || SITUACAO.pendente)[1]}</Pill>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Troca de senha com a sessão aberta: as outras sessões caem.
+function TrocarSenha({ user, notify }) {
+  const [v, setV] = useState({ current: '', password: '', code: '' });
+  const [fields, setFields] = useState({});
+  const [busy, setBusy] = useState(false);
+  async function enviar(e) {
+    e.preventDefault();
+    setBusy(true);
+    setFields({});
+    try {
+      await api('/auth/password', { method: 'POST', body: v });
+      notify('Senha trocada. As outras sessões foram encerradas.');
+      setV({ current: '', password: '', code: '' });
+    } catch (err) {
+      setFields(err.fields || {});
+      notify(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Senha</h2>
+      </div>
+      <form className="pconta-off" onSubmit={enviar} style={{ maxWidth: 420 }}>
+        <PasswordField id="senha-atual" label="Senha atual" value={v.current} onChange={(x) => setV({ ...v, current: x })} error={fields.current} autoComplete="current-password" />
+        <PasswordField id="senha-nova" label="Nova senha" value={v.password} onChange={(x) => setV({ ...v, password: x })} error={fields.password} hint="De 8 a 128 caracteres." autoComplete="new-password" />
+        {user.twoFactor?.enabled && (
+          <div className="field">
+            <label htmlFor="senha-codigo">Código do autenticador</label>
+            <input id="senha-codigo" className="input" inputMode="numeric" autoComplete="one-time-code" value={v.code} onChange={(e) => setV({ ...v, code: e.target.value })} />
+          </div>
+        )}
+        <div className="pactions">
+          <button className="btn btn-primary btn-sm" disabled={busy || !v.current || !v.password}>
+            Trocar senha
+          </button>
+        </div>
+      </form>
+      <p className="hint">Ao trocar, você continua conectado aqui e as outras sessões (outros navegadores e celulares) são encerradas.</p>
+    </section>
+  );
+}
+
+// Assinatura: cancelar é tão simples quanto contratar. Um clique, motivo opcional, sem ligação obrigatória.
+function Assinatura({ user, notify }) {
+  const [pedido, setPedido] = useState(undefined);
+  const [form, setForm] = useState(null);
+  useEffect(() => {
+    if (user.role !== 'owner') return;
+    api('/conta/cancelamento')
+      .then((r) => setPedido(r.pedido))
+      .catch(() => setPedido(null));
+  }, [user.role]);
+  if (user.role !== 'owner' || pedido === undefined) return null;
+  const call = async (fn, ok) => {
+    try {
+      const r = await fn();
+      setPedido(r.pedido);
+      setForm(null);
+      notify(ok);
+    } catch (e) {
+      notify(e.message, 'error');
+    }
+  };
+  const aberto = pedido?.status === 'pendente';
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Assinatura</h2>
+      </div>
+      {aberto ? (
+        <div className="pconta-linha">
+          <p>
+            Pedido de cancelamento nº {pedido.id} registrado em {formatDate(pedido.em)}. A EC11 conclui e registra a resposta aqui.
+          </p>
+          <button className="btn btn-ghost btn-sm" onClick={() => call(() => api(`/conta/cancelamento/${pedido.id}/desistir`, { method: 'POST' }), 'Você desistiu do cancelamento.')}>
+            Desistir do cancelamento
+          </button>
+        </div>
+      ) : form === null ? (
+        <>
+          {pedido?.status === 'concluida' && <p>Cancelamento concluído em {formatDate(pedido.concluidoEm)}. {pedido.resposta}</p>}
+          <p className="muted">
+            Cancelar não apaga os dados: para isso, use "Excluir a conta da empresa" em Privacidade. Condições de reembolso em <a href="/cancelamento">Cancelamento e reembolso</a>.
+          </p>
+          <button className="btn btn-secondary btn-sm" onClick={() => setForm({ reason: '' })}>
+            Pedir cancelamento
+          </button>
+        </>
+      ) : (
+        <form
+          className="pconta-off"
+          onSubmit={(e) => {
+            e.preventDefault();
+            call(() => api('/conta/cancelamento', { method: 'POST', body: form }), 'Pedido de cancelamento registrado.');
+          }}
+        >
+          <input className="input" aria-label="Motivo" placeholder="Motivo (opcional)" value={form.reason} onChange={(e) => setForm({ reason: e.target.value })} />
+          <div className="pactions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm(null)}>
+              Voltar
+            </button>
+            <button className="btn btn-primary btn-sm">Confirmar cancelamento</button>
+          </div>
+        </form>
       )}
     </section>
   );
@@ -307,8 +528,13 @@ export default function Conta({ notify }) {
     <>
       <PageHead title="Minha conta" lede={`${user.name} · ${user.email} · ${user.roleLabel}`} />
       <Aparencia />
+      <TrocarSenha user={user} notify={notify} />
       <DuasEtapas user={user} notify={notify} refresh={refresh} />
       <Privacidade user={user} notify={notify} />
+      <Assinatura user={user} notify={notify} />
+      <p className="hint">
+        <a href="/termos">Termos de uso</a> · <a href="/privacidade">Privacidade</a> · <a href="/cookies">Cookies</a> · <a href="/transparencia-ia">Uso de IA</a>
+      </p>
     </>
   );
 }

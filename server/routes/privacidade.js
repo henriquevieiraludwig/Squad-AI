@@ -11,6 +11,7 @@ import { audit } from '../audit.js';
 import { sendEmail } from '../email.js';
 import { DOCUMENTOS, ACEITE_OBRIGATORIO, COOKIES, PEDIDOS_TITULAR, PRAZO_TITULAR_DIAS } from '../../shared/legal.js';
 import { RETENCAO } from '../../shared/retencao.js';
+import { SUBOPERADORES } from '../../shared/suboperadores.js';
 import { fornecedor, registrarAceite, aceitesPendentes, prova } from '../legal.js';
 import { eventoSeguranca } from '../security.js';
 
@@ -30,7 +31,7 @@ function requirePlataforma(req, res, next) {
 export function registerPrivacidadeRoutes(app) {
   // ---------- Documentos e fornecedor (públicos) ----------
   app.get('/api/legal', (req, res) => {
-    res.json({ documentos: DOCUMENTOS, aceiteObrigatorio: ACEITE_OBRIGATORIO, fornecedor: fornecedor(), cookies: COOKIES, pedidosTitular: PEDIDOS_TITULAR, prazoTitularDias: PRAZO_TITULAR_DIAS, retencao: RETENCAO });
+    res.json({ documentos: DOCUMENTOS, aceiteObrigatorio: ACEITE_OBRIGATORIO, fornecedor: fornecedor(), cookies: COOKIES, pedidosTitular: PEDIDOS_TITULAR, prazoTitularDias: PRAZO_TITULAR_DIAS, retencao: RETENCAO, suboperadores: SUBOPERADORES });
   });
 
   // ---------- Aceite de nova versão ----------
@@ -138,6 +139,44 @@ export function registerPrivacidadeRoutes(app) {
     res.status(201).json({ protocolo: r.id, prazo: r.due_at });
   }));
 
+  // ---------- Cancelamento do serviço (dono) ----------
+  // Um clique e motivo opcional: sem ligação obrigatória nem oferta no meio do caminho. A EC11 conclui e responde.
+  const soDono = (req, res) => {
+    if (req.user.role === 'owner') return false;
+    res.status(403).json({ error: 'Só o dono da conta pode pedir o cancelamento.' });
+    return true;
+  };
+  const cancelamentoJson = (r) => r && { id: r.id, status: r.status, motivo: r.reason, resposta: r.response, em: r.created_at, concluidoEm: r.done_at };
+
+  app.get('/api/conta/cancelamento', requireOrg(), h(async (req, res) => {
+    if (soDono(req, res)) return;
+    const r = await db.get('SELECT * FROM cancellation_requests WHERE org_id = $1 ORDER BY id DESC LIMIT 1', [req.user.orgId]);
+    res.json({ pedido: cancelamentoJson(r) });
+  }));
+
+  app.post('/api/conta/cancelamento', requireOrg(), h(async (req, res) => {
+    if (soDono(req, res)) return;
+    const aberto = await db.get("SELECT id FROM cancellation_requests WHERE org_id = $1 AND status = 'pendente'", [req.user.orgId]);
+    if (aberto) return res.status(400).json({ error: 'Já existe um pedido de cancelamento em andamento.' });
+    const r = await db.get('INSERT INTO cancellation_requests (org_id, requested_by, reason) VALUES ($1, $2, $3) RETURNING *', [req.user.orgId, req.user.id, limpar(req.body?.reason, 1000)]);
+    await audit({ ...ator(req), action: 'pediu o cancelamento do serviço', entity: 'empresa', entityId: req.user.orgId, after: { pedido: r.id } });
+    const destino = fornecedor().email;
+    if (destino) {
+      await sendEmail(req.partner, { to: destino, subject: `Pedido de cancelamento nº ${r.id}`, title: 'Pedido de cancelamento', intro: `A empresa ${req.user.orgName || ''} pediu o cancelamento do serviço. Veja no console da plataforma.` }).catch((err) =>
+        console.error('[cancelamento] aviso falhou', err.message),
+      );
+    }
+    res.status(201).json({ pedido: cancelamentoJson(r) });
+  }));
+
+  app.post('/api/conta/cancelamento/:id/desistir', requireOrg(), h(async (req, res) => {
+    if (soDono(req, res)) return;
+    const r = await db.get("UPDATE cancellation_requests SET status = 'desistiu', done_at = now() WHERE id = $1 AND org_id = $2 AND status = 'pendente' RETURNING *", [Number(req.params.id), req.user.orgId]);
+    if (!r) return res.status(404).json({ error: 'Pedido não encontrado.' });
+    await audit({ ...ator(req), action: 'desistiu do pedido de cancelamento', entity: 'empresa', entityId: req.user.orgId, after: { pedido: r.id } });
+    res.json({ pedido: cancelamentoJson(r) });
+  }));
+
   // ---------- Console da plataforma (EC11) ----------
   app.get('/api/platform/privacidade', requirePlataforma, h(async (req, res) => {
     const pedidos = await db.all('SELECT id, name, email, kind, detail, status, response, due_at, created_at, done_at FROM privacy_requests WHERE partner_id = $1 ORDER BY (status = \'pendente\') DESC, id DESC LIMIT 200', [req.user.partnerId]);
@@ -147,7 +186,13 @@ export function registerPrivacidadeRoutes(app) {
         WHERE r.kind = 'exclusao_empresa' AND r.status = 'pendente' AND o.partner_id = $1 ORDER BY r.due_at`,
       [req.user.partnerId],
     );
+    const cancelamentos = await db.all(
+      `SELECT c.id, c.reason, c.created_at, o.name AS org_name FROM cancellation_requests c JOIN organizations o ON o.id = c.org_id
+        WHERE c.status = 'pendente' AND o.partner_id = $1 ORDER BY c.id`,
+      [req.user.partnerId],
+    );
     res.json({
+      cancelamentos: cancelamentos.map((c) => ({ id: c.id, empresa: c.org_name, motivo: c.reason, em: c.created_at })),
       pedidos: pedidos.map((p) => ({ id: p.id, nome: p.name, email: p.email, tipo: p.kind, detalhe: p.detail, status: p.status, resposta: p.response, prazo: p.due_at, em: p.created_at, concluidoEm: p.done_at })),
       exclusoes: exclusoes.map((e) => ({ id: e.id, orgId: e.org_id, empresa: e.org_name, motivo: e.reason, prazo: e.due_at, em: e.created_at })),
     });
@@ -163,6 +208,19 @@ export function registerPrivacidadeRoutes(app) {
     );
     if (!r) return res.status(404).json({ error: 'Pedido não encontrado ou já respondido.' });
     if (req.user.orgId) await audit({ ...ator(req), action: `respondeu o pedido de titular nº ${r.id} recebido pelo site`, entity: 'privacidade', entityId: r.id });
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/platform/cancelamentos/:id/concluir', requirePlataforma, h(async (req, res) => {
+    const resposta = limpar(req.body?.response, 2000);
+    if (!resposta) return res.status(400).json({ error: 'Registre o que foi feito (data de encerramento, reembolso, se houver).' });
+    const r = await db.get(
+      `UPDATE cancellation_requests c SET status = 'concluida', response = $3, done_at = now()
+         FROM organizations o WHERE c.id = $1 AND o.id = c.org_id AND o.partner_id = $2 AND c.status = 'pendente' RETURNING c.id, c.org_id`,
+      [Number(req.params.id), req.user.partnerId, resposta],
+    );
+    if (!r) return res.status(404).json({ error: 'Pedido não encontrado ou já concluído.' });
+    await audit({ orgId: r.org_id, actorType: 'pessoa', actorId: null, actorLabel: 'EC11', action: 'concluiu o cancelamento do serviço', entity: 'empresa', entityId: r.org_id, after: { pedido: r.id, resposta } });
     res.json({ ok: true });
   }));
 

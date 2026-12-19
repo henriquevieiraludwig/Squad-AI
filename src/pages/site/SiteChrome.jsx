@@ -1,7 +1,9 @@
 // Cabeçalho, faixa de chamada e rodapé comuns às páginas do site do PENN App (design "PENN App · Site").
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { PennLogo } from '../../components/Penn.jsx';
+import { api } from '../../api.js';
+import { abrirPreferenciasCookies } from '../../components/Cookies.jsx';
 import './site.css';
 
 const NAV = [
@@ -71,7 +73,19 @@ export function SiteCta() {
   );
 }
 
+// Identificação do fornecedor no rodapé (CDC e Decreto 7.962/2013): vem das variáveis LEGAL_* do servidor.
+function useFornecedorRodape() {
+  const [f, setF] = useState(null);
+  useEffect(() => {
+    api('/legal')
+      .then((r) => setF(r.fornecedor))
+      .catch(() => setF(null));
+  }, []);
+  return f;
+}
+
 export function SiteFooter() {
+  const f = useFornecedorRodape();
   return (
     <footer className="ss-footer">
       <div className="ss-wrap ss-footer-inner">
@@ -98,10 +112,24 @@ export function SiteFooter() {
               <Link to={CONTATO}>Contato</Link>
               <Link to="/entrar">Entrar</Link>
             </div>
+            <div>
+              <span>Transparência</span>
+              <Link to="/termos">Termos de uso</Link>
+              <Link to="/privacidade">Privacidade</Link>
+              <Link to="/cookies">Cookies</Link>
+              <button type="button" className="ss-footer-link" onClick={abrirPreferenciasCookies}>
+                Preferências de cookies
+              </button>
+              <Link to="/transparencia-ia">Uso de IA</Link>
+              <Link to="/suboperadores">Suboperadores</Link>
+              <Link to="/cancelamento">Cancelamento</Link>
+            </div>
           </div>
         </div>
         <span className="ss-footer-legal">
-          © {new Date().getFullYear()} PENN App · EC11 Inteligência Estratégica · Telas e exemplos ilustrativos, com dados fictícios.
+          © {new Date().getFullYear()} PENN App · {f?.razaoSocial || f?.nomeFantasia || 'EC11 Inteligência Estratégica'} · CNPJ {f?.cnpj || 'a informar'}
+          {f?.endereco ? ` · ${f.endereco}` : ''}
+          {f?.email ? ` · ${f.email}` : ''} · Telas e exemplos ilustrativos, com dados fictícios.
         </span>
       </div>
     </footer>

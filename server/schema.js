@@ -970,4 +970,19 @@ export const MIGRATIONS = [
   ALTER TABLE lgpd_requests ADD COLUMN IF NOT EXISTS detail TEXT NOT NULL DEFAULT '';
   ALTER TABLE lgpd_requests ADD COLUMN IF NOT EXISTS response TEXT;
   `,
+  // Cancelamento do serviço pelo dono (CDC: cancelar tão fácil quanto contratar).
+  `
+  CREATE TABLE IF NOT EXISTS cancellation_requests (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    requested_by INT REFERENCES users(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'concluida', 'desistiu')),
+    response TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    done_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS cancellation_requests_org ON cancellation_requests (org_id, status);
+  ALTER TABLE cancellation_requests ENABLE ROW LEVEL SECURITY;
+  `,
 ];

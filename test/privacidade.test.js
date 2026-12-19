@@ -185,3 +185,56 @@ describe('Privacidade (API)', () => {
     assert.ok((await P.db.get('SELECT COUNT(*)::int AS n FROM audit_log')).n > 0, 'auditoria intocada');
   });
 });
+
+describe('Cancelamento e documentos (API)', () => {
+  let P;
+  let chefe;
+  before(async () => {
+    P = await startPlatform();
+    // O limite de cadastros por IP (10 por hora) já foi gasto pelo grupo anterior, no mesmo processo.
+    const { resetRateLimit } = await import('../server/auth.js');
+    for (const ip of ['127.0.0.1', '::ffff:127.0.0.1', '::1']) resetRateLimit(`signup:${ip}`);
+    const { createToken } = await import('../server/routes/auth.js');
+    const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'chefe2@ec11.test', role: 'partner_admin', ttlMs: 60_000 });
+    chefe = P.client();
+    await chefe.post(`/api/invites/${raw}/accept`, { name: 'Chefe', password: 'senhaforte1' });
+    await chefe.post('/api/platform/my-company', { name: 'EC11 Matriz' });
+  });
+  after(async () => P.stop());
+
+  it('dono pede cancelamento em um passo, pode desistir; a EC11 conclui e a empresa vê a resposta', async () => {
+    const dono = P.client();
+    await dono.post('/api/auth/signup', { name: 'Caio', company: 'Cancela', email: 'caio@cancela.com', password: 'senhaforte1' });
+    await dono.post('/api/team/invites', { email: 'mel@cancela.com', role: 'member' });
+    await P.drainJobs();
+    const mel = P.client();
+    await mel.post(`/api/invites/${P.lastLink('mel@cancela.com', '/convite')}/accept`, { name: 'Mel', password: 'senhaforte1' });
+    assert.equal((await mel.post('/api/conta/cancelamento', {})).status, 403, 'só o dono');
+
+    const p1 = await dono.post('/api/conta/cancelamento', {});
+    assert.equal(p1.status, 201, 'sem motivo obrigatório');
+    assert.equal((await dono.post('/api/conta/cancelamento', {})).status, 400, 'um aberto por vez');
+    assert.equal((await dono.post(`/api/conta/cancelamento/${p1.body.pedido.id}/desistir`)).status, 200);
+    const p2 = (await dono.post('/api/conta/cancelamento', { reason: 'Fechando a loja' })).body.pedido;
+
+    const outra = P.client();
+    await outra.post('/api/auth/signup', { name: 'Ivo', company: 'Outra Cancela', email: 'ivo@outra.com', password: 'senhaforte1' });
+    assert.equal((await outra.post(`/api/conta/cancelamento/${p2.id}/desistir`)).status, 404, 'isolamento');
+
+    const fila = (await chefe.get('/api/platform/privacidade')).body.cancelamentos;
+    assert.ok(fila.some((c) => c.id === p2.id && c.empresa === 'Cancela'));
+    assert.equal((await chefe.post(`/api/platform/cancelamentos/${p2.id}/concluir`, {})).status, 400);
+    assert.equal((await chefe.post(`/api/platform/cancelamentos/${p2.id}/concluir`, { response: 'Encerrado em 31/12.' })).status, 200);
+    const visto = (await dono.get('/api/conta/cancelamento')).body.pedido;
+    assert.equal(visto.status, 'concluida');
+    assert.equal(visto.resposta, 'Encerrado em 31/12.');
+    const trilha = await P.db.all("SELECT action FROM audit_log WHERE action LIKE '%cancelamento%'");
+    assert.ok(trilha.length >= 3);
+  });
+
+  it('/api/legal traz suboperadores com país e contrato marcados', async () => {
+    const r = (await P.client().get('/api/legal')).body;
+    assert.ok(r.suboperadores.some((s) => s.nome.startsWith('Anthropic')));
+    assert.ok(r.suboperadores.every((s) => s.pais && s.dpa));
+  });
+});

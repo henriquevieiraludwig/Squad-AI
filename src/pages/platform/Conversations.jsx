@@ -260,6 +260,12 @@ function NewConversation({ agent, notify, onCreated, onBack }) {
         )}
       </div>
       <ChatComposer id="chat-input" value={draft} onChange={setDraft} onSend={send} sending={sending} notify={notify} placeholder="Escreva uma mensagem" />
+      <p className="aviso-ia">
+        Você está conversando com uma inteligência artificial (Claude, da Anthropic). Pode errar: confira antes de decidir.{' '}
+        <a href="/transparencia-ia" target="_blank" rel="noopener noreferrer">
+          Saiba mais
+        </a>
+      </p>
     </section>
   );
 }
@@ -400,6 +406,14 @@ function ConversationDetail({ id, user, notify, onChange, onBack }) {
 
       {c.canContinue && (
         <ChatComposer id="continue-chat" value={draft} onChange={setDraft} onSend={continueChat} sending={sending} notify={notify} placeholder={`Escreva para ${c.agentName}`} />
+      )}
+      {c.agentName && (
+        <p className="aviso-ia">
+          {c.agentName} é um gestor de IA (Claude, da Anthropic). Pode errar: confira antes de decidir.{' '}
+          <a href="/transparencia-ia" target="_blank" rel="noopener noreferrer">
+            Saiba mais
+          </a>
+        </p>
       )}
 
       {canAttend && c.canReply && human && (

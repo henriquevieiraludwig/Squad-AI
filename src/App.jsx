@@ -7,6 +7,7 @@ import ComoFunciona from './pages/site/ComoFunciona.jsx';
 import Seguranca from './pages/site/Seguranca.jsx';
 import Duvidas from './pages/site/Duvidas.jsx';
 import Contato from './pages/site/Contato.jsx';
+import { Privacidade, Termos, PoliticaCookies, TransparenciaIA, Suboperadores, Cancelamento } from './pages/site/Legal.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
 import { useBrand } from './brand.jsx';
 import Login from './pages/Login.jsx';
@@ -50,6 +51,13 @@ export default function App() {
         ].map(([path, page]) => (
           <Route key={path} path={path} element={brand.isPlatform ? page : <Navigate to="/entrar" replace />} />
         ))}
+        {/* Documentos legais: abertos para todos, inclusive nos domínios de parceiros. */}
+        <Route path="/privacidade" element={<Privacidade />} />
+        <Route path="/termos" element={<Termos />} />
+        <Route path="/cookies" element={<PoliticaCookies />} />
+        <Route path="/transparencia-ia" element={<TransparenciaIA />} />
+        <Route path="/suboperadores" element={<Suboperadores />} />
+        <Route path="/cancelamento" element={<Cancelamento />} />
         <Route path="/entrar" element={guest(<Login />)} />
         <Route path="/acesso/:slug" element={guest(<Login />)} />
         <Route path="/d/:token" element={<PublicDashboard />} />

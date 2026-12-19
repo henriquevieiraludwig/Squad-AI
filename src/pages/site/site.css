@@ -1967,3 +1967,8 @@
   font-weight: 400;
   color: #5c6572;
 }
+.ss-footer-cols .ss-footer-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
+  color: #c7cdd6; font: inherit; font-size: 14px; cursor: pointer; text-align: left;
+}
+.ss-footer-cols .ss-footer-link:hover { color: #ffffff; }
