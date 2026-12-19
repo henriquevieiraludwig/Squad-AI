@@ -12,6 +12,7 @@ import Financeiro from './Financeiro.jsx';
 import Plano from './Plano.jsx';
 import { Estrategia, ProcessosArea, AtencaoArea, PainelDono } from './Organizacao.jsx';
 import Select from '../../../components/Select.jsx';
+import DashboardView from '../../../components/dashboard/DashboardView.jsx';
 
 const ABAS = [
   { id: 'bi', label: 'BI' },
@@ -134,6 +135,14 @@ function AbaBI({ area, user }) {
           </div>
         </section>
       )}
+      {d.execucao &&
+        (d.execucao.vazio ? (
+          <EmptyState title="Ainda sem execução para medir" text="Os gráficos de execução aparecem quando a área tiver tarefas no plano de ação (criadas por pessoas, pelo Conselho ou pelos gestores)." />
+        ) : (
+          <div className="area-bi-exec">
+            <DashboardView spec={d.execucao} />
+          </div>
+        ))}
       {area.acesso !== 'indicadores' && <AtencaoArea area={area} />}
       {d.livres.length > 0 && (
         <section className="panel">

@@ -14,6 +14,7 @@ import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada, areasDoAgente } from 
 import { pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
 import { TRANSVERSAIS } from '../../shared/gestores.js';
+import { painelExecucaoArea } from '../../domain/biArea.js';
 
 const mesAtual = () => new Date().toISOString().slice(0, 7);
 
@@ -35,6 +36,22 @@ function limparConfig(b = {}) {
     alerts: Boolean(b.alerts ?? true),
     freeKpis: livres,
   };
+}
+
+const dia = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+
+// Tarefas da área (sem área: contam na área de quem executa). Colaborador vê só as próprias. Sempre filtrado por org_id.
+async function tarefasDaArea(req, c, extra = '') {
+  const params = [req.user.orgId, c.area.id, c.esc.pessoasDaArea(c.area.id)];
+  const soMinhas = c.esc.soPropriasTarefas ? 'AND t.responsible_id = $4' : '';
+  if (soMinhas) params.push(req.user.id);
+  return db.all(
+    `SELECT t.id, t.what, t.state, t.level, t.due_date, t.requested_by_area, t.origin, r.name AS responsible_name${extra ? `, ${extra}` : ''}
+       FROM tasks t JOIN users r ON r.id = t.responsible_id
+      WHERE t.org_id = $1 AND (t.area = $2 OR (t.area IS NULL AND t.responsible_id = ANY($3::int[]))) ${soMinhas}
+      ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT ${extra ? 2000 : 200}`,
+    params,
+  );
 }
 
 export function registerAreaRoutes(app) {
@@ -93,7 +110,28 @@ export function registerAreaRoutes(app) {
       return v === null || v === undefined ? null : { valor: v, origem: { ...leitura.origem, rotulo: leitura.origem?.rotulo || 'Carga aprovada' }, formula: `soma das contas de ${CATEGORIAS[k.fonte]}` };
     };
     const cfg = await db.get('SELECT settings FROM area_settings WHERE org_id = $1 AND area = $2', [req.user.orgId, c.area.id]);
+    // Painel de execução (plano de ação da área): só para quem vê os registros da área. Colaborador vê só as próprias.
+    let execucao = null;
+    if (pode(c.esc, c.area.id, 'registros')) {
+      const tarefas = await tarefasDaArea(req, c, 't.created_at, t.validated_at, t.updated_at');
+      execucao = painelExecucaoArea({
+        areaLabel: c.area.label,
+        tarefas: tarefas.map((t) => ({
+          id: t.id,
+          what: t.what,
+          state: t.state,
+          level: t.level,
+          dueDate: dia(t.due_date),
+          createdAt: t.created_at,
+          // Tarefa fechada sem data de validação (registro antigo): usa a última alteração.
+          validatedAt: t.state === 6 ? t.validated_at || t.updated_at : null,
+          responsavel: t.responsible_name,
+        })),
+      });
+      if (c.esc.soPropriasTarefas) execucao.subtitle = 'Só as suas tarefas nesta área.';
+    }
     res.json({
+      execucao,
       area: c.area.id,
       contratada: true,
       periodo,
@@ -112,17 +150,7 @@ export function registerAreaRoutes(app) {
     const c = await contexto(req, res);
     if (!c) return;
     if (!pode(c.esc, c.area.id, 'registros')) return res.status(404).json({ error: 'Área não encontrada.' });
-    // Tarefa sem área conta na área de quem a executa.
-    const params = [req.user.orgId, c.area.id, c.esc.pessoasDaArea(c.area.id)];
-    const soMinhas = c.esc.soPropriasTarefas ? 'AND t.responsible_id = $4' : '';
-    if (soMinhas) params.push(req.user.id);
-    const rows = await db.all(
-      `SELECT t.id, t.what, t.state, t.level, t.due_date, t.requested_by_area, t.origin, r.name AS responsible_name
-         FROM tasks t JOIN users r ON r.id = t.responsible_id
-        WHERE t.org_id = $1 AND (t.area = $2 OR (t.area IS NULL AND t.responsible_id = ANY($3::int[]))) ${soMinhas}
-        ORDER BY (t.state = 6), t.due_date ASC, t.id DESC LIMIT 200`,
-      params,
-    );
+    const rows = await tarefasDaArea(req, c);
     res.json({
       area: c.area.id,
       podeAgir: pode(c.esc, c.area.id, 'agir'),
