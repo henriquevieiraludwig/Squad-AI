@@ -25,6 +25,7 @@ import { enqueue } from '../jobs.js';
 import { decrypt } from '../crypto.js';
 import { eventoSeguranca, hashCurto } from '../security.js';
 import { audit } from '../audit.js';
+import { registrarAceite } from '../legal.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -78,6 +79,8 @@ export function registerAuthRoutes(app) {
     if (!EMAIL_RE.test(email)) fields.email = 'Use um e-mail válido, como voce@empresa.com.';
     const pw = passwordProblem(password);
     if (pw) fields.password = pw;
+    // Termos de uso e política de privacidade: aceite explícito, com versão, data e prova (item 15 e 21).
+    if (req.body.acceptTerms !== true) fields.acceptTerms = 'Para criar a conta, leia e aceite os termos de uso e a política de privacidade.';
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
 
     if (await db.get('SELECT 1 FROM users WHERE partner_id = $1 AND email = $2', [req.partner.id, email])) {
@@ -88,10 +91,12 @@ export function registerAuthRoutes(app) {
     const passwordHash = await hashPassword(password);
     const user = await db.tx(async (t) => {
       const org = await t.get('INSERT INTO organizations (partner_id, name, slug) VALUES ($1, $2, $3) RETURNING id', [req.partner.id, company, await uniqueSlug(t, req.partner.id, company)]);
-      return t.get(
+      const u = await t.get(
         `INSERT INTO users (partner_id, org_id, name, email, password_hash, role) VALUES ($1, $2, $3, $4, $5, 'owner') RETURNING id, email`,
         [req.partner.id, org.id, name, email, passwordHash],
       );
+      await registrarAceite(t, req, { userId: u.id, orgId: org.id, partnerId: req.partner.id, email, contexto: 'cadastro' });
+      return u;
     });
     await createSession(res, user.id);
     await sendVerification(user, req.partner.id);
@@ -267,6 +272,7 @@ export function registerAuthRoutes(app) {
     const fields = {};
     if (!name) fields.name = 'Informe seu nome.';
     if (pw) fields.password = pw;
+    if (req.body.acceptTerms !== true) fields.acceptTerms = 'Para entrar, leia e aceite os termos de uso e a política de privacidade.';
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise os campos destacados.', fields });
 
     const isPartnerAdmin = !token.org_id;
@@ -277,6 +283,7 @@ export function registerAuthRoutes(app) {
         [req.partner.id, token.org_id, name, token.email, await hashPassword(req.body.password), isPartnerAdmin ? 'colaborador' : normalizarPerfil(token.role), isPartnerAdmin],
       );
       await t.run('UPDATE tokens SET used_at = now() WHERE id = $1', [token.id]);
+      await registrarAceite(t, req, { userId: u.id, orgId: token.org_id, partnerId: req.partner.id, email: token.email, contexto: 'convite' });
       return u;
     });
     await createSession(res, user.id);

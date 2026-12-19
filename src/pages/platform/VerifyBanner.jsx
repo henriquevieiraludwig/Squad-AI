@@ -1,6 +1,6 @@
 // Avisos da conta (confirmar e-mail, ativar duas etapas). Só aparecem no Início e podem ser fechados:
 // não atrapalham o dia a dia nas outras telas. Fechar vale para este navegador.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api.js';
 
@@ -37,6 +37,20 @@ export default function AvisosConta({ user, notify }) {
   const [escondidos, setEscondidos] = useState(() => ({ email: fechado(user.id, 'email'), duasEtapas: fechado(user.id, '2fa') }));
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  // Termos ou política em versão nova (ou conta criada antes do aceite registrado): pede o aceite. Não se fecha.
+  const [termos, setTermos] = useState([]);
+  useEffect(() => {
+    api('/legal/pendentes').then((r) => setTermos(r.pendentes || [])).catch(() => {});
+  }, []);
+  async function aceitar() {
+    try {
+      const r = await api('/legal/aceitar', { method: 'POST', body: { documentos: termos.map((t) => t.id) } });
+      setTermos(r.pendentes || []);
+      notify('Aceite registrado. Obrigado.');
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
 
   async function resend() {
     setBusy(true);
@@ -53,10 +67,26 @@ export default function AvisosConta({ user, notify }) {
 
   const verEmail = !user.emailVerified && !escondidos.email;
   const ver2fa = user.twoFactor?.required && !user.twoFactor.enabled && !escondidos.duasEtapas;
-  if (!verEmail && !ver2fa) return null;
+  if (!verEmail && !ver2fa && !termos.length) return null;
 
   return (
     <div className="avisos-conta">
+      {termos.length > 0 && (
+        <div className="alert alert-info verify-banner" role="status">
+          <span>
+            Atualizamos {termos.map((t, i) => (
+              <span key={t.id}>
+                {i > 0 && ' e '}
+                <a href={t.rota} target="_blank" rel="noopener noreferrer">{t.titulo.toLowerCase()}</a>
+              </span>
+            ))}
+            . Leia e confirme para continuar usando o sistema.
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={aceitar}>
+            Li e aceito
+          </button>
+        </div>
+      )}
       {verEmail && (
         <Aviso
           onClose={() => {

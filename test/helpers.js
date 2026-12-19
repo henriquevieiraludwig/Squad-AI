@@ -89,6 +89,11 @@ export async function startPlatform() {
   function client(host = 'plataforma.test') {
     let cookie = '';
     async function call(method, path, body) {
+      // Cadastro e convite pedem o aceite dos termos: o cliente de teste marca a caixa, como a pessoa faria.
+      // Para testar a recusa, mande acceptTerms: false explicitamente (test/privacidade.test.js).
+      if (method === 'POST' && body && typeof body === 'object' && !('acceptTerms' in body) && (path === '/api/auth/signup' || /^\/api\/invites\/[^/]+\/accept$/.test(path))) {
+        body = { ...body, acceptTerms: true };
+      }
       const payload = body === undefined ? undefined : JSON.stringify(body);
       const res = await new Promise((resolve, reject) => {
         const req = http.request(

@@ -15,6 +15,7 @@ import PartnerConsole from './pages/partner/PartnerConsole.jsx';
 import { ForgotPassword, ResetPassword, VerifyEmail, AcceptInvite } from './pages/AccountPages.jsx';
 import { DEMO } from './api.js';
 import { useNewVersion } from './useNewVersion.js';
+import Cookies from './components/Cookies.jsx';
 
 const guest = (el) => <GuestOnly>{el}</GuestOnly>;
 
@@ -36,6 +37,7 @@ export default function App() {
           </button>
         </div>
       )}
+      <Cookies />
       <Routes>
         {/* Site do PENN App (empresa mãe EC11). Parceiros com marca própria vão direto ao login. */}
         {[

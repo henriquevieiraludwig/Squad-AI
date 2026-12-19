@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout.jsx';
 import PasswordField from '../components/PasswordField.jsx';
+import AceiteTermos from '../components/AceiteTermos.jsx';
 import { useAuth } from '../auth.jsx';
 import { useBrand } from '../brand.jsx';
 
@@ -13,6 +14,7 @@ function validate(v) {
   if (!v.company.trim()) f.company = 'Informe o nome da empresa.';
   if (!EMAIL_RE.test(v.email.trim())) f.email = 'Use um e-mail válido, como voce@empresa.com.';
   if (v.password.length < 8) f.password = 'A senha precisa ter pelo menos 8 caracteres.';
+  if (!v.acceptTerms) f.acceptTerms = 'Para criar a conta, leia e aceite os termos de uso e a política de privacidade.';
   return f;
 }
 
@@ -20,7 +22,7 @@ export default function Signup() {
   const { signup } = useAuth();
   const brand = useBrand();
   const navigate = useNavigate();
-  const [values, setValues] = useState({ name: '', company: '', email: '', password: '' });
+  const [values, setValues] = useState({ name: '', company: '', email: '', password: '', acceptTerms: false });
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -125,15 +127,19 @@ export default function Signup() {
           hint="Pelo menos 8 caracteres."
           autoComplete="new-password"
         />
+        <AceiteTermos
+          brand={brand}
+          checked={values.acceptTerms}
+          onChange={(v) => {
+            setValues((x) => ({ ...x, acceptTerms: v }));
+            if (fields.acceptTerms) setFields((f) => ({ ...f, acceptTerms: undefined }));
+          }}
+          error={fields.acceptTerms}
+        />
         <button className="btn btn-primary btn-block" type="submit" disabled={submitting}>
           {submitting ? <span className="spinner" aria-hidden="true" /> : null}
           {submitting ? 'Criando conta…' : 'Criar conta'}
         </button>
-        <p className="auth-legal">
-          Ao criar a conta, você concorda com os{' '}
-          {brand.termsUrl ? <a href={brand.termsUrl}>Termos de uso</a> : 'Termos de uso'} e a{' '}
-          {brand.privacyUrl ? <a href={brand.privacyUrl}>Política de privacidade</a> : 'Política de privacidade'} do {brand.name}.
-        </p>
       </form>
     </AuthLayout>
   );

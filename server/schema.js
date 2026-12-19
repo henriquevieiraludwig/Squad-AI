@@ -914,4 +914,60 @@ export const MIGRATIONS = [
   ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
   `,
+  // Privacidade (auditoria de 19/12/2026): aceite de documentos, consentimento de cookies, pedidos do titular
+  // (dentro da empresa e pelo site). Registros de prova só recebem INSERT; quem é a pessoa fica como hash quando não há conta.
+  `
+  CREATE TABLE IF NOT EXISTS legal_acceptances (
+    id SERIAL PRIMARY KEY,
+    partner_id INT NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+    org_id INT REFERENCES organizations(id) ON DELETE SET NULL,
+    user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    subject_hash TEXT NOT NULL,
+    document TEXT NOT NULL,
+    version TEXT NOT NULL,
+    context TEXT NOT NULL DEFAULT '',
+    ip_hash TEXT,
+    user_agent TEXT,
+    accepted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS legal_acceptances_user ON legal_acceptances (user_id, document);
+  CREATE INDEX IF NOT EXISTS legal_acceptances_org ON legal_acceptances (org_id);
+  ALTER TABLE legal_acceptances ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS consent_records (
+    id SERIAL PRIMARY KEY,
+    partner_id INT REFERENCES partners(id) ON DELETE CASCADE,
+    org_id INT REFERENCES organizations(id) ON DELETE SET NULL,
+    user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    visitor_hash TEXT NOT NULL,
+    version TEXT NOT NULL,
+    choices JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ip_hash TEXT,
+    user_agent TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS consent_records_visitor ON consent_records (visitor_hash, id DESC);
+  CREATE INDEX IF NOT EXISTS consent_records_org ON consent_records (org_id);
+  ALTER TABLE consent_records ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS privacy_requests (
+    id SERIAL PRIMARY KEY,
+    partner_id INT NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'concluida', 'recusada')),
+    response TEXT,
+    due_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    done_at TIMESTAMPTZ,
+    done_by INT REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE INDEX IF NOT EXISTS privacy_requests_partner ON privacy_requests (partner_id, status);
+  ALTER TABLE privacy_requests ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE lgpd_requests DROP CONSTRAINT IF EXISTS lgpd_requests_kind_check;
+  ALTER TABLE lgpd_requests ADD CONSTRAINT lgpd_requests_kind_check CHECK (kind IN ('exportacao', 'exclusao_empresa', 'anonimizacao',
+    'confirmacao_acesso', 'correcao', 'anonimizacao_bloqueio', 'portabilidade', 'eliminacao', 'compartilhamento', 'revogacao', 'oposicao', 'revisao_automatizada'));
+  ALTER TABLE lgpd_requests ADD COLUMN IF NOT EXISTS detail TEXT NOT NULL DEFAULT '';
+  ALTER TABLE lgpd_requests ADD COLUMN IF NOT EXISTS response TEXT;
+  `,
 ];

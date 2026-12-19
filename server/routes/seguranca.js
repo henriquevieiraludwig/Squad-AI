@@ -34,6 +34,8 @@ const TABELAS = {
   councils: [],
   audit_log: [],
   lgpd_requests: [],
+  legal_acceptances: [],
+  consent_records: [],
 };
 const PESSOA = 'id, name, email, role, job_title, area, superior_id, created_at, email_verified_at, anonymized_at';
 const sem = (rows, cols) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !cols.includes(k))));
@@ -88,15 +90,18 @@ export function registerSegurancaRoutes(app) {
   app.get('/api/lgpd/me', requireOrg(), h(async (req, res) => {
     const id = req.user.id;
     const org = req.user.orgId;
-    const [perfil, tarefas, diretrizes, auditoria] = await Promise.all([
+    const [perfil, tarefas, diretrizes, auditoria, aceites, consentimentos, pedidos] = await Promise.all([
       db.get(`SELECT ${PESSOA} FROM users WHERE id = $1 AND org_id = $2`, [id, org]),
       db.all('SELECT * FROM tasks WHERE org_id = $1 AND (responsible_id = $2 OR created_by = $2) ORDER BY id', [org, id]),
       db.all('SELECT * FROM directives WHERE org_id = $1 AND created_by = $2 ORDER BY id', [org, id]),
       db.all("SELECT * FROM audit_log WHERE org_id = $1 AND actor_type = 'pessoa' AND actor_id = $2 ORDER BY id", [org, id]),
+      db.all('SELECT document, version, context, accepted_at FROM legal_acceptances WHERE user_id = $1 ORDER BY id', [id]),
+      db.all('SELECT version, choices, created_at FROM consent_records WHERE user_id = $1 ORDER BY id', [id]),
+      db.all('SELECT id, kind, status, detail, response, due_at, created_at, done_at FROM lgpd_requests WHERE org_id = $1 AND subject_user_id = $2 ORDER BY id', [org, id]),
     ]);
     await audit({ ...actor(req), action: 'exportou os próprios dados (LGPD)', entity: 'pessoa', entityId: id });
     res.setHeader('Content-Disposition', 'attachment; filename="meus-dados-penn.json"');
-    res.json({ geradoEm: new Date().toISOString(), titular: perfil, tarefas, diretrizes, auditoria });
+    res.json({ geradoEm: new Date().toISOString(), titular: perfil, tarefas, diretrizes, auditoria, aceites, consentimentos, pedidos });
   }));
 
   // ---------- LGPD: empresa (dono e administrador) ----------
@@ -154,8 +159,13 @@ export function registerSegurancaRoutes(app) {
   }));
 
   app.get('/api/lgpd/requests', requireOrg('auditoria'), h(async (req, res) => {
-    const rows = await db.all('SELECT id, kind, status, due_at, created_at, done_at FROM lgpd_requests WHERE org_id = $1 ORDER BY id DESC', [req.user.orgId]);
-    res.json({ requests: rows.map((r) => ({ id: r.id, kind: r.kind, status: r.status, dueAt: r.due_at, createdAt: r.created_at, doneAt: r.done_at })) });
+    const rows = await db.all(
+      `SELECT r.id, r.kind, r.status, r.detail, r.response, r.due_at, r.created_at, r.done_at, u.name AS subject_name
+         FROM lgpd_requests r LEFT JOIN users u ON u.id = r.subject_user_id AND u.org_id = r.org_id
+        WHERE r.org_id = $1 ORDER BY (r.status = 'pendente') DESC, r.id DESC`,
+      [req.user.orgId],
+    );
+    res.json({ requests: rows.map((r) => ({ id: r.id, kind: r.kind, status: r.status, detail: r.detail, response: r.response, subjectName: r.subject_name, dueAt: r.due_at, createdAt: r.created_at, doneAt: r.done_at })) });
   }));
 
   app.post('/api/lgpd/deletion/:id/cancel', requireOrg('auditoria'), h(async (req, res) => {

@@ -22,6 +22,8 @@ import { registerPlanejamentoRoutes } from './routes/planejamento.js';
 import { registerPlanosRoutes } from './routes/planos.js';
 import { registerCadenciaRoutes } from './routes/cadencia.js';
 import { registerSegurancaRoutes } from './routes/seguranca.js';
+import { registerPrivacidadeRoutes } from './routes/privacidade.js';
+import { startRetencao } from './retencao.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
@@ -96,6 +98,7 @@ export function createApp() {
   registerOrganogramaRoutes(app);
   registerCadenciaRoutes(app);
   registerSegurancaRoutes(app);
+  registerPrivacidadeRoutes(app);
   registerEstudioRoutes(app);
   registerOrgRoutes(app);
   registerIntegrationRoutes(app);
@@ -141,6 +144,7 @@ export async function start() {
   startScheduler();
   startErpSync();
   startConselhosAuto();
+  startRetencao();
   const app = createApp();
   return app.listen(PORT, () => {
     console.log(`PENN App ouvindo em http://localhost:${PORT} (banco: ${db.kind})`);

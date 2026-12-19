@@ -1,5 +1,6 @@
 // Telas de conta: esqueci a senha, nova senha, confirmação de e-mail e convite.
 import { useEffect, useState } from 'react';
+import AceiteTermos from '../components/AceiteTermos.jsx';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout.jsx';
 import PasswordField from '../components/PasswordField.jsx';
@@ -154,6 +155,7 @@ export function AcceptInvite() {
   const [loadError, setLoadError] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [aceite, setAceite] = useState(false);
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -173,7 +175,7 @@ export function AcceptInvite() {
     setFields({});
     setBusy(true);
     try {
-      await api(`/invites/${token}/accept`, { method: 'POST', body: { name, password } });
+      await api(`/invites/${token}/accept`, { method: 'POST', body: { name, password, acceptTerms: aceite } });
       const user = await refresh();
       navigate(homeFor(user), { replace: true });
     } catch (err) {
@@ -225,6 +227,7 @@ export function AcceptInvite() {
               {fields.name && <span className="field-error">{fields.name}</span>}
             </div>
             <PasswordField id="password" label="Crie uma senha" value={password} onChange={setPassword} error={fields.password} hint="Pelo menos 8 caracteres." autoComplete="new-password" />
+            <AceiteTermos checked={aceite} onChange={setAceite} error={fields.acceptTerms} />
             <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
               {busy && <Spinner />}
               Aceitar convite
