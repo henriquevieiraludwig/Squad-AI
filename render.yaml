@@ -48,3 +48,23 @@ services:
       - key: SENTRY_DSN
         sync: false
 
+      # Identificação do fornecedor nas páginas legais e no rodapé (CDC, Decreto 7.962/2013). Sem valor: "a informar".
+      - key: LEGAL_RAZAO_SOCIAL
+        sync: false
+      - key: LEGAL_NOME_FANTASIA
+        sync: false
+      - key: LEGAL_CNPJ
+        sync: false
+      - key: LEGAL_ENDERECO
+        sync: false
+      - key: LEGAL_EMAIL
+        sync: false
+      - key: LEGAL_TELEFONE
+        sync: false
+      - key: LEGAL_DPO_NOME
+        sync: false
+      - key: LEGAL_DPO_EMAIL
+        sync: false
+      # Segurança: 1 = dono, superior e equipe do console só usam o sistema com verificação em duas etapas.
+      - key: EXIGIR_2FA
+        sync: false
