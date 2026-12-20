@@ -13,6 +13,7 @@
     "create-admin": "node scripts/create-admin.js",
     "test": "NODE_ENV=test PENN_FASE1=1 node --test --test-concurrency=1 test/*.test.js && NODE_ENV=test node --test --test-concurrency=1 test/mvp/*.test.js",
     "db:check": "node scripts/db-check.js",
+    "avaliar:agente": "node scripts/avaliar-agente.js",
     "set-password": "node scripts/set-password.js"
   },
   "dependencies": {

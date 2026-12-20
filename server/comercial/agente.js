@@ -14,7 +14,7 @@ export function novoEstado(horariosOfertados = []) {
 }
 
 // ctx: { orgId, conversaId, contatoId, canal, cfgAgente, variaveis (todas as do prompt), mensagemLead,
-//        custoAnteriorUsd, horariosOfertados }
+//        custoAnteriorUsd, horariosOfertados, executores? (só a avaliação troca as ferramentas por dados do caso) }
 export async function executarTurno(ctx) {
   const prompt = promptAgente();
   const sistema = renderizarPrompt(prompt.texto, ctx.variaveis);
@@ -58,7 +58,7 @@ export async function executarTurno(ctx) {
           chamada.erro = v.erro;
           resultados.push({ tipo: 'resultado', id: u.id, conteudo: v.erro, erro: true });
         } else {
-          const saida = await EXECUTORES[u.nome](exec, v.valor);
+          const saida = await (ctx.executores || EXECUTORES)[u.nome](exec, v.valor);
           chamada.resultado = String(saida).slice(0, 2000);
           resultados.push({ tipo: 'resultado', id: u.id, conteudo: saida });
         }
