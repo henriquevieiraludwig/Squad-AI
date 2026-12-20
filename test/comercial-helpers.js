@@ -28,3 +28,17 @@ export async function prepararEmpresa(P, { email, empresa, ativo = true, assinat
   return { c, orgId, key };
 }
 
+
+// Configuração do agente usada nos testes da fase 4 (empresa fictícia).
+export const CONFIG_AGENTE = {
+  empresaDescricao: 'Escola de idiomas com aulas em grupo e particulares, presenciais em Campinas e online.',
+  perfilClienteIdeal: 'Empresas de 20 a 500 funcionários que querem inglês para a equipe.',
+  perguntas: [
+    { campo: 'tamanho_equipe', pergunta: 'Quantas pessoas da equipe fariam o curso?' },
+    { campo: 'objetivo', pergunta: 'Qual o objetivo principal com o idioma?' },
+  ],
+  criterios: 'Equipe de 5 pessoas ou mais e objetivo definido.',
+  tomDeVoz: 'Cordial e direto, tratando por você.',
+  horario: { dias: [1, 2, 3, 4, 5], inicio: '09:00', fim: '18:00', fuso: 'America/Sao_Paulo' },
+  regrasExtras: 'Não atendemos pessoa física.',
+};

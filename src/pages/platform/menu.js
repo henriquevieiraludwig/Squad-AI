@@ -55,6 +55,7 @@ export const MENU = [
     tabs: [
       { to: '/app/comercial', label: 'Caixa', end: true, match: ['/app/comercial/c'], algumPerm: ['leads_ver', 'atender', 'leads_configurar'], areaMin: 'comercial' },
       { to: '/app/comercial/conhecimento', label: 'Conhecimento', algumPerm: ['leads_ver', 'atender', 'leads_configurar'], areaMin: 'comercial' },
+      { to: '/app/comercial/agente', label: 'Agente', algumPerm: ['leads_ver', 'atender', 'leads_configurar'], areaMin: 'comercial' },
       { to: '/app/comercial/configurar', label: 'Configurar', perm: 'leads_configurar', areaMin: 'comercial' },
     ],
   },

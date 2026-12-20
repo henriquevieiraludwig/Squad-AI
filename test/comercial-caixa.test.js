@@ -36,17 +36,18 @@ describe('Comercial IA: caixa e configuração', () => {
     await P.stop();
   });
 
-  it('configuração: começa em sombra; modo com agente fica fechado até a fase 4', async () => {
+  it('configuração: começa em sombra; aprovação só com o agente configurado; automático fica para a fase 5', async () => {
     const g = await A.c.get('/api/comercial/config');
     assert.equal(g.status, 200);
     assert.equal(g.body.config.modo, 'sombra');
     assert.equal(g.body.canais.whatsapp.assinatura, true);
     assert.equal(g.body.canais.google.suportado, false);
-    for (const modo of ['aprovacao', 'automatico']) {
-      const r = await A.c.put('/api/comercial/config', { modo });
-      assert.equal(r.status, 400);
-      assert.match(r.body.error, /fase 4/);
-    }
+    const ap = await A.c.put('/api/comercial/config', { modo: 'aprovacao' });
+    assert.equal(ap.status, 400);
+    assert.match(ap.body.error, /Configure o agente/);
+    const au = await A.c.put('/api/comercial/config', { modo: 'automatico' });
+    assert.equal(au.status, 400);
+    assert.match(au.body.error, /fase 5/);
     assert.equal((await A.c.put('/api/comercial/config', { emailProvedor: 'google' })).status, 400);
     assert.match((await A.c.put('/api/comercial/config', { emailAtivo: true })).body.error, /Microsoft 365/);
     const ok = await A.c.put('/api/comercial/config', { limiteEnviosHora: 30, templates: [{ nome: 'retomada', variaveis: 1 }, { nome: 'Inválido!' }] });

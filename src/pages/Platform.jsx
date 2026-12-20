@@ -34,6 +34,7 @@ import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
 import ComercialCaixa, { ComercialConfig } from './platform/penn/Comercial.jsx';
 import ComercialConhecimento from './platform/penn/ComercialConhecimento.jsx';
+import ComercialAgente from './platform/penn/ComercialAgente.jsx';
 import Clientes from './platform/Clientes.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
@@ -329,6 +330,7 @@ export default function Platform() {
           <Route path="comercial/c/:id" element={guarda('/app/comercial', <ComercialCaixa {...shared} />)} />
           <Route path="comercial/conhecimento" element={guarda('/app/comercial/conhecimento', <ComercialConhecimento {...shared} />)} />
           <Route path="comercial/conhecimento/:docId" element={guarda('/app/comercial/conhecimento', <ComercialConhecimento {...shared} />)} />
+          <Route path="comercial/agente" element={guarda('/app/comercial/agente', <ComercialAgente {...shared} />)} />
           <Route path="comercial/configurar" element={guarda('/app/comercial/configurar', <ComercialConfig {...shared} />)} />
           <Route path="conta" element={<Conta {...shared} />} />
           <Route path="arquitetura" element={guarda('/app/arquitetura', <Arquitetura {...shared} />)} />

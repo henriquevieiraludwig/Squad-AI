@@ -1,5 +1,5 @@
 // Gestor Comercial IA (fase 2): caixa de WhatsApp e e-mail dos interessados e configuração do módulo.
-// Modo sombra: o Comercial recebe e registra; a equipe responde. O agente responde a partir da fase 4.
+// Modo sombra: o Comercial recebe e registra; a equipe responde. Com aprovação (fase 4): o agente prepara e uma pessoa aprova.
 // As regras de envio (opt-out, janela de 24h, modelos, limite por hora) são do servidor: a tela só mostra o motivo.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -378,7 +378,7 @@ function Conversa({ id, user, notify, onMudou }) {
 
 const MODOS = [
   { id: 'sombra', label: 'Sombra', texto: 'Recebe e registra; a equipe responde. O agente não envia nada.' },
-  { id: 'aprovacao', label: 'Com aprovação', texto: 'O agente prepara cada resposta e uma pessoa aprova. Chega na fase 4.' },
+  { id: 'aprovacao', label: 'Com aprovação', texto: 'O agente prepara cada resposta e uma pessoa aprova antes de sair. Exige o agente configurado (aba Agente).' },
   { id: 'automatico', label: 'Automático', texto: 'O agente responde sozinho dentro dos limites, por etapa do lead. Chega na fase 5.' },
 ];
 

@@ -1,7 +1,7 @@
 // Gestor Comercial IA, fase 2: caixa (conversas, resposta manual, responsável, notas) e configuração do módulo.
 // Tudo dentro de comOrg (isolamento no banco); a empresa vem só da sessão. Papéis pela matriz da EC11:
 // leads_ver lê (endereço do contato mascarado), atender opera, leads_configurar configura. O dono tem tudo.
-// Até a fase 4 o agente não responde: o modo é sempre "sombra" (a configuração recusa os outros).
+// Modo com aprovação (fase 4) só com a configuração do agente completa; o automático chega na fase 5.
 import { db } from '../db.js';
 import { requireOrg, can } from '../auth.js';
 import { requireArea } from '../escopo.js';
@@ -15,6 +15,7 @@ import { getIntegration } from '../connectors/index.js';
 import { decrypt } from '../crypto.js';
 import { ETAPA_IDS, mascararEndereco } from '../../shared/comercial.js';
 import { janelaWhatsApp, limparTemplates, limparTextoEntrada } from '../../domain/comercial.js';
+import { configAgenteDe, faltandoConfig } from '../../domain/agenteComercial.js';
 
 const veModulo = (u) => can(u, 'leads_ver') || can(u, 'atender') || can(u, 'leads_configurar');
 const exigeVer = (req, res, next) => (veModulo(req.user) ? next() : res.status(403).json({ error: 'Seu perfil não tem acesso ao Comercial IA. Fale com o administrador da empresa.' }));
@@ -24,7 +25,7 @@ const idDe = (v) => {
 };
 const ator = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id });
 const ESTADOS = ['aberta', 'com_pessoa', 'encerrada'];
-const MODOS_LIBERADOS = ['sombra']; // aprovação e automático chegam na fase 4/5
+const MODOS_LIBERADOS = ['sombra', 'aprovacao']; // automático chega na fase 5
 
 // Endereço completo só para quem opera; quem só lê vê mascarado (dado pessoal mínimo).
 const endereco = (req, canal, e) => (can(req.user, 'atender') ? e : mascararEndereco(canal, e));
@@ -77,7 +78,12 @@ export function registerComercialCaixaRoutes(app) {
     const mudar = {};
     if (b.modo !== undefined) {
       if (!['sombra', 'aprovacao', 'automatico'].includes(b.modo)) return res.status(400).json({ error: 'Modo desconhecido.' });
-      if (!MODOS_LIBERADOS.includes(b.modo)) return res.status(400).json({ error: 'O agente só responde a partir da fase 4. Até lá o Comercial fica em modo sombra: recebe e registra, e a equipe responde.' });
+      if (!MODOS_LIBERADOS.includes(b.modo)) return res.status(400).json({ error: 'O modo automático chega na fase 5. Por enquanto, use o modo com aprovação: o agente prepara e uma pessoa aprova cada envio.' });
+      if (b.modo !== 'sombra') {
+        const cfg = await comOrg(orgId, (t) => configDe(t, orgId));
+        const falta = faltandoConfig(configAgenteDe(cfg.agente));
+        if (falta.length) return res.status(400).json({ error: `Configure o agente antes de ligá-lo. Falta: ${falta.join(', ')}.` });
+      }
       mudar.modo = b.modo;
     }
     const canais = await canaisDaEmpresa(orgId);

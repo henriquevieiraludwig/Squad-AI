@@ -62,12 +62,12 @@ describe('menu por perfil', () => {
   });
 
   it('Comercial IA: só com a função da matriz e acesso à área Comercial', () => {
-    assert.deepEqual(abas(menuFor(DONO, tudo), 'Comercial IA'), ['Caixa', 'Conhecimento', 'Configurar']);
+    assert.deepEqual(abas(menuFor(DONO, tudo), 'Comercial IA'), ['Caixa', 'Conhecimento', 'Agente', 'Configurar']);
     // Responsável do Financeiro tem leads_ver na matriz, mas não é da área Comercial.
     assert.ok(!labels(menuFor(RESP, respFin)).includes('Comercial IA'));
     // Responsável do Comercial: caixa sim; configurar, não (sem leads_configurar).
     const respCom = menuFor(u('responsavel', { area: 'Comercial' }), areas('responsavel', { comercial: 'agir' }));
-    assert.deepEqual(abas(respCom, 'Comercial IA'), ['Caixa', 'Conhecimento']);
+    assert.deepEqual(abas(respCom, 'Comercial IA'), ['Caixa', 'Conhecimento', 'Agente']);
     // Colaborador do Comercial sem função do módulo na matriz: nada.
     assert.ok(!labels(menuFor(COLAB, colabCom)).includes('Comercial IA'));
     assert.equal(podeAbrir(RESP, '/app/comercial', respFin), false);

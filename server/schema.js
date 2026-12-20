@@ -1259,4 +1259,9 @@ export const MIGRATIONS = [
   CREATE POLICY com_kb_avaliacoes_org ON com_kb_avaliacoes USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_kb_lacunas TO penn_app; GRANT SELECT, INSERT, DELETE ON com_kb_avaliacao_casos TO penn_app; GRANT SELECT, INSERT ON com_kb_avaliacoes TO penn_app; GRANT USAGE ON SEQUENCE com_kb_lacunas_id_seq, com_kb_avaliacao_casos_id_seq, com_kb_avaliacoes_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 3.3): %', SQLERRM; END $$;
   `,
+  `
+  -- Gestor Comercial IA, fase 4.1 (20/12/2026): configuração do agente por empresa (variáveis do prompt versionado,
+  -- horário, limites de passos e custo, agenda). Texto da empresa, limpo e validado em domain/agenteComercial.js.
+  ALTER TABLE com_config ADD COLUMN IF NOT EXISTS agente JSONB NOT NULL DEFAULT '{}';
+  `,
 ];

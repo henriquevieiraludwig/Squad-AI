@@ -26,6 +26,7 @@ import { registerConexoesRoutes } from './routes/conexoes.js';
 import { registerComercialRoutes } from './routes/comercial.js';
 import { registerComercialCaixaRoutes } from './routes/comercial-caixa.js';
 import { registerComercialConhecimentoRoutes } from './routes/comercial-conhecimento.js';
+import { registerComercialAgenteRoutes } from './routes/comercial-agente.js';
 import { registerPrivacidadeRoutes } from './routes/privacidade.js';
 import { startRetencao } from './retencao.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
@@ -108,6 +109,7 @@ export function createApp() {
   registerComercialRoutes(app);
   registerComercialCaixaRoutes(app);
   registerComercialConhecimentoRoutes(app);
+  registerComercialAgenteRoutes(app);
   registerEstudioRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);

@@ -15,6 +15,7 @@ import { newTask, schedule, advanceByDate, confirm as confirmTask, validate as v
 import { completeness } from '../domain/penn.js';
 import { PORTAS, CATEGORIAS, MODELO_LANCAMENTOS, CargaError, checarPeriodo, lerPlanilhaLancamentos, auditarCarga, compararCargas, podeAprovar, lancamentosEfetivos } from '../domain/cargas.js';
 import { leituraDoMes } from '../domain/financeiro.js';
+import { configAgenteDe, faltandoConfig, camposPermitidos, horarioTexto, DIAS as DIAS_AGENTE, FUSOS, MAX_PERGUNTAS } from '../domain/agenteComercial.js';
 import { ConselhoError, checarMes, limparRascunho, fecharAta, tipoConselho, ehConsultivo, TIPOS_CONSELHO, periodoDoConselho, rotuloPeriodo, mesesDoPeriodo, mesAnteriorA, limparAnalise, checarAnalise, consolidarFiscal, decidirRecomendacao, acaoDaRecomendacao, acaoDoApontamento, apontamentoPorChave, mesEmBrasilia, SWOT, PESTEL } from '../domain/conselho.js';
 import { planejamentoDemo } from './demoPlanejamento.js';
 import { planosDemo, rascunhoDeAcaoDemo } from './demoPlanos.js';
@@ -350,6 +351,25 @@ async function integrationRoutes(s, method, path, body) {
     }
     if (method === 'GET' && path.split('?')[0] === '/comercial/conversas') return { conversas: [], equipe: [], modo: 'sombra' };
     const kb = path.split('?')[0];
+    if (method === 'GET' && kb === '/comercial/agente') {
+      // Exemplo fictício, só leitura: mostra o assistente preenchido.
+      const config = configAgenteDe({
+        empresaDescricao: 'Escola de idiomas com turmas para empresas, presenciais em Campinas e online.',
+        perfilClienteIdeal: 'Empresas de 20 a 500 funcionários que querem inglês ou espanhol para a equipe.',
+        perguntas: [
+          { campo: 'tamanho_equipe', pergunta: 'Quantas pessoas da equipe fariam o curso?' },
+          { campo: 'objetivo', pergunta: 'Qual o objetivo principal com o idioma?' },
+          { campo: 'formato', pergunta: 'Vocês preferem aulas presenciais ou online?' },
+        ],
+        criterios: 'Equipe de 5 pessoas ou mais e objetivo definido.',
+        tomDeVoz: 'Cordial e direto, tratando por você, sem emojis.',
+        horario: { dias: [1, 2, 3, 4, 5], inicio: '09:00', fim: '18:00', fuso: 'America/Sao_Paulo' },
+        regrasHandoff: 'Pedido de visita à empresa.',
+        regrasExtras: 'Não atendemos pessoa física.',
+        agenda: { provedor: 'microsoft' },
+      });
+      return { config, faltando: faltandoConfig(config), camposPermitidos: camposPermitidos(config), horarioTexto: horarioTexto(config.horario), modo: 'sombra', prompt: { versao: 'agente.v1' }, opcoes: { dias: DIAS_AGENTE, fusos: FUSOS, maxPerguntas: MAX_PERGUNTAS }, equipe: [], podeEditar: false };
+    }
     if (method === 'GET' && kb === '/comercial/conhecimento') return { documentos: [], limite: { usado: 0, maximo: 3_000_000, porDocumento: 200_000 }, busca: { significado: false, chave: false, pgvector: false }, podeEditar: false };
     if (method === 'GET' && kb === '/comercial/conhecimento/lacunas') return { lacunas: [], podeEditar: false };
     if (method === 'GET' && kb === '/comercial/conhecimento/avaliacao') return { casos: [], rodadas: [], maxCasos: 100, podeEditar: false };
