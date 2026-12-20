@@ -30,6 +30,7 @@ import { registerEstudioRoutes } from './routes/estudio.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
+import { startEmailComercial } from './comercial/email.js';
 import { startScheduler } from './schedules.js';
 import { startErpSync } from './erp-sync.js';
 import { startConselhosAuto } from './conselhos-auto.js';
@@ -149,6 +150,7 @@ export async function start() {
   startErpSync();
   startConselhosAuto();
   startRetencao();
+  startEmailComercial();
   const app = createApp();
   return app.listen(PORT, () => {
     console.log(`PENN App ouvindo em http://localhost:${PORT} (banco: ${db.kind})`);

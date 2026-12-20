@@ -7,6 +7,8 @@ export function startFakes() {
   const telegram = { sent: [] };
   // WhatsApp falso (Cloud API): use apiBase = `${url}/wa` nas credenciais. falhar > 0 faz os próximos envios darem erro.
   const whatsapp = { sent: [], falhar: 0 };
+  // Microsoft Graph falso (MS_GRAPH_URL = `${url}/graph`): caixa de entrada, respostas e envios.
+  const graph = { inbox: [], replies: [], sent: [], conta: 'vendas@empresa.test' };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
@@ -35,6 +37,22 @@ export function startFakes() {
           }),
         );
       }
+      if (req.url.startsWith('/graph/')) {
+        const path = req.url.slice(6).split('?')[0];
+        if (path === '/me/mailFolders/inbox/messages') return res.end(JSON.stringify({ value: graph.inbox }));
+        const rep = path.match(/^\/me\/messages\/([^/]+)\/reply$/);
+        if (rep) {
+          graph.replies.push({ id: decodeURIComponent(rep[1]), ...data });
+          res.statusCode = 202;
+          return res.end('');
+        }
+        if (path === '/me/sendMail') {
+          graph.sent.push(data);
+          res.statusCode = 202;
+          return res.end('');
+        }
+        if (path.startsWith('/me')) return res.end(JSON.stringify({ mail: graph.conta, displayName: 'Vendas' }));
+      }
       const wa = req.url.match(/^\/wa\/(\d+)\/messages$/);
       if (wa) {
         if (whatsapp.falhar > 0) {
@@ -55,7 +73,7 @@ export function startFakes() {
       res.end('{}');
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, claude, telegram, whatsapp })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, claude, telegram, whatsapp, graph })));
 }
 
 export async function startPlatform() {
@@ -65,6 +83,7 @@ export async function startPlatform() {
   process.env.ANTHROPIC_API_KEY = 'teste';
   process.env.ANTHROPIC_BASE_URL = fakes.url;
   process.env.TELEGRAM_API_URL = fakes.url;
+  process.env.MS_GRAPH_URL = `${fakes.url}/graph`;
   process.env.ENABLE_ALL_INTEGRATIONS = '1'; // os testes cobrem também as integrações em andamento
   process.env.PUBLIC_URL = 'http://plataforma.test';
   process.env.APP_URL = 'http://plataforma.test';

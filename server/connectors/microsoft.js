@@ -3,7 +3,7 @@ import { request, splitEmails, localDateTime, TIMEZONE, ConnectorError } from '.
 
 const authBase = (cfg) => `https://login.microsoftonline.com/${cfg.tenant || 'common'}/oauth2/v2.0`;
 // MS_GRAPH_URL só nos testes (Graph falso).
-const GRAPH = process.env.MS_GRAPH_URL || 'https://graph.microsoft.com/v1.0';
+const graphBase = () => process.env.MS_GRAPH_URL || 'https://graph.microsoft.com/v1.0';
 const SCOPES = [
   'offline_access',
   'User.Read',
@@ -70,12 +70,12 @@ export const oauth = {
     return { ...toCreds(t), refresh_token: t.refresh_token || creds.refresh_token };
   },
   async accountLabel(creds) {
-    const me = await request(`${GRAPH}/me?$select=displayName,mail,userPrincipalName`, { token: creds.access_token, provider: P });
+    const me = await request(`${graphBase()}/me?$select=displayName,mail,userPrincipalName`, { token: creds.access_token, provider: P });
     return me.mail || me.userPrincipalName || me.displayName;
   },
 };
 
-export const g = (path, token, opts = {}) => request(`${GRAPH}${path}`, { token, provider: P, ...opts });
+export const g = (path, token, opts = {}) => request(`${graphBase()}${path}`, { token, provider: P, ...opts });
 
 export const actions = {
   async outlook_send_email({ token }, { to, subject, body }) {
@@ -205,7 +205,7 @@ export const actions = {
     const bind = (id) => ({
       '@odata.type': '#microsoft.graph.aadUserConversationMember',
       roles: ['owner'],
-      'user@odata.bind': `${GRAPH}/users('${encodeURIComponent(id)}')`,
+      'user@odata.bind': `https://graph.microsoft.com/v1.0/users('${encodeURIComponent(id)}')`,
     });
     // Se o chat 1:1 já existe, o Graph devolve o mesmo.
     const chat = await g('/chats', token, { method: 'POST', body: { chatType: 'oneOnOne', members: [bind(me.id), bind(email)] } });

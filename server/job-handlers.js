@@ -2,6 +2,7 @@
 import { db } from './db.js';
 import { registerJob, enqueue } from './jobs.js';
 import { processarMensagem } from './comercial/entrada.js';
+import { lerEmails } from './comercial/email.js';
 import { partnerById } from './brand.js';
 import { sendEmail, emailTemplates } from './email.js';
 import { connectors, credenciaisDaConversa } from './connectors/index.js';
@@ -98,6 +99,10 @@ export function registerJobHandlers() {
 
   registerJob('comercial_mensagem', async ({ orgId, mensagemId }) => {
     await processarMensagem(orgId, mensagemId);
+  });
+
+  registerJob('comercial_email_ler', async ({ orgId }) => {
+    await lerEmails(orgId);
   });
 
   registerJob('mensagem_recebida', async ({ integrationId, provider, msg }) => {
