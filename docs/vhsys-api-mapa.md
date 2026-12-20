@@ -3,8 +3,9 @@
 Levantamento de 20/12/2026, a partir da documentação oficial (developers.vhsys.com.br/api, especificação OpenAPI de cada
 endpoint).
 
-**Leitura real ainda não feita.** A chamada de teste em `api.vhsys.com/v2` chegou ao VHSYS, que recusou sem o
-access-token: "Aplicativo API não está instalado na sua conta do VHSYS". A sessão só tem o secret-access-token. Os campos
+**Leitura real ainda não feita.** Com só o secret-access-token salvo nesta sessão, todas as rotas testadas
+(contas bancárias, clientes, produtos, contas a receber) responderam `401 "Access Token não informado"`. Sem o
+access-token, a API não devolve nenhum dado. Os campos
 abaixo são os que a documentação promete; o que vem preenchido em cada empresa só a leitura real mostra.
 
 ## Como funciona
@@ -15,6 +16,23 @@ abaixo são os que a documentação promete; o que vem preenchido em cada empres
 - Filtros comuns: `lixeira`, `data_modificacao`, `order` e `sort`. O filtro `data_modificacao` permite ler só o que mudou.
 - Erros de negócio voltam com HTTP 200 e `{ code, status: 'error' }` no corpo.
 - Webhooks: dá para cadastrar avisos de mudança (`/webhook`).
+
+## Formato dos dados (exemplos de resposta da documentação)
+- **Valores:** texto com ponto decimal (`"valor_rec": "100.00"`; custo de produto com 6 casas, `"5.000000"`). Precisa
+  converter, e o PENN já converte em `domain/erp.js`.
+- **Datas:** `AAAA-MM-DD` e `AAAA-MM-DD hh:mm:ss`. Data vazia vem como `"0000-00-00"` ou `null`; os dois precisam
+  virar "sem data".
+- **Sim/não:** texto `"Sim"`/`"Nao"` (`liquidado_rec`, `lixeira`, `visivel_dre`), às vezes 0/1 (`pedido_emitido`,
+  `contas_pedido`).
+- **Status:** texto livre configurado pela empresa (`"Em Aberto"` em pedidos e orçamentos). Os nomes variam de
+  empresa para empresa, então o de-para precisa ser por empresa.
+- **Paginação:** `paging` traz `total`, `total_count` e `limit_max` (250); em algumas rotas `total` e `total_count`
+  diferem (no exemplo de saldos, 75 e 2). O conector usa `total` e, sem ele, para na página incompleta.
+- **Recebíveis:** trazem `brcode` (Pix copia e cola) e `link_boleto` quando há cobrança registrada.
+- **Saldo bancário:** `saldo = saldo_entrada - saldo_saida` (exemplo: 50,00 - 75,00 = -25,00). `saldo_atual` vem
+  `0.00` sem Open Finance.
+- **Categoria financeira:** traz `grupo_financeiro` (ex.: "Receitas Financeiras") e `visivel_dre` ("Sim"), base para a
+  DRE.
 
 ## O que o PENN lê hoje (`server/connectors/vhsys.js`)
 | Recurso | Uso no PENN |
