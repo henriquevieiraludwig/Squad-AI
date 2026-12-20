@@ -205,6 +205,15 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   `PATCH /api/comercial/conversas/:id` com `agentePausado`, `GET /api/comercial/conversas?rascunhos=1`.
 - **Variáveis (fase 4):** `COMERCIAL_MODEL` (padrão: `AGENT_MODEL`), `COMERCIAL_MODELO_TIMEOUT_MS` (padrão 45000),
   `COMERCIAL_PROVEDOR` (padrão `anthropic`). Nos testes: `MS_GRAPH_URL` e `GOOGLE_CALENDAR_URL` apontam para os falsos.
+### Fase 5: autonomia e relatórios
+
+- **Modo automático (F5.1):** só liga com limite escrito (etapas do lead escolhidas em Agente > Agenda e limites e
+  envios automáticos por conversa em 24 horas) e com a avaliação real aprovada do prompt e do modelo atuais
+  (`server/comercial/avaliacaoLiberada.js` lê `docs/gestor-comercial/avaliacoes/`: todos os casos, 5 execuções,
+  todas passando). Mesmo ligado, vão para aprovação: reunião, pedido de revisão, confiança abaixo de alta, etapa fora da
+  lista e limite estourado (regra em `envioAutomatico`, `domain/agenteComercial.js`). O envio automático passa pelo
+  mesmo `envio.js` e gera auditoria `comercial.envio_automatico`. Se o prompt ou o modelo mudar, tudo volta para
+  aprovação até nova avaliação.
 - **Testes (fase 4):** `comercial-agente-config`, `comercial-agente-turno`, `comercial-orquestrador`, `comercial-agenda`,
   `comercial-agente-avaliacao`. Os dados de exemplo trazem dois rascunhos (um com reunião) e um handoff.
 

@@ -76,6 +76,7 @@ export default function ComercialCaixa({ user, notify }) {
     <div className="com">
       <PageHead title="Caixa do Comercial" lede="Conversas de WhatsApp e e-mail com interessados. Cada mensagem fica registrada uma vez, com o canal e a hora.">
         {modo === 'sombra' && <Pill tone="warn">Modo sombra: o agente ainda não responde</Pill>}
+        {modo === 'automatico' && <Pill tone="ok">Modo automático: o agente envia sozinho nas etapas escolhidas</Pill>}
       </PageHead>
       {erro && <ErrorState message={erro} onRetry={carregar} />}
       <div className={`com-grid ${id ? 'tem-conversa' : ''}`}>
@@ -309,7 +310,7 @@ function Conversa({ id, user, notify, onMudou }) {
               <p>{m.texto}</p>
             </div>
             <span className="com-msg-meta">
-              {m.direcao === 'entrada' ? 'Contato' : m.autor === 'agente' ? 'Agente' : nomeDe[m.autorUserId] || 'Equipe'} · {hora(m.em)}
+              {m.direcao === 'entrada' ? 'Contato' : m.autor === 'agente' ? (m.agente?.automatico ? 'Agente (automático)' : m.agente?.aprovadoPor ? `Agente, aprovado por ${nomeDe[m.agente.aprovadoPor] || 'equipe'}` : 'Agente') : nomeDe[m.autorUserId] || 'Equipe'} · {hora(m.em)}
               {m.direcao === 'saida' && STATUS_SAIDA[m.status] && (
                 <>
                   {' '}
@@ -419,7 +420,7 @@ function Conversa({ id, user, notify, onMudou }) {
 const MODOS = [
   { id: 'sombra', label: 'Sombra', texto: 'Recebe e registra; a equipe responde. O agente não envia nada.' },
   { id: 'aprovacao', label: 'Com aprovação', texto: 'O agente prepara cada resposta e uma pessoa aprova antes de sair. Exige o agente configurado (aba Agente).' },
-  { id: 'automatico', label: 'Automático', texto: 'O agente responde sozinho dentro dos limites, por etapa do lead. Chega na fase 5.' },
+  { id: 'automatico', label: 'Automático', texto: 'O agente envia sozinho nas etapas escolhidas (aba Agente), dentro dos limites. Reunião e resposta duvidosa continuam esperando aprovação. Exige a avaliação com o modelo real aprovada.' },
 ];
 
 // Resposta preparada pelo agente (modo com aprovação). Nada sai sem uma pessoa aprovar; quem aprova pode editar.
@@ -457,6 +458,7 @@ function Rascunho({ m, conversaId, podeOperar, bloqueado, acao }) {
           {a.fontes?.length ? `Fontes da base: ${a.fontes.length}` : 'Sem fonte da base'}
           {a.agendamento?.horario && ` · Reunião: ${horarioReuniao(a.agendamento.horario)}`}
           {a.revisao && ' · O agente pediu revisão (mensagem suspeita ou fora do roteiro)'}
+          {a.motivoAprovacao && ` · Não saiu sozinho: ${a.motivoAprovacao}`}
         </p>
         {podeOperar && (
           <div className="com-rascunho-acoes">
@@ -601,6 +603,13 @@ export function ComercialConfig({ user, notify }) {
       <form className="com-config" onSubmit={salvar}>
         <fieldset className="panel" disabled={!podeConfigurar}>
           <legend>Modo de trabalho</legend>
+          {d.avaliacao && (
+            <p className={`com-janela ${d.avaliacao.ok ? 'is-ok' : 'is-fechada'}`}>
+              {d.avaliacao.ok
+                ? `Avaliação com o modelo real aprovada (prompt ${d.avaliacao.versao}, ${d.avaliacao.modelo}, ${formatDate(d.avaliacao.em, true)}).`
+                : `Modo automático bloqueado: ${d.avaliacao.motivo}`}
+            </p>
+          )}
           {MODOS.map((m) => {
             const liberado = d.modosLiberados.includes(m.id);
             return (

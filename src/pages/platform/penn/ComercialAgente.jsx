@@ -6,6 +6,10 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { PageHead, ErrorState, LoadingRows } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import { ETAPAS } from '../../../../shared/comercial.js';
+
+// Etapas em que a empresa pode deixar o agente enviar sozinho (as demais sempre passam por aprovação).
+const ETAPAS_AUTO = ['novo', 'em_qualificacao', 'qualificado'];
 import './penn.css';
 import './comercial.css';
 
@@ -26,7 +30,7 @@ const REGRAS_FIXAS = [
   'Pouca confiança na resposta, falha ou demora do modelo',
 ];
 
-const vazio = { empresaDescricao: '', perfilClienteIdeal: '', perguntas: [], criterios: '', tomDeVoz: '', regrasExtras: '', regrasHandoff: '', assinaturaEmail: '', horario: { dias: [], inicio: '', fim: '', fuso: 'America/Sao_Paulo' }, limites: {}, agenda: {}, handoffNotificar: [] };
+const vazio = { empresaDescricao: '', perfilClienteIdeal: '', perguntas: [], criterios: '', tomDeVoz: '', regrasExtras: '', regrasHandoff: '', assinaturaEmail: '', horario: { dias: [], inicio: '', fim: '', fuso: 'America/Sao_Paulo' }, limites: {}, agenda: {}, automatico: { etapas: [], maxPorConversaDia: 6 }, handoffNotificar: [] };
 const NOME_FUSO = { America_Sao_Paulo: 'Brasília', America_Noronha: 'Fernando de Noronha' };
 
 function Campo({ id, label, hint, children }) {
@@ -85,7 +89,7 @@ export default function ComercialAgente({ notify }) {
         },
       });
       setD((x) => ({ ...x, ...r }));
-      setF((x) => ({ ...x, perguntas: r.config.perguntas, limites: r.config.limites, agenda: r.config.agenda }));
+      setF((x) => ({ ...x, perguntas: r.config.perguntas, limites: r.config.limites, agenda: r.config.agenda, automatico: r.config.automatico }));
       notify?.(r.faltando.length ? `Salvo. Ainda falta: ${r.faltando.join(', ')}.` : 'Configuração do agente salva.');
       if (avancar && passo < PASSOS.length - 1) setPasso(passo + 1);
     } catch (err) {
@@ -282,6 +286,29 @@ export default function ComercialAgente({ notify }) {
                     <input id="ag-custo" type="number" min={0.05} max={5} step={0.05} className="input" value={f.limites.custoMaxConversaUsd ?? 0.5} onChange={(e) => setSub('limites', 'custoMaxConversaUsd', e.target.value)} />
                   </Campo>
                 </div>
+                <fieldset className="com-ag-auto">
+                  <legend>Modo automático (limites escritos)</legend>
+                  <p className="muted">
+                    Só vale quando o modo de trabalho for Automático. Nas etapas marcadas o agente envia sozinho; o resto espera aprovação. Mesmo no automático,
+                    reunião, resposta com pedido de revisão e resposta sem confiança alta passam por uma pessoa.
+                  </p>
+                  <div className="com-ag-etapas">
+                    {ETAPAS.filter((e) => ETAPAS_AUTO.includes(e.id)).map((e) => (
+                      <label key={e.id} className="com-switch">
+                        <input
+                          type="checkbox"
+                          id={`ag-auto-${e.id}`}
+                          checked={(f.automatico?.etapas || []).includes(e.id)}
+                          onChange={(ev) => setSub('automatico', 'etapas', ev.target.checked ? [...(f.automatico?.etapas || []), e.id] : (f.automatico?.etapas || []).filter((x) => x !== e.id))}
+                        />
+                        <span>{e.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <Campo id="ag-auto-max" label="Envios automáticos por conversa em 24 horas" hint="Passou disso, as respostas da conversa voltam para aprovação.">
+                    <input id="ag-auto-max" type="number" min={1} max={30} className="input" value={f.automatico?.maxPorConversaDia ?? 6} onChange={(e) => setSub('automatico', 'maxPorConversaDia', e.target.value)} />
+                  </Campo>
+                </fieldset>
               </>
             )}
 

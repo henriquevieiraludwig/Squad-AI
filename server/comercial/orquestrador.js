@@ -5,6 +5,7 @@
 //   3. Trava a conversa (um turno por vez).
 //   4. Monta as variáveis do prompt e roda o turno do agente (limites de passos e custo).
 //   5. Decide: resposta vira rascunho (modo com aprovação); falha ou violação vira handoff sem mensagem ao lead.
+//      Modo automático (fase 5): o rascunho sai sozinho só quando envioAutomatico() permite; senão espera aprovação.
 //   6. Aplica handoff (estado, resumo em nota, aviso por e-mail), opt-out e horários ofertados.
 //   7. Grava o registro da execução e uma entrada de auditoria por resposta.
 import { db } from '../db.js';
@@ -13,7 +14,9 @@ import { executarTurno } from './agente.js';
 import { audit } from '../audit.js';
 import { enqueue } from '../jobs.js';
 import { janelaWhatsApp } from '../../domain/comercial.js';
-import { configAgenteDe, faltandoConfig, variaveisDaConfig, motivoSemAgente, decidirResposta, resumoDaConversa } from '../../domain/agenteComercial.js';
+import { configAgenteDe, faltandoConfig, variaveisDaConfig, motivoSemAgente, decidirResposta, resumoDaConversa, envioAutomatico } from '../../domain/agenteComercial.js';
+import { situacaoAvaliacao } from './avaliacaoLiberada.js';
+import { enviarMensagem } from './envio.js';
 
 const TRAVA_MS = 3 * 60 * 1000;
 
@@ -56,7 +59,7 @@ export async function processarMensagem(orgId, mensagemId) {
     return { processada: false, ocupada: true };
   }
 
-  const { cfgAgente, conversa, contato, lead, historico } = pre;
+  const { cfg, cfgAgente, conversa, contato, lead, historico } = pre;
   try {
     // 4: mensagem do lead = o que ele escreveu desde a última saída (várias mensagens seguidas viram uma).
     const ultimaSaida = historico.map((m) => m.direcao).lastIndexOf('saida');
@@ -87,16 +90,25 @@ export async function processarMensagem(orgId, mensagemId) {
     const duracao = Date.now() - inicio;
     // 5: decisão.
     const d = decidirResposta(reg);
-    return await aplicar(orgId, { conversa, contato, lead, mensagemId, reg, d, duracao, cfgAgente });
+    return await aplicar(orgId, { conversa, contato, lead, mensagemId, reg, d, duracao, cfgAgente, modo: cfg.modo });
   } finally {
     await comOrg(orgId, (t) => t.run('UPDATE com_conversas SET processando_ate = NULL WHERE id = $1', [conversa.id]));
   }
 }
 
-async function aplicar(orgId, { conversa, contato, mensagemId, reg, d, duracao, cfgAgente }) {
+async function aplicar(orgId, { conversa, contato, lead, mensagemId, reg, d, duracao, cfgAgente, modo }) {
   const meta = { acao: d.acao, fontes: d.fontes || [], revisao: Boolean(d.revisao), confianca: d.confianca || null };
+  let auto = { automatico: false, motivo: null };
   const r = await comOrg(orgId, async (t) => {
     let respostaId = null;
+    if (d.mensagem && modo === 'automatico') {
+      const h = await t.get(
+        "SELECT COUNT(*)::int AS n FROM com_mensagens WHERE conversa_id = $1 AND autor = 'agente' AND status IN ('enviada', 'pendente') AND meta->>'automatico' = 'true' AND criado_em > now() - interval '24 hours'",
+        [conversa.id],
+      );
+      auto = envioAutomatico({ modo, avaliacaoOk: situacaoAvaliacao().ok, automatico: cfgAgente.automatico, etapa: lead?.etapa, enviadosHoje: h.n, d, agendou: Boolean(reg.estado.agendamento) });
+      if (!auto.automatico) meta.motivoAprovacao = auto.motivo;
+    }
     if (d.mensagem) {
       // Modo com aprovação: a resposta do agente é um rascunho; uma pessoa aprova e o envio passa pelas regras de envio.
       const extra = { ...meta, ...(d.optOut ? { confirmaOptOut: true } : {}), ...(d.encerrar ? { encerrar: true } : {}), ...(reg.estado.agendamento ? { agendamento: reg.estado.agendamento } : {}) };
@@ -184,7 +196,15 @@ async function aplicar(orgId, { conversa, contato, mensagemId, reg, d, duracao, 
     },
   });
   if (r.handoff) await enqueue('comercial_aviso_handoff', { orgId, conversaId: conversa.id, motivo: r.handoff.motivo, notificar: cfgAgente.handoffNotificar });
-  return { processada: true, decisao: d.decisao, execucaoId: r.execucaoId, rascunhoId: r.respostaId };
+  // Modo automático: o rascunho sai pelo mesmo ponto único de envio (opt-out, janela, limite por hora). O que o envio
+  // recusar fica registrado na mensagem, como numa aprovação humana.
+  let envio = null;
+  if (auto.automatico && r.respostaId) {
+    envio = await enviarMensagem(orgId, conversa.id, { autor: 'agente', texto: d.mensagem, rascunhoId: r.respostaId, confirmaOptOut: Boolean(d.optOut), meta: { automatico: true } });
+    if (envio.status === 'enviada' && d.encerrar) await comOrg(orgId, (t) => t.run("UPDATE com_conversas SET estado = 'encerrada' WHERE id = $1", [conversa.id]));
+    await audit({ orgId, actorType: 'agente', actorLabel: 'Gestor Comercial IA', action: 'comercial.envio_automatico', entity: 'com_mensagem', entityId: r.respostaId, after: { conversa: conversa.id, execucao: r.execucaoId, status: envio.status, motivo: envio.motivo || undefined } });
+  }
+  return { processada: true, decisao: d.decisao, execucaoId: r.execucaoId, rascunhoId: r.respostaId, automatico: Boolean(envio), envio: envio?.status || null };
 }
 
 // Aviso de handoff por e-mail: quem a empresa escolheu; senão o responsável da conversa; senão dono e superiores.

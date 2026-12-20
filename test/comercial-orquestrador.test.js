@@ -11,7 +11,8 @@ describe('Comercial IA: regras do orquestrador (puras)', () => {
   it('cada regra antes do modelo tem seu motivo, na ordem', () => {
     assert.equal(motivoSemAgente(ok), null);
     assert.equal(motivoSemAgente({ ...ok, modo: 'sombra' }), 'modo sombra');
-    assert.equal(motivoSemAgente({ ...ok, modo: 'automatico' }), 'modo ainda não disponível');
+    assert.equal(motivoSemAgente({ ...ok, modo: 'automatico' }), null);
+    assert.equal(motivoSemAgente({ ...ok, modo: 'outro' }), 'modo desconhecido');
     assert.match(motivoSemAgente({ ...ok, configFaltando: ['Tom de voz'] }), /incompleta/);
     assert.match(motivoSemAgente({ ...ok, contato: { opt_out_em: new Date() } }), /não receber/);
     assert.match(motivoSemAgente({ ...ok, canalAtivo: false }), /canal desligado/);

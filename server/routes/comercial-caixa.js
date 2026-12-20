@@ -12,6 +12,7 @@ import { audit } from '../audit.js';
 import { comOrg, configDe } from '../comercial/banco.js';
 import { enviarMensagem, EnvioError } from '../comercial/envio.js';
 import { confirmarReuniao, AgendaError } from '../comercial/agenda.js';
+import { situacaoAvaliacao } from '../comercial/avaliacaoLiberada.js';
 import { getIntegration } from '../connectors/index.js';
 import { decrypt } from '../crypto.js';
 import { ETAPA_IDS, mascararEndereco } from '../../shared/comercial.js';
@@ -26,7 +27,7 @@ const idDe = (v) => {
 };
 const ator = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id });
 const ESTADOS = ['aberta', 'com_pessoa', 'encerrada'];
-const MODOS_LIBERADOS = ['sombra', 'aprovacao']; // automático chega na fase 5
+const MODOS_LIBERADOS = ['sombra', 'aprovacao', 'automatico'];
 
 // Endereço completo só para quem opera; quem só lê vê mascarado (dado pessoal mínimo).
 const endereco = (req, canal, e) => (can(req.user, 'atender') ? e : mascararEndereco(canal, e));
@@ -70,7 +71,7 @@ export function registerComercialCaixaRoutes(app) {
   app.get('/api/comercial/config', requireOrg(null), exigeVer, naArea, h(async (req, res) => {
     const orgId = req.user.orgId;
     const cfg = await comOrg(orgId, (t) => configDe(t, orgId));
-    res.json({ config: configPublica(cfg), canais: await canaisDaEmpresa(orgId), modosLiberados: MODOS_LIBERADOS, podeConfigurar: can(req.user, 'leads_configurar') });
+    res.json({ config: configPublica(cfg), canais: await canaisDaEmpresa(orgId), modosLiberados: MODOS_LIBERADOS, avaliacao: situacaoAvaliacao(), automatico: configAgenteDe(cfg.agente).automatico, podeConfigurar: can(req.user, 'leads_configurar') });
   }));
 
   app.put('/api/comercial/config', requireOrg('leads_configurar'), naArea, h(async (req, res) => {
@@ -79,11 +80,17 @@ export function registerComercialCaixaRoutes(app) {
     const mudar = {};
     if (b.modo !== undefined) {
       if (!['sombra', 'aprovacao', 'automatico'].includes(b.modo)) return res.status(400).json({ error: 'Modo desconhecido.' });
-      if (!MODOS_LIBERADOS.includes(b.modo)) return res.status(400).json({ error: 'O modo automático chega na fase 5. Por enquanto, use o modo com aprovação: o agente prepara e uma pessoa aprova cada envio.' });
       if (b.modo !== 'sombra') {
         const cfg = await comOrg(orgId, (t) => configDe(t, orgId));
-        const falta = faltandoConfig(configAgenteDe(cfg.agente));
+        const cfgAgente = configAgenteDe(cfg.agente);
+        const falta = faltandoConfig(cfgAgente);
         if (falta.length) return res.status(400).json({ error: `Configure o agente antes de ligá-lo. Falta: ${falta.join(', ')}.` });
+        // Automático: limite escrito (etapas e envios por conversa) e avaliação real aprovada do prompt e do modelo atuais.
+        if (b.modo === 'automatico') {
+          if (!cfgAgente.automatico.etapas.length) return res.status(400).json({ error: 'Escolha em Agente > Agenda e limites as etapas do lead em que o agente pode enviar sozinho.' });
+          const av = situacaoAvaliacao();
+          if (!av.ok) return res.status(400).json({ error: `O modo automático exige a avaliação com o modelo real aprovada. ${av.motivo}` });
+        }
       }
       mudar.modo = b.modo;
     }
@@ -207,7 +214,7 @@ export function registerComercialCaixaRoutes(app) {
         texto: m.texto,
         conteudoOculto: Boolean(m.meta?.conteudoOculto),
         // Resposta do agente: ação, fontes, pedido de revisão e o registro da execução.
-        agente: m.autor === 'agente' ? { acao: m.meta?.acao || null, fontes: m.meta?.fontes || [], revisao: Boolean(m.meta?.revisao), execucaoId: m.meta?.execucaoId || null, encerrar: Boolean(m.meta?.encerrar), confirmaOptOut: Boolean(m.meta?.confirmaOptOut), agendamento: m.meta?.agendamento || null, aprovadoPor: m.meta?.aprovadoPor || null, editado: Boolean(m.meta?.editado) } : null,
+        agente: m.autor === 'agente' ? { acao: m.meta?.acao || null, fontes: m.meta?.fontes || [], revisao: Boolean(m.meta?.revisao), execucaoId: m.meta?.execucaoId || null, encerrar: Boolean(m.meta?.encerrar), confirmaOptOut: Boolean(m.meta?.confirmaOptOut), agendamento: m.meta?.agendamento || null, aprovadoPor: m.meta?.aprovadoPor || null, editado: Boolean(m.meta?.editado), automatico: m.meta?.automatico === true, motivoAprovacao: m.meta?.motivoAprovacao || null } : null,
         status: m.status,
         motivo: m.motivo,
         em: m.recebida_em || m.criado_em,

@@ -833,3 +833,28 @@
   max-height: 200px;
   overflow: auto;
 }
+
+/* Fase 5.1: limites do modo automático no assistente do agente */
+.com-ag-auto {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.com-ag-auto legend {
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0 4px;
+}
+.com-ag-auto p {
+  margin: 0;
+  font-size: 13px;
+}
+.com-ag-etapas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
