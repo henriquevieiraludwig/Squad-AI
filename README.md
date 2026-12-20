@@ -128,7 +128,7 @@ O administrador de TI de cada cliente precisa aprovar `Team.ReadBasic.All`, `Cha
 - Exportação completa dos dados pelo proprietário e exclusão definitiva do cliente pelo parceiro.
 - Escopos restritos do Google desligados por padrão (exigem avaliação de segurança anual).
 
-## Gestor Comercial IA (em construção, fases 1 e 2)
+## Gestor Comercial IA (em construção, fases 1 a 3)
 
 Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gestor-comercial/proposta.md`.
 
@@ -147,14 +147,28 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   aprovado), canal desligado e limite por hora. O agente ainda não responde: só a equipe, pela caixa.
 - **API (fase 2):** `GET/PUT /api/comercial/config`, `GET /api/comercial/conversas`, `GET/PATCH /api/comercial/conversas/:id`,
   `POST /api/comercial/conversas/:id/mensagens`, `POST /api/comercial/conversas/:id/notas`, `GET /api/comercial/etapas`.
-- **Telas:** Comercial IA > Caixa (`/app/comercial`) e Configurar (`/app/comercial/configurar`). Gmail ainda não é
-  suportado (escopo restrito do Google).
+- **Telas:** Comercial IA > Caixa (`/app/comercial`), Conhecimento (`/app/comercial/conhecimento`) e Configurar
+  (`/app/comercial/configurar`). Gmail ainda não é suportado (escopo restrito do Google).
+- **Base de conhecimento (fase 3):** perguntas frequentes, textos, arquivos (PDF, DOCX, TXT) e links viram trechos
+  (`server/comercial/conhecimento.js`, divisão em `domain/conhecimento.js`). Só o aprovado entra na busca. Trecho que
+  parece instrução para a IA, ou texto escondido na página, exige confirmação para aprovar. Link: só http(s) em portas
+  padrão, com o IP checado na conexão (recusa rede interna e metadados de nuvem, também após redirecionamento).
+- **Busca (`server/comercial/busca.js`):** palavras (português, sem acento) e significado (pgvector, vetores da Voyage AI
+  pela fila), combinadas por RRF, sempre com empresa e aprovado na SQL. Há evidência se o trecho cobre metade dos termos
+  da pergunta ou tem semelhança >= 0,5 (ajuste pela tela de avaliação). Sem `VOYAGE_API_KEY` ou sem pgvector, só palavras.
+- **Lacunas e avaliação:** pergunta sem evidência vira lacuna (dado pessoal mascarado) e se resolve com uma pergunta
+  frequente em rascunho. A avaliação roda os casos da empresa e grava acerto no 1º, nos 3 primeiros, MRR e se a busca
+  reconheceu quando não havia resposta.
+- **API (fase 3):** `GET/POST /api/comercial/conhecimento`, `GET/PATCH/DELETE /api/comercial/conhecimento/:id`,
+  `POST .../:id/aprovar`, `POST .../:id/rascunho`, `POST .../buscar`, `POST .../reindexar`, `GET .../lacunas`,
+  `POST .../lacunas/:id`, `GET .../avaliacao`, `POST/DELETE .../avaliacao/casos`, `POST .../avaliacao/executar`.
 - **Auditoria e uso:** cada evento entra em `audit_log` (endereço mascarado) e o consumo por empresa em `com_usage_events`.
 - **Dados de exemplo (só local):** `EXEMPLO_SENHA=<senha> node scripts/exemplo-comercial.js` cria duas empresas fictícias
   (`dono@exemplo-a.test`, `dono@exemplo-b.test`). Sem `EXEMPLO_SENHA`, cria só os dados. O script recusa banco de produção.
-- **Testes:** `test/comercial-isolamento.test.js`, `comercial-dominio`, `comercial-canais`, `comercial-caixa`. Para rodar contra um Postgres real (recomendado antes de publicar):
+- **Testes:** `test/comercial-isolamento.test.js`, `comercial-dominio`, `comercial-canais`, `comercial-caixa`,
+  `comercial-conhecimento`, `comercial-busca`. Para rodar contra um Postgres real (recomendado antes de publicar):
   `DATABASE_URL=postgres://...?sslmode=disable NODE_ENV=test PENN_FASE1=1 node --test test/comercial-isolamento.test.js`.
-- Nenhuma variável de ambiente nova nas fases 1 e 2.
+- Variável nova (opcional, fase 3): `VOYAGE_API_KEY` (e `VOYAGE_MODEL`, padrão `voyage-3.5`).
 
 ## O que ainda não existe
 

@@ -349,6 +349,11 @@ async function integrationRoutes(s, method, path, body) {
       };
     }
     if (method === 'GET' && path.split('?')[0] === '/comercial/conversas') return { conversas: [], equipe: [], modo: 'sombra' };
+    const kb = path.split('?')[0];
+    if (method === 'GET' && kb === '/comercial/conhecimento') return { documentos: [], limite: { usado: 0, maximo: 3_000_000, porDocumento: 200_000 }, busca: { significado: false, chave: false, pgvector: false }, podeEditar: false };
+    if (method === 'GET' && kb === '/comercial/conhecimento/lacunas') return { lacunas: [], podeEditar: false };
+    if (method === 'GET' && kb === '/comercial/conhecimento/avaliacao') return { casos: [], rodadas: [], maxCasos: 100, podeEditar: false };
+    if (kb.startsWith('/comercial/conhecimento')) throw new ApiError('Na demonstração a base de conhecimento fica vazia. Na plataforma, inclua perguntas frequentes, textos, arquivos e páginas da empresa.', 400);
     throw new ApiError('Na demonstração não há canal conectado. Conecte o WhatsApp ou o Microsoft 365 na plataforma.', 400);
   }
   if (method === 'GET' && path === '/integrations') return listIntegrations(s, requireUser());
