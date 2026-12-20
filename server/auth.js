@@ -149,6 +149,8 @@ function shapeUser(row) {
     orgId: row.org_id,
     orgName: row.org_name || null,
     orgSlug: row.org_slug || null,
+    // Versão da logo da empresa (o arquivo sai por /api/org/logo, sempre da empresa da sessão).
+    orgLogoEm: row.org_logo_em ? new Date(row.org_logo_em).getTime() : null,
     orgStatus: row.org_status || null,
     partnerId: row.partner_id,
     isPartnerAdmin: Boolean(adminWhiteLabel || ec11 || implantacao),
@@ -173,7 +175,7 @@ export async function loadUser(req, _res, next) {
   try {
     // EC11 é só a marca explícita organizations.is_studio (nunca deduzida de quem está na empresa).
     const row = await db.get(
-      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, o.permissions AS org_permissions, p.is_default AS partner_is_default, s.expires_at,
+      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, o.permissions AS org_permissions, o.logo_em AS org_logo_em, p.is_default AS partner_is_default, s.expires_at,
               COALESCE(o.is_studio, false) AS org_is_studio,
               EXISTS (SELECT 1 FROM organizations so WHERE so.is_studio) AS studio_exists
          FROM sessions s

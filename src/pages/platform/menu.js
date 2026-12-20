@@ -97,6 +97,7 @@ export const MENU = [
       { to: '/app/base', label: 'Base compartilhada', amplo: true, soProprietarioNaEc11: true },
       { to: '/app/processos', label: 'Processos', proprietario: true },
       { to: '/app/integracoes', label: 'Integrações', perm: 'integracoes' },
+      { to: '/app/marca', label: 'Marca', dono: true },
       { to: '/app/agendadas', label: 'Tarefas agendadas', perm: 'agendadas' },
       { to: '/app/auditoria', label: 'Auditoria', perm: 'auditoria' },
     ],

@@ -35,6 +35,8 @@ import Conversations from './platform/Conversations.jsx';
 import ComercialCaixa, { ComercialConfig } from './platform/penn/Comercial.jsx';
 import ComercialConhecimento from './platform/penn/ComercialConhecimento.jsx';
 import ComercialAgente from './platform/penn/ComercialAgente.jsx';
+import Marca from './platform/Marca.jsx';
+import { logoDoPortal } from './platform/logo.js';
 import Clientes from './platform/Clientes.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
@@ -337,6 +339,7 @@ export default function Platform() {
           <Route path="base" element={guarda('/app/base', <BaseCompartilhada {...shared} />)} />
           <Route path="agentes" element={guarda('/app/agentes', <Agents {...shared} />)} />
           <Route path="agentes/:id" element={guarda('/app/agentes', <AgentDetail {...shared} />)} />
+          <Route path="marca" element={guarda('/app/marca', <Marca {...shared} />)} />
           <Route path="integracoes" element={guarda('/app/integracoes', <Integrations {...shared} />)} />
           <Route path="aprovacoes" element={guarda('/app/aprovacoes', <Approvals {...shared} />)} />
           <Route path="processos" element={guarda('/app/processos', <Processes {...shared} />)} />
@@ -408,16 +411,27 @@ function SideLink({ item: { to, label, sub, icon, end, badge }, summary, active 
 function Portal({ user, proprietario }) {
   if (!user.orgName) return null;
   const ec11 = Boolean(user.isStudio);
+  const logo = logoDoPortal(user);
   return (
-    <div className={`portal-id ${ec11 ? 'is-ec11' : ''}`} role="group" aria-label={`Portal de ${user.orgName}`}>
+    <div className={`portal-id ${logo ? 'has-logo' : ''} ${ec11 ? 'is-ec11' : ''}`} role="group" aria-label={`Portal de ${user.orgName}`}>
       {/* Barra recolhida: só o monograma da empresa (contorno em ouro no portal da EC11). */}
       <span className="portal-mono" aria-hidden="true" title={user.orgName}>
         {monograma(user.orgName)}
       </span>
-      <span className="portal-kicker">{ec11 ? 'Empresa proprietária da plataforma' : 'Portal da empresa'}</span>
-      <strong className="portal-name" title={user.orgName}>
-        {user.orgName}
-      </strong>
+      {logo ? (
+        // A logo da empresa substitui o rótulo e o nome (o nome fica no texto alternativo e no título).
+        <span className="portal-logo" title={user.orgName}>
+          <img src={logo.claro} alt={user.orgName} className="portal-logo-claro" />
+          <img src={logo.escuro} alt="" aria-hidden="true" className="portal-logo-escuro" />
+        </span>
+      ) : (
+        <>
+          <span className="portal-kicker">{ec11 ? 'Empresa proprietária da plataforma' : 'Portal da empresa'}</span>
+          <strong className="portal-name" title={user.orgName}>
+            {user.orgName}
+          </strong>
+        </>
+      )}
       {proprietario && <span className="portal-role">Você é proprietário</span>}
     </div>
   );

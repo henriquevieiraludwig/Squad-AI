@@ -1778,6 +1778,32 @@
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
 }
+.portal-logo {
+  display: block;
+  padding: 2px 0;
+}
+.portal-logo img {
+  display: block;
+  max-width: 100%;
+  max-height: 56px;
+  width: auto;
+  object-fit: contain;
+}
+.portal-logo-escuro {
+  display: none !important;
+}
+:root[data-theme='dark'] .portal-logo-claro {
+  display: none !important;
+}
+:root[data-theme='dark'] .portal-logo-escuro {
+  display: block !important;
+}
+/* Logo própria da empresa no escuro: fundo claro para a arte original aparecer. */
+:root[data-theme='dark'] .portal-id.has-logo .portal-logo img[src^='/api/'] {
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
 .portal-role {
   font-size: 0.75rem;
   color: var(--ink-faint);
@@ -1844,6 +1870,7 @@
     border-left: 0;
   }
   .side-collapsed .portal-kicker,
+  .side-collapsed .portal-logo,
   .side-collapsed .portal-name,
   .side-collapsed .portal-role {
     display: none;
@@ -1925,4 +1952,40 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-faint);
+}
+
+/* Marca da empresa (Configurações > Marca) */
+.marca-painel {
+  display: grid;
+  gap: 16px;
+  padding: 18px 20px;
+  max-width: 640px;
+}
+.marca-previa {
+  display: grid;
+  gap: 8px;
+}
+.marca-amostra {
+  padding: 12px 14px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--bg-app);
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+}
+.marca-amostra .portal-id {
+  border-left: 0;
+  padding: 0;
+}
+.marca-acoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.marca-acoes .is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.marca-painel p {
+  margin: 0;
 }

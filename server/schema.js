@@ -1264,4 +1264,11 @@ export const MIGRATIONS = [
   -- horário, limites de passos e custo, agenda). Texto da empresa, limpo e validado em domain/agenteComercial.js.
   ALTER TABLE com_config ADD COLUMN IF NOT EXISTS agente JSONB NOT NULL DEFAULT '{}';
   `,
+  `
+  -- Logo de cada empresa no portal (20/12/2026): imagem PNG, JPG ou WebP (SVG não, por poder levar script), até 300 KB,
+  -- conferida pelo conteúdo no servidor. Só o dono troca. Sem logo, o portal mostra o nome (a EC11 tem a marca padrão).
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_dados BYTEA;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_tipo TEXT;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_em TIMESTAMPTZ;
+  `,
 ];
