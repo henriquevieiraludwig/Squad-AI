@@ -5,7 +5,7 @@
 // da requisição. Dentro de fn use só a transação recebida (t): a conexão global fica fora do isolamento.
 import { db } from '../db.js';
 
-export const TABELAS_MODULO = ['com_contatos', 'com_leads', 'com_consentimentos', 'com_usage_events'];
+export const TABELAS_MODULO = ['com_contatos', 'com_leads', 'com_consentimentos', 'com_usage_events', 'com_config', 'com_conversas', 'com_mensagens', 'com_notas'];
 
 export class IsolamentoError extends Error {}
 

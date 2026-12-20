@@ -1052,4 +1052,76 @@ export const MIGRATIONS = [
   CREATE POLICY com_usage_org ON com_usage_events USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT USAGE ON SCHEMA public TO penn_app; GRANT SELECT, INSERT, UPDATE, DELETE ON com_contatos, com_leads TO penn_app; GRANT SELECT, INSERT ON com_consentimentos, com_usage_events TO penn_app; GRANT USAGE ON SEQUENCE com_contatos_id_seq, com_leads_id_seq, com_consentimentos_id_seq, com_usage_events_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes: %', SQLERRM; END $$;
   `,
+  `
+  -- Gestor Comercial IA, fase 2 (20/12/2026): canais, conversas e caixa. Mesmo isolamento da fase 1 (comOrg + políticas).
+  -- com_mensagens tem chave única por mensagem do provedor: reenvio de webhook não duplica nada.
+  CREATE TABLE IF NOT EXISTS com_config (
+    org_id INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    modo TEXT NOT NULL DEFAULT 'sombra' CHECK (modo IN ('sombra', 'aprovacao', 'automatico')),
+    whatsapp_ativo BOOLEAN NOT NULL DEFAULT false,
+    email_ativo BOOLEAN NOT NULL DEFAULT false,
+    email_provedor TEXT CHECK (email_provedor IN ('microsoft', 'google')),
+    email_cursor TIMESTAMPTZ,
+    templates JSONB NOT NULL DEFAULT '[]',
+    limite_envios_hora INT NOT NULL DEFAULT 20 CHECK (limite_envios_hora BETWEEN 1 AND 500),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE IF NOT EXISTS com_conversas (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    contato_id INT NOT NULL,
+    canal TEXT NOT NULL CHECK (canal IN ('whatsapp', 'email')),
+    estado TEXT NOT NULL DEFAULT 'aberta' CHECK (estado IN ('aberta', 'com_pessoa', 'encerrada')),
+    responsavel_id INT REFERENCES users(id) ON DELETE SET NULL,
+    assunto TEXT NOT NULL DEFAULT '',
+    fio_externo TEXT,
+    ultima_entrada_em TIMESTAMPTZ,
+    ultima_mensagem_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    nao_lidas INT NOT NULL DEFAULT 0,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, id),
+    FOREIGN KEY (org_id, contato_id) REFERENCES com_contatos (org_id, id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS com_conversas_aberta ON com_conversas (org_id, contato_id, canal) WHERE estado <> 'encerrada';
+  CREATE INDEX IF NOT EXISTS com_conversas_recentes ON com_conversas (org_id, ultima_mensagem_em DESC);
+  CREATE TABLE IF NOT EXISTS com_mensagens (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    conversa_id INT NOT NULL,
+    direcao TEXT NOT NULL CHECK (direcao IN ('entrada', 'saida')),
+    autor TEXT NOT NULL CHECK (autor IN ('contato', 'pessoa', 'agente', 'sistema')),
+    autor_user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    provedor TEXT NOT NULL,
+    provedor_msg_id TEXT,
+    tipo TEXT NOT NULL DEFAULT 'texto' CHECK (tipo IN ('texto', 'template', 'midia', 'email')),
+    texto TEXT NOT NULL DEFAULT '',
+    meta JSONB NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL CHECK (status IN ('recebida', 'processada', 'pendente', 'enviada', 'falhou', 'bloqueada')),
+    motivo TEXT,
+    recebida_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (org_id, conversa_id) REFERENCES com_conversas (org_id, id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS com_mensagens_provedor ON com_mensagens (org_id, provedor, provedor_msg_id) WHERE provedor_msg_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS com_mensagens_conversa ON com_mensagens (org_id, conversa_id, id);
+  CREATE INDEX IF NOT EXISTS com_mensagens_fila ON com_mensagens (org_id, status) WHERE status = 'recebida';
+  CREATE TABLE IF NOT EXISTS com_notas (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    conversa_id INT NOT NULL,
+    autor_id INT REFERENCES users(id) ON DELETE SET NULL,
+    texto TEXT NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (org_id, conversa_id) REFERENCES com_conversas (org_id, id) ON DELETE CASCADE
+  );
+  ALTER TABLE com_config ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_conversas ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_mensagens ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_notas ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_config_org ON com_config USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_conversas_org ON com_conversas USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_mensagens_org ON com_mensagens USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_notas_org ON com_notas USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_config, com_conversas, com_mensagens TO penn_app; GRANT SELECT, INSERT ON com_notas TO penn_app; GRANT USAGE ON SEQUENCE com_conversas_id_seq, com_mensagens_id_seq, com_notas_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 2): %', SQLERRM; END $$;
+  `,
 ];
