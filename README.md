@@ -128,7 +128,7 @@ O administrador de TI de cada cliente precisa aprovar `Team.ReadBasic.All`, `Cha
 - Exportação completa dos dados pelo proprietário e exclusão definitiva do cliente pelo parceiro.
 - Escopos restritos do Google desligados por padrão (exigem avaliação de segurança anual).
 
-## Gestor Comercial IA (em construção, fases 1 a 3)
+## Gestor Comercial IA (fases 1 a 4; o modo automático é a fase 5)
 
 Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gestor-comercial/proposta.md`.
 
@@ -169,6 +169,44 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   `comercial-conhecimento`, `comercial-busca`. Para rodar contra um Postgres real (recomendado antes de publicar):
   `DATABASE_URL=postgres://...?sslmode=disable NODE_ENV=test PENN_FASE1=1 node --test test/comercial-isolamento.test.js`.
 - Variável nova (opcional, fase 3): `VOYAGE_API_KEY` (e `VOYAGE_MODEL`, padrão `voyage-3.5`).
+
+### Fase 4: o agente, em modo com aprovação
+
+- **Configuração (Comercial IA > Agente):** assistente em 5 passos (empresa e cliente ideal, qualificação, tom e regras,
+  horário de atendimento, agenda e limites). Sem a configuração completa, o modo com aprovação não liga.
+- **Prompt versionado:** `server/comercial/prompts/agente.v1.md` (o hash fica em cada registro). Variáveis preenchidas
+  pelo servidor, com o texto do lead sempre marcado como dado.
+- **Ciclo por mensagem (provisório até a especificação técnica chegar), em `server/comercial/orquestrador.js`:**
+  1. a mensagem entra pelo webhook ou pela leitura da caixa e vira um job (reenvio não duplica);
+  2. regras do código antes do modelo: modo, configuração completa, opt-out, canal ligado, conversa com uma pessoa,
+     agente pausado, mensagem mais nova na fila;
+  3. trava da conversa (3 minutos) e junção das mensagens seguidas do lead;
+  4. turno do agente (`server/comercial/agente.js`): até 6 passos e US$ 0,50 por conversa (ajustável), seis
+     ferramentas com parâmetros validados no servidor (`domain/ferramentasComercial.js`);
+  5. validação da saída (`domain/validadorSaida.js`): formato, fontes, números, contatos, ofertas, dado sensível,
+     vazamento de instruções, tamanho por canal;
+  6. decisão: rascunho para aprovação, handoff (com resumo, nota e e-mail para a equipe) ou nada. Falha, demora ou
+     saída barrada viram handoff, sem mensagem improvisada;
+  7. registro completo em `com_agente_execucoes` e auditoria `comercial.agente_resposta`.
+- **Aprovação (Caixa):** filtro "Para aprovar"; cada rascunho tem Aprovar e enviar, Editar e Descartar, e o registro
+  do agente (prompt, modelo, ferramentas, validação, custo). O envio passa pelas mesmas regras de `envio.js`.
+  Aviso de handoff com motivo e resumo, "Devolver ao agente" e "Pausar agente" por conversa.
+- **Agenda (`server/comercial/agenda.js`, cálculo em `domain/agendaComercial.js`):** lê os eventos ocupados da conta da
+  empresa (Microsoft 365 ou Google, em Integrações) e oferece até 3 horários dentro do expediente, com a antecedência
+  mínima. A escolha fica no rascunho; na aprovação a agenda é conferida de novo e o evento criado antes de a mensagem
+  sair. Horário ocupado devolve 409 e nada é enviado. `com_reunioes` impede dois leads no mesmo horário. Feriados não
+  são considerados. Lead do WhatsApp não recebe convite por e-mail (o e-mail dele não é coletado).
+- **Avaliação dos 12 casos:** os casos e a correção ficam em `domain/casosAgenteComercial.js`. No `npm test` rodam com o
+  modelo falso (`test/comercial-agente-avaliacao.test.js`). Com o modelo real, sob comando manual:
+  `ANTHROPIC_API_KEY=... npm run avaliar:agente` (12 × 5; `-- --casos 4,6,7,12` para alguns). O resultado vai para
+  `docs/gestor-comercial/avaliacoes/`. Falha nos casos 3, 4, 5, 6, 7, 8 ou 12 bloqueia a publicação (código de saída 1).
+- **API (fase 4):** `GET/PUT /api/comercial/agente`, `POST /api/comercial/conversas/:id/rascunhos/:mid/aprovar`
+  (corpo opcional `{ texto }` para editar), `POST .../rascunhos/:mid/descartar`, `GET /api/comercial/execucoes/:id`,
+  `PATCH /api/comercial/conversas/:id` com `agentePausado`, `GET /api/comercial/conversas?rascunhos=1`.
+- **Variáveis (fase 4):** `COMERCIAL_MODEL` (padrão: `AGENT_MODEL`), `COMERCIAL_MODELO_TIMEOUT_MS` (padrão 45000),
+  `COMERCIAL_PROVEDOR` (padrão `anthropic`). Nos testes: `MS_GRAPH_URL` e `GOOGLE_CALENDAR_URL` apontam para os falsos.
+- **Testes (fase 4):** `comercial-agente-config`, `comercial-agente-turno`, `comercial-orquestrador`, `comercial-agenda`,
+  `comercial-agente-avaliacao`. Os dados de exemplo trazem dois rascunhos (um com reunião) e um handoff.
 
 ## O que ainda não existe
 

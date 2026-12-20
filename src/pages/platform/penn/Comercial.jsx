@@ -12,9 +12,12 @@ import './comercial.css';
 
 const CANAL = { whatsapp: 'WhatsApp', email: 'E-mail' };
 const ESTADO = { aberta: 'Aberta', com_pessoa: 'Com uma pessoa', encerrada: 'Encerrada' };
-const STATUS_SAIDA = { enviada: ['ok', 'Enviada'], pendente: ['neutral', 'Enviando'], falhou: ['danger', 'Não entregue'], bloqueada: ['warn', 'Não enviada'] };
+const STATUS_SAIDA = { enviada: ['ok', 'Enviada'], pendente: ['neutral', 'Enviando'], falhou: ['danger', 'Não entregue'], bloqueada: ['warn', 'Não enviada'], descartada: ['neutral', 'Descartada'] };
+const ACAO_AGENTE = { responder: 'Responde', perguntar: 'Pergunta', agendar: 'Marca reunião', handoff: 'Passa para a equipe', encerrar: 'Encerra', aguardar: 'Aguarda' };
+const horarioReuniao = (iso) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const FILTROS = [
   { value: 'abertas', label: 'Abertas' },
+  { value: 'aprovar', label: 'Para aprovar' },
   { value: 'naoLidas', label: 'Não lidas' },
   { value: 'minhas', label: 'Minhas' },
   { value: 'ninguem', label: 'Sem responsável' },
@@ -25,6 +28,7 @@ const hora = (v) => (v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', m
 function query(filtro, canal, busca) {
   const p = new URLSearchParams();
   if (filtro === 'naoLidas') p.set('naoLidas', '1');
+  if (filtro === 'aprovar') p.set('rascunhos', '1');
   if (filtro === 'minhas') p.set('responsavel', 'eu');
   if (filtro === 'ninguem') p.set('responsavel', 'ninguem');
   if (filtro === 'encerradas') p.set('estado', 'encerrada');
@@ -104,6 +108,7 @@ export default function ComercialCaixa({ user, notify }) {
                       {CANAL[c.canal]} · {ETAPAS.find((e) => e.id === c.lead?.etapa)?.label || 'Sem lead'} · {c.responsavelId ? nomeDe[c.responsavelId] || 'Equipe' : 'Sem responsável'} · {hora(c.ultimaMensagemEm)}
                     </span>
                     {c.contato.optOut && <span className="com-item-flag">Pediu para não receber</span>}
+                    {c.rascunhos > 0 && <span className="com-item-flag is-aprovar">{c.rascunhos === 1 ? '1 resposta para aprovar' : `${c.rascunhos} respostas para aprovar`}</span>}
                   </button>
                 </li>
               ))}
@@ -208,6 +213,17 @@ function Conversa({ id, user, notify, onMudou }) {
               Assumir
             </button>
           )}
+          {podeOperar && d.modo !== 'sombra' && !encerrada && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-pressed={c.agentePausado}
+              disabled={ocupado}
+              onClick={() => patch({ agentePausado: !c.agentePausado }, c.agentePausado ? 'O agente voltou a preparar respostas nesta conversa.' : 'Agente pausado nesta conversa.')}
+            >
+              {c.agentePausado ? 'Retomar agente' : 'Pausar agente'}
+            </button>
+          )}
           {podeOperar && (
             <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado} onClick={() => patch({ estado: encerrada ? 'aberta' : 'encerrada' }, encerrada ? 'Conversa reaberta.' : 'Conversa encerrada.')}>
               {encerrada ? 'Reabrir' : 'Encerrar'}
@@ -257,6 +273,25 @@ function Conversa({ id, user, notify, onMudou }) {
       </div>
 
       {contato.optOut && <div className="alert alert-warn">Este contato pediu para não receber mensagens ({formatDate(contato.optOutEm, true)}). Nada é enviado a ele.</div>}
+      {c.handoff && c.estado === 'com_pessoa' && (
+        <section className="com-handoff" aria-label="Passado para a equipe">
+          <div>
+            <b>O agente passou esta conversa para a equipe</b>
+            <span className="muted"> · {hora(c.handoff.em)} · {c.handoff.origem === 'sistema' ? 'por falha ou resposta barrada' : 'pelo agente'}</span>
+          </div>
+          <p>Motivo: {c.handoff.motivo}</p>
+          {c.handoff.resumo && <p className="com-handoff-resumo">{c.handoff.resumo}</p>}
+          <div className="com-handoff-acoes">
+            {c.handoff.execucaoId && <RegistroBotao id={c.handoff.execucaoId} />}
+            {podeOperar && (
+              <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado} onClick={() => patch({ estado: 'aberta' }, 'Conversa devolvida ao agente.')}>
+                Devolver ao agente
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      {c.agentePausado && !encerrada && <p className="com-janela is-fechada">Agente pausado nesta conversa: ele não prepara respostas até alguém retomar.</p>}
       {c.canal === 'whatsapp' && janela && !contato.optOut && (
         <p className={`com-janela ${janela.aberta ? 'is-ok' : 'is-fechada'}`}>
           {janela.aberta ? `Janela do WhatsApp aberta até ${hora(janela.fechaEm)}: pode responder com texto.` : 'Janela de 24 horas fechada: só um modelo aprovado pela Meta pode ser enviado.'}
@@ -264,8 +299,11 @@ function Conversa({ id, user, notify, onMudou }) {
       )}
 
       <ol className="com-msgs" aria-label="Mensagens">
-        {d.mensagens.map((m) => (
-          <li key={m.id} className={`com-msg ${m.direcao === 'entrada' ? 'is-entrada' : 'is-saida'}`}>
+        {d.mensagens.map((m) =>
+          m.status === 'rascunho' ? (
+            <Rascunho key={m.id} m={m} conversaId={id} podeOperar={podeOperar} bloqueado={ocupado} acao={acao} />
+          ) : (
+          <li key={m.id} className={`com-msg ${m.direcao === 'entrada' ? 'is-entrada' : 'is-saida'} ${m.status === 'descartada' ? 'is-descartada' : ''}`}>
             <div className="com-bolha">
               {m.conteudoOculto && <p className="com-oculto">Este e-mail tinha texto escondido, que foi removido.</p>}
               <p>{m.texto}</p>
@@ -279,9 +317,11 @@ function Conversa({ id, user, notify, onMudou }) {
                 </>
               )}
             </span>
-            {m.direcao === 'saida' && m.motivo && <span className="com-motivo">{m.motivo}</span>}
+            {m.direcao === 'saida' && m.motivo && <span className="com-motivo">{m.status === 'descartada' ? `Rascunho descartado: ${m.motivo}` : m.motivo}</span>}
+            {m.agente?.execucaoId && <RegistroBotao id={m.agente.execucaoId} />}
           </li>
-        ))}
+          ),
+        )}
       </ol>
 
       {podeOperar && (
@@ -381,6 +421,128 @@ const MODOS = [
   { id: 'aprovacao', label: 'Com aprovação', texto: 'O agente prepara cada resposta e uma pessoa aprova antes de sair. Exige o agente configurado (aba Agente).' },
   { id: 'automatico', label: 'Automático', texto: 'O agente responde sozinho dentro dos limites, por etapa do lead. Chega na fase 5.' },
 ];
+
+// Resposta preparada pelo agente (modo com aprovação). Nada sai sem uma pessoa aprovar; quem aprova pode editar.
+// Rascunho que marca reunião: ao aprovar, o servidor confere a agenda de novo e cria o evento antes de enviar.
+function Rascunho({ m, conversaId, podeOperar, bloqueado, acao }) {
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(m.texto);
+  const a = m.agente || {};
+  const base = `/comercial/conversas/${conversaId}/rascunhos/${m.id}`;
+  const aprovar = () =>
+    acao(() => api(`${base}/aprovar`, { method: 'POST', body: editando ? { texto } : {} }), a.agendamento ? 'Reunião criada na agenda e mensagem enviada.' : 'Resposta aprovada e enviada.');
+  const descartar = () => {
+    const motivo = window.prompt('Por que descartar? (opcional, fica no registro)', '');
+    if (motivo === null) return;
+    acao(() => api(`${base}/descartar`, { method: 'POST', body: { motivo } }), 'Rascunho descartado.');
+  };
+  return (
+    <li className="com-msg is-saida is-rascunho">
+      <div className="com-rascunho">
+        <div className="com-rascunho-topo">
+          <b>Rascunho do agente</b>
+          {a.acao && <Pill tone="neutral">{ACAO_AGENTE[a.acao] || a.acao}</Pill>}
+          {a.revisao && <Pill tone="warn">Revisar com atenção</Pill>}
+          {a.confirmaOptOut && <Pill tone="warn">Confirma o opt-out</Pill>}
+        </div>
+        {editando ? (
+          <label className="com-rascunho-edit">
+            <span className="visually-hidden">Texto da resposta</span>
+            <textarea className="input" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} />
+          </label>
+        ) : (
+          <p>{m.texto}</p>
+        )}
+        <p className="com-rascunho-info">
+          {a.fontes?.length ? `Fontes da base: ${a.fontes.length}` : 'Sem fonte da base'}
+          {a.agendamento?.horario && ` · Reunião: ${horarioReuniao(a.agendamento.horario)}`}
+          {a.revisao && ' · O agente pediu revisão (mensagem suspeita ou fora do roteiro)'}
+        </p>
+        {podeOperar && (
+          <div className="com-rascunho-acoes">
+            <button type="button" className="btn btn-primary btn-sm" disabled={bloqueado || (editando && !texto.trim())} onClick={aprovar}>
+              {editando ? 'Aprovar edição e enviar' : a.agendamento ? 'Aprovar, marcar e enviar' : 'Aprovar e enviar'}
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={bloqueado} onClick={() => { setEditando(!editando); setTexto(m.texto); }}>
+              {editando ? 'Cancelar edição' : 'Editar'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={bloqueado} onClick={descartar}>
+              Descartar
+            </button>
+          </div>
+        )}
+      </div>
+      <span className="com-msg-meta">
+        Agente · {hora(m.em)} · <Pill tone="warn">Aguardando aprovação</Pill>
+      </span>
+      {a.execucaoId && <RegistroBotao id={a.execucaoId} />}
+    </li>
+  );
+}
+
+// Registro completo de uma resposta do agente: versão do prompt, modelo, ferramentas, validação, custo.
+function RegistroBotao({ id }) {
+  const [aberto, setAberto] = useState(false);
+  const [e, setE] = useState(null);
+  const [erro, setErro] = useState('');
+  async function abrir() {
+    setAberto(!aberto);
+    if (e || aberto) return;
+    try {
+      setE((await api(`/comercial/execucoes/${id}`)).execucao);
+    } catch (err) {
+      setErro(err.message);
+    }
+  }
+  return (
+    <div className="com-registro">
+      <button type="button" className="btn btn-ghost btn-sm com-registro-btn" aria-expanded={aberto} onClick={abrir}>
+        {aberto ? 'Fechar registro do agente' : 'Ver registro do agente'}
+      </button>
+      {aberto &&
+        (erro ? (
+          <p className="com-motivo">{erro}</p>
+        ) : !e ? (
+          <p className="muted">Carregando…</p>
+        ) : (
+          <dl className="com-registro-dl">
+            <dt>Decisão</dt>
+            <dd>{e.decisao}{e.motivo ? ` · ${e.motivo}` : ''}</dd>
+            <dt>Prompt</dt>
+            <dd>{e.prompt.versao} ({String(e.prompt.sha || '').slice(0, 8)})</dd>
+            <dt>Modelo</dt>
+            <dd>{e.modelo || 'sem chamada'}</dd>
+            <dt>Passos e tempo</dt>
+            <dd className="tabular">{e.passos} · {(e.duracaoMs / 1000).toFixed(1)} s</dd>
+            <dt>Custo</dt>
+            <dd className="tabular">US$ {e.custoUsd.toFixed(4)} · {e.uso?.entrada ?? 0} tokens de entrada, {e.uso?.saida ?? 0} de saída</dd>
+            <dt>Ferramentas</dt>
+            <dd>
+              {e.chamadas?.length ? (
+                <ul>
+                  {e.chamadas.map((c, i) => (
+                    <li key={i}>
+                      <code>{c.ferramenta}</code> {c.ok ? '' : <Pill tone="danger">recusada</Pill>} {c.erro ? `· ${c.erro}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                'nenhuma'
+              )}
+            </dd>
+            <dt>Validação</dt>
+            <dd>{e.falha ? `Falha: ${e.falha.detalhe}` : e.validacao?.ok ? 'Aprovada pelo validador' : (e.validacao?.violacoes || []).map((v) => v.detalhe).join(' ') || '—'}</dd>
+            {e.bruto && (
+              <>
+                <dt>Saída do modelo</dt>
+                <dd><pre className="com-registro-pre">{e.bruto}</pre></dd>
+              </>
+            )}
+          </dl>
+        ))}
+    </div>
+  );
+}
 
 export function ComercialConfig({ user, notify }) {
   const [d, setD] = useState(null);

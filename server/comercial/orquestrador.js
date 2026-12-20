@@ -155,6 +155,10 @@ async function aplicar(orgId, { conversa, contato, mensagemId, reg, d, duracao, 
       ],
     );
     if (respostaId) await t.run("UPDATE com_mensagens SET meta = meta || jsonb_build_object('execucaoId', $2::int) WHERE id = $1", [respostaId, exec.id]);
+    if (handoff) {
+      handoff.execucaoId = exec.id;
+      await t.run('UPDATE com_conversas SET handoff = $2 WHERE id = $1', [conversa.id, JSON.stringify(handoff)]);
+    }
     return { execucaoId: exec.id, respostaId, handoff };
   });
 

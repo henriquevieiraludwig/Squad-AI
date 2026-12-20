@@ -711,3 +711,125 @@
     grid-column: 2;
   }
 }
+
+/* Fase 4.6: rascunhos do agente, handoff e registro de cada resposta */
+.com-item-flag.is-aprovar {
+  color: var(--accent-text);
+}
+.com-msg.is-rascunho {
+  max-width: 88%;
+}
+.com-rascunho {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px dashed var(--ink-faint);
+  border-left: 3px solid var(--accent);
+  color: var(--ink-soft);
+  text-align: left;
+}
+.com-rascunho p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.com-rascunho-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.com-rascunho-topo b {
+  color: var(--ink);
+  font-size: 13px;
+}
+.com-rascunho-info {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.com-rascunho-edit textarea {
+  width: 100%;
+  min-width: 0;
+}
+.com-rascunho-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.com-msg.is-descartada .com-bolha {
+  background: var(--surface);
+  border-style: dashed;
+  border-color: var(--line);
+  color: var(--ink-faint);
+  text-decoration: line-through;
+}
+.com-handoff {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warn-wash);
+  border-left: 3px solid var(--warn);
+  color: var(--ink-soft);
+}
+.com-handoff p {
+  margin: 0;
+}
+.com-handoff b {
+  color: var(--ink);
+}
+.com-handoff-resumo {
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.com-handoff-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.com-registro {
+  display: grid;
+  justify-items: inherit;
+  max-width: 100%;
+}
+.com-registro-btn {
+  padding-inline: 4px;
+  font-size: 12px;
+}
+.com-registro-dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+  text-align: left;
+  max-width: 560px;
+}
+.com-registro-dl dt {
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+.com-registro-dl dd {
+  margin: 0;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+.com-registro-dl ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.com-registro-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  max-height: 200px;
+  overflow: auto;
+}

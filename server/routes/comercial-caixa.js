@@ -140,8 +140,8 @@ export function registerComercialCaixaRoutes(app) {
       t.all(
         `SELECT c.id, c.canal, c.estado, c.responsavel_id, c.assunto, c.nao_lidas, c.ultima_mensagem_em, c.ultima_entrada_em,
                 k.id AS contato_id, k.nome, k.endereco, k.opt_out_em, l.id AS lead_id, l.etapa,
-                (SELECT texto FROM com_mensagens m WHERE m.conversa_id = c.id ORDER BY m.id DESC LIMIT 1) AS ultimo_texto,
-                (SELECT direcao FROM com_mensagens m WHERE m.conversa_id = c.id ORDER BY m.id DESC LIMIT 1) AS ultima_direcao,
+                (SELECT texto FROM com_mensagens m WHERE m.conversa_id = c.id AND m.status NOT IN ('rascunho', 'descartada') ORDER BY m.id DESC LIMIT 1) AS ultimo_texto,
+                (SELECT direcao FROM com_mensagens m WHERE m.conversa_id = c.id AND m.status NOT IN ('rascunho', 'descartada') ORDER BY m.id DESC LIMIT 1) AS ultima_direcao,
                 (SELECT COUNT(*)::int FROM com_mensagens m WHERE m.conversa_id = c.id AND m.status = 'rascunho') AS rascunhos
            FROM com_conversas c
            JOIN com_contatos k ON k.id = c.contato_id

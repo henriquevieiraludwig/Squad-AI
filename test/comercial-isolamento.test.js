@@ -205,5 +205,17 @@ describe('Comercial IA: dados de exemplo', () => {
     assert.equal((await dono.post('/api/auth/login', { email: 'dono@exemplo-a.test', password: 'senhaforte1' })).status, 200);
     const lista = (await dono.get('/api/comercial/contatos')).body.contatos.map((c) => c.nome).sort();
     assert.deepEqual(lista, contA.map((c) => c.nome).sort());
+    // Rascunhos e handoff de exemplo: cada dono vê só os da própria empresa (filtro "Para aprovar" incluído).
+    const aprovar = (await dono.get('/api/comercial/conversas?rascunhos=1')).body.conversas;
+    assert.equal(aprovar.length, 2);
+    assert.ok(aprovar.every((c) => c.rascunhos === 1));
+    const convB = await comOrg(b.orgId, (t) => t.get("SELECT id, handoff FROM com_conversas WHERE estado = 'com_pessoa'"));
+    assert.ok(convB.handoff.execucaoId, 'handoff de exemplo aponta para o registro');
+    assert.equal((await dono.get(`/api/comercial/conversas/${convB.id}`)).status, 404);
+    assert.equal((await dono.get(`/api/comercial/execucoes/${convB.handoff.execucaoId}`)).status, 404);
+    const det = (await dono.get(`/api/comercial/conversas/${aprovar[0].id}`)).body;
+    const r = det.mensagens.find((m) => m.status === 'rascunho');
+    assert.ok(r.agente.execucaoId);
+    assert.equal((await dono.get(`/api/comercial/execucoes/${r.agente.execucaoId}`)).status, 200);
   });
 });
