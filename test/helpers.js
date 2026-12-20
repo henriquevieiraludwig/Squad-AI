@@ -5,6 +5,8 @@ import http from 'node:http';
 export function startFakes() {
   const claude = { requests: [], queue: [] };
   const telegram = { sent: [] };
+  // WhatsApp falso (Cloud API): use apiBase = `${url}/wa` nas credenciais. falhar > 0 faz os próximos envios darem erro.
+  const whatsapp = { sent: [], falhar: 0 };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
@@ -33,6 +35,16 @@ export function startFakes() {
           }),
         );
       }
+      const wa = req.url.match(/^\/wa\/(\d+)\/messages$/);
+      if (wa) {
+        if (whatsapp.falhar > 0) {
+          whatsapp.falhar -= 1;
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ error: { message: 'Falha simulada', code: 131026 } }));
+        }
+        whatsapp.sent.push(data);
+        return res.end(JSON.stringify({ messages: [{ id: `wamid.saida${whatsapp.sent.length}` }] }));
+      }
       const tg = req.url.match(/^\/bot([^/]+)\/(\w+)$/);
       if (tg) {
         if (tg[2] === 'sendMessage') telegram.sent.push(data);
@@ -43,7 +55,7 @@ export function startFakes() {
       res.end('{}');
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, claude, telegram })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, claude, telegram, whatsapp })));
 }
 
 export async function startPlatform() {

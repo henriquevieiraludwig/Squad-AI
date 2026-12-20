@@ -10,6 +10,7 @@ import { decrypt } from '../crypto.js';
 import { enqueue } from '../jobs.js';
 import { h } from './org.js';
 import { appendMessage } from '../agent/runtime.js';
+import { canalAtivo, registrarEntrada, marcarFalhaEnvio } from '../comercial/entrada.js';
 import { audit } from '../audit.js';
 
 const redirectUri = (provider) => `${PUBLIC_URL}/api/oauth/callback/${provider}`;
@@ -210,10 +211,22 @@ export function registerIntegrationRoutes(app) {
     if (!integ) return res.sendStatus(404);
     const creds = decrypt(integ.credentials_enc);
     if (!connectors.whatsapp.verifySignature(creds, req.rawBody || Buffer.alloc(0), (name) => req.get(name))) return res.sendStatus(401);
+    // Canal da empresa ligado ao Comercial IA: grava cada mensagem uma vez (chave da Meta) e só depois enfileira.
+    // Pessoal ou com o Comercial desligado: segue para o gestor do canal, como antes.
+    const comercial = !integ.user_id && (await canalAtivo(integ.org_id, 'whatsapp'));
+    // Para o Comercial a assinatura é obrigatória: sem a chave secreta, qualquer um poderia forjar mensagens.
+    if (comercial && !creds.appSecret) return res.sendStatus(401);
     for (const f of connectors.whatsapp.parseFailures(req.body)) {
+      if (comercial) await marcarFalhaEnvio(integ.org_id, 'whatsapp', f.msgId, f.reason);
       await db.run('INSERT INTO delivery_failures (org_id, provider, recipient, code, reason) VALUES ($1, $2, $3, $4, $5)', [integ.org_id, 'whatsapp', f.recipient, f.code, f.reason]);
       const conv = await db.get('SELECT id FROM conversations WHERE org_id = $1 AND channel = $2 AND external_id = $3 ORDER BY id DESC LIMIT 1', [integ.org_id, 'whatsapp', f.recipient]);
       if (conv) await appendMessage(conv.id, 'system', `A última mensagem do WhatsApp não foi entregue. Motivo: ${f.reason}`, 'sistema');
+    }
+    if (comercial) {
+      for (const e of connectors.whatsapp.parseEntradas(req.body)) {
+        await registrarEntrada(integ.org_id, { canal: 'whatsapp', provedor: 'whatsapp', msgId: e.msgId, endereco: e.de, nome: e.nome, texto: e.texto, tipo: e.tipo, recebidaEm: e.recebidaEm });
+      }
+      return res.sendStatus(200);
     }
     for (const msg of connectors.whatsapp.parseInbound(req.body)) {
       await enqueue('mensagem_recebida', { integrationId: integ.id, provider: 'whatsapp', msg });

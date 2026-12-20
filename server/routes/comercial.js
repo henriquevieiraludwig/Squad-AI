@@ -5,7 +5,8 @@ import { db } from '../db.js';
 import { requireOrg, can } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
-import { comOrg } from '../comercial/banco.js';
+import { comOrg, registrarUso } from '../comercial/banco.js';
+export { registrarUso };
 import { CANAIS, ETAPA_IDS, normalizarEndereco, mascararEndereco, limparNome } from '../../shared/comercial.js';
 
 const veModulo = (u) => can(u, 'leads_ver') || can(u, 'atender') || can(u, 'leads_configurar');
@@ -20,10 +21,6 @@ const idDe = (v) => {
 };
 const ator = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id });
 
-// Uso por empresa (dentro da transação do módulo).
-export async function registrarUso(t, orgId, tipo, { quantidade = 1, custoMicros = 0, referencia = '' } = {}) {
-  await t.run('INSERT INTO com_usage_events (org_id, tipo, quantidade, custo_micros, referencia) VALUES ($1, $2, $3, $4, $5)', [orgId, tipo, quantidade, custoMicros, String(referencia).slice(0, 120)]);
-}
 
 async function contatoCompleto(t, id) {
   const contato = await t.get('SELECT * FROM com_contatos WHERE id = $1', [id]);

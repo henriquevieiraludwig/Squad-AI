@@ -1,6 +1,7 @@
 // Tratadores das tarefas da fila.
 import { db } from './db.js';
 import { registerJob, enqueue } from './jobs.js';
+import { processarMensagem } from './comercial/entrada.js';
 import { partnerById } from './brand.js';
 import { sendEmail, emailTemplates } from './email.js';
 import { connectors, credenciaisDaConversa } from './connectors/index.js';
@@ -93,6 +94,10 @@ export function registerJobHandlers() {
     const creds = await credenciaisDaConversa(orgId, conv);
     await connectors[conv.channel].reply(creds, conv.external_id, text);
     await appendMessage(conversationId, 'assistant', [{ type: 'text', text }], 'sistema');
+  });
+
+  registerJob('comercial_mensagem', async ({ orgId, mensagemId }) => {
+    await processarMensagem(orgId, mensagemId);
   });
 
   registerJob('mensagem_recebida', async ({ integrationId, provider, msg }) => {

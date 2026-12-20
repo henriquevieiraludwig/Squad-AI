@@ -116,7 +116,7 @@ export async function refreshOpeningTemplate(creds) {
   return { ...creds, opening: { ...o, status: t?.status || 'PENDING', category: t?.category || o.category, rejectedReason: t?.rejected_reason && t.rejected_reason !== 'NONE' ? t.rejected_reason : null } };
 }
 
-async function sendTemplate(creds, to, name, language, values) {
+export async function sendTemplate(creds, to, name, language, values) {
   const data = await request(`${baseOf(creds)}/${creds.phoneNumberId}/messages`, {
     method: 'POST',
     token: creds.accessToken,
@@ -135,7 +135,7 @@ async function sendTemplate(creds, to, name, language, values) {
   return data.messages?.[0]?.id;
 }
 
-async function send(creds, to, text) {
+export async function send(creds, to, text) {
   const digits = String(to).replace(/\D/g, '');
   if (digits.length < 10) throw new ConnectorError('Número inválido. Use DDI + DDD + número, só dígitos.');
   const data = await request(`${baseOf(creds)}/${creds.phoneNumberId}/messages`, {
@@ -230,6 +230,36 @@ export function parseInbound(payload) {
   return out;
 }
 
+// Entradas para o Comercial IA: todas as mensagens, com o id da Meta (chave de idempotência) e a hora de envio.
+// Mídia, localização e afins viram um aviso em texto; o conteúdo não é baixado.
+export function parseEntradas(payload) {
+  const out = [];
+  for (const entry of payload?.entry || []) {
+    for (const change of entry.changes || []) {
+      const v = change.value || {};
+      const names = Object.fromEntries((v.contacts || []).map((c) => [c.wa_id, c.profile?.name]));
+      for (const m of v.messages || []) {
+        if (!m?.id || !m.from) continue;
+        const texto =
+          m.type === 'text' ? m.text?.body
+            : m.type === 'button' ? m.button?.text
+              : m.type === 'interactive' ? m.interactive?.button_reply?.title || m.interactive?.list_reply?.title
+                : null;
+        const ts = Number(m.timestamp);
+        out.push({
+          msgId: String(m.id),
+          de: String(m.from),
+          nome: names[m.from] || '',
+          tipo: texto != null ? 'texto' : 'midia',
+          texto: texto != null ? String(texto) : `[O contato enviou ${m.type || 'um conteúdo'} que o Comercial não lê.]`,
+          recebidaEm: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : new Date(),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // Motivos de falha de entrega mais comuns, em linguagem simples.
 const FAILURE_REASONS = {
   131047: 'Passaram mais de 24 horas desde a última mensagem desta pessoa (ou ela nunca escreveu para o número). Fora dessa janela, a Meta só entrega mensagens de modelo aprovado.',
@@ -252,7 +282,7 @@ export function parseFailures(payload) {
         if (st.status !== 'failed') continue;
         const err = (st.errors || [])[0] || {};
         const reason = FAILURE_REASONS[err.code] || [err.title, err.error_data?.details || err.message].filter(Boolean).join(': ') || 'A Meta não informou o motivo.';
-        out.push({ recipient: String(st.recipient_id || ''), code: String(err.code || ''), reason });
+        out.push({ recipient: String(st.recipient_id || ''), code: String(err.code || ''), reason, msgId: st.id ? String(st.id) : null });
       }
     }
   }

@@ -18,3 +18,14 @@ export async function comOrg(orgId, fn) {
     return fn(t);
   });
 }
+
+// Uso por empresa (dentro da transação do módulo).
+export async function registrarUso(t, orgId, tipo, { quantidade = 1, custoMicros = 0, referencia = '' } = {}) {
+  await t.run('INSERT INTO com_usage_events (org_id, tipo, quantidade, custo_micros, referencia) VALUES ($1, $2, $3, $4, $5)', [orgId, tipo, quantidade, custoMicros, String(referencia).slice(0, 120)]);
+}
+
+// Configuração do módulo (linha criada na primeira leitura, com os padrões: modo sombra, canais desligados).
+export async function configDe(t, orgId) {
+  await t.run('INSERT INTO com_config (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING', [orgId]);
+  return t.get('SELECT * FROM com_config WHERE org_id = $1', [orgId]);
+}
