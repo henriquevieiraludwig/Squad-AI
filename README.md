@@ -128,6 +128,25 @@ O administrador de TI de cada cliente precisa aprovar `Team.ReadBasic.All`, `Cha
 - Exportação completa dos dados pelo proprietário e exclusão definitiva do cliente pelo parceiro.
 - Escopos restritos do Google desligados por padrão (exigem avaliação de segurança anual).
 
+## Gestor Comercial IA (em construção, fase 1)
+
+Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gestor-comercial/proposta.md`.
+
+- **Isolamento no banco:** as tabelas `com_*` têm política por linha (`org_id = app.org_id`). O código do módulo só as
+  acessa por `comOrg(orgId, fn)` (`server/comercial/banco.js`), que troca para o papel `penn_app` (sem `BYPASSRLS` e
+  sem permissão em outras tabelas) e fixa a empresa da sessão na transação. A migração cria o papel; o usuário do banco
+  precisa de `CREATEROLE` (o `postgres` do Supabase tem). Se não tiver, o restante do sistema sobe normalmente e o
+  módulo recusa o acesso (falha fechada).
+- **Papéis (matriz da EC11):** leitor = `leads_ver`, operador = `atender`, administrador = `leads_configurar`; o dono tem tudo.
+- **API (fase 1):** `GET/POST /api/comercial/contatos`, `GET /api/comercial/contatos/:id`, `PATCH /api/comercial/leads/:id`,
+  `POST /api/comercial/contatos/:id/opt-out`, `GET /api/comercial/uso`.
+- **Auditoria e uso:** cada evento entra em `audit_log` (endereço mascarado) e o consumo por empresa em `com_usage_events`.
+- **Dados de exemplo (só local):** `EXEMPLO_SENHA=<senha> node scripts/exemplo-comercial.js` cria duas empresas fictícias
+  (`dono@exemplo-a.test`, `dono@exemplo-b.test`). Sem `EXEMPLO_SENHA`, cria só os dados. O script recusa banco de produção.
+- **Testes:** `test/comercial-isolamento.test.js`. Para rodar contra um Postgres real (recomendado antes de publicar):
+  `DATABASE_URL=postgres://...?sslmode=disable NODE_ENV=test PENN_FASE1=1 node --test test/comercial-isolamento.test.js`.
+- Nenhuma variável de ambiente nova nesta fase.
+
 ## O que ainda não existe
 
 - Integração com gateway de pagamento (a plataforma já mede o uso por parceiro e por cliente).

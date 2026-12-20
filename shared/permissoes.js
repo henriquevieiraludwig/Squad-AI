@@ -18,7 +18,9 @@ export const CAPACIDADES = [
   { id: 'diretrizes', label: 'Diretrizes, PENN informal e horário comercial' },
   { id: 'agendadas', label: 'Tarefas agendadas dos gestores' },
   { id: 'integracoes', label: 'Integrações e canais' },
-  { id: 'atender', label: 'Assumir conversas de atendimento' },
+  { id: 'atender', label: 'Assumir conversas de atendimento e operar leads do Comercial IA' },
+  { id: 'leads_ver', label: 'Comercial IA: ver leads, conversas e relatórios (leitor)' },
+  { id: 'leads_configurar', label: 'Comercial IA: configurar o agente, a base e os canais (administrador)' },
   { id: 'equipe', label: 'Equipe: convidar, mudar perfil e remover pessoas' },
   { id: 'auditoria', label: 'Auditoria, exportação de dados e LGPD' },
 ];
@@ -40,7 +42,7 @@ export const normalizarPerfil = (role) => ANTIGOS[role] || role;
 
 export const PADRAO = {
   superior: [...IDS],
-  responsavel: ['conversar', 'aprovar', 'tarefas', 'financeiro', 'atender'],
+  responsavel: ['conversar', 'aprovar', 'tarefas', 'financeiro', 'atender', 'leads_ver'],
   colaborador: ['conversar'],
 };
 

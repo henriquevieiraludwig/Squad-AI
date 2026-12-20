@@ -130,6 +130,7 @@ export async function startPlatform() {
       get: (p) => call('GET', p),
       post: (p, b = {}) => call('POST', p, b),
       put: (p, b = {}) => call('PUT', p, b),
+      patch: (p, b = {}) => call('PATCH', p, b),
       del: (p, b) => call('DELETE', p, b),
       get cookie() {
         return cookie;
