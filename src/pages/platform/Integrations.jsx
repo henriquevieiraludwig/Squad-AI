@@ -201,7 +201,7 @@ export default function Integrations({ user, notify, refreshSummary }) {
     <>
       <PageHead
         title="Integrações"
-        lede="Conecte as plataformas da empresa. Depois, em cada agente, escolha quais ações ele pode executar e quais precisam de aprovação."
+        lede="Contas da empresa (por exemplo o canal do Comercial IA e o bot do Telegram). Cada pessoa conecta as próprias contas de WhatsApp, Google e Microsoft em Minha conta > Conexões, e as ações dos gestores saem da conta de quem pediu."
       />
 
       {oauthDone && (
@@ -301,7 +301,7 @@ export default function Integrations({ user, notify, refreshSummary }) {
                   <Link to="/app/fundacao" className={`btn btn-sm ${src ? 'btn-secondary' : 'btn-primary'}`}>
                     {src ? 'Ler um mês' : 'Conectar na Fundação'}
                   </Link>
-                  {src && can(user, 'dados') && (
+                  {src && user.role === 'owner' && (
                     <button
                       type="button"
                       className="btn btn-sm btn-secondary"
@@ -325,6 +325,8 @@ export default function Integrations({ user, notify, refreshSummary }) {
           );
         })}
       </ul>
+
+      {can(user, 'integracoes') && !DEMO && <ConexoesDaEquipe notify={notify} />}
 
       {connecting && (
         <TokenDialog
@@ -553,7 +555,8 @@ function ChannelSetup({ p, agents, onRoute, notify }) {
   );
 }
 
-function TokenDialog({ provider, onClose, onConnected }) {
+// endpoint: conta da empresa (/integrations/:id) ou a conta da própria pessoa (/conexoes/:id).
+export function TokenDialog({ provider, onClose, onConnected, endpoint = `/integrations/${provider.id}` }) {
   const ref = useRef(null);
   const [values, setValues] = useState(() => Object.fromEntries(provider.fields.map((f) => [f.key, ''])));
   const [fields, setFields] = useState({});
@@ -573,7 +576,7 @@ function TokenDialog({ provider, onClose, onConnected }) {
     setSaving(true);
     setError('');
     try {
-      const res = await api(`/integrations/${provider.id}`, { method: 'POST', body: values });
+      const res = await api(endpoint, { method: 'POST', body: values });
       onConnected(res);
     } catch (err) {
       setError(err.message);
@@ -634,5 +637,62 @@ function TokenDialog({ provider, onClose, onConnected }) {
         </div>
       </form>
     </dialog>
+  );
+}
+
+// Conexões pessoais da equipe: quem administra vê que existem (conta mascarada) e pode revogar. Nunca vê credenciais.
+function ConexoesDaEquipe({ notify }) {
+  const [d, setD] = useState(null);
+  const [erro, setErro] = useState('');
+  const carregar = () =>
+    api('/integrations/pessoais')
+      .then(setD)
+      .catch((e) => setErro(e.message));
+  useEffect(() => {
+    carregar();
+  }, []);
+  async function revogar(url, rotulo) {
+    if (!window.confirm(`Revogar ${rotulo}? A pessoa precisará conectar de novo em Minha conta > Conexões.`)) return;
+    try {
+      await api(url, { method: 'DELETE' });
+      notify('Conexão revogada.');
+      carregar();
+    } catch (e) {
+      notify(e.message, 'error');
+    }
+  }
+  const linhas = d ? [...d.conexoes.map((c) => ({ key: `c${c.id}`, pessoa: c.pessoa.nome, servico: c.providerName, conta: c.conta, desde: c.desde, url: `/integrations/pessoais/${c.id}` })), ...d.telegram.map((v) => ({ key: `t${v.id}`, pessoa: v.pessoa.nome, servico: 'Telegram (vínculo com o bot da empresa)', conta: '', desde: v.desde, url: `/integrations/telegram-vinculos/${v.id}` }))] : [];
+  return (
+    <>
+      <h2 className="integration-section-title">Conexões pessoais da equipe</h2>
+      <section className="panel">
+        <p className="muted">Cada pessoa conecta as próprias contas. Aqui você vê quem conectou o quê, com a conta mascarada, e pode revogar (por exemplo, quando alguém sai). Remover a pessoa da equipe apaga as conexões dela.</p>
+        {erro ? (
+          <ErrorState message={erro} onRetry={carregar} />
+        ) : !d ? (
+          <LoadingRows rows={2} />
+        ) : linhas.length === 0 ? (
+          <p className="muted">Ninguém da equipe conectou uma conta pessoal ainda.</p>
+        ) : (
+          <ul className="plist">
+            {linhas.map((l) => (
+              <li key={l.key} className="prow">
+                <div>
+                  <strong>{l.pessoa}</strong>
+                  <span className="muted">
+                    {l.servico}
+                    {l.conta ? ` · ${l.conta}` : ''}
+                    {l.desde ? ` · desde ${formatDate(l.desde)}` : ''}
+                  </span>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => revogar(l.url, `${l.servico} de ${l.pessoa}`)}>
+                  Revogar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
   );
 }

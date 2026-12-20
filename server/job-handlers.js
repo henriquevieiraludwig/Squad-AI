@@ -3,7 +3,7 @@ import { db } from './db.js';
 import { registerJob, enqueue } from './jobs.js';
 import { partnerById } from './brand.js';
 import { sendEmail, emailTemplates } from './email.js';
-import { connectors, credentialsFor } from './connectors/index.js';
+import { connectors, credenciaisDaConversa } from './connectors/index.js';
 import { handleInbound, appendMessage, runAgent, findOrCreateConversation } from './agent/runtime.js';
 import { describeSchedule } from './schedules.js';
 import { toPlainText } from '../shared/format.js';
@@ -88,9 +88,9 @@ export function registerJobHandlers() {
 
   // Mensagem automática para o contato (ex.: resultado de uma aprovação).
   registerJob('aviso_contato', async ({ orgId, conversationId, text }) => {
-    const conv = await db.get('SELECT channel, external_id FROM conversations WHERE id = $1 AND org_id = $2', [conversationId, orgId]);
+    const conv = await db.get('SELECT channel, external_id, integration_id FROM conversations WHERE id = $1 AND org_id = $2', [conversationId, orgId]);
     if (!conv?.external_id || !connectors[conv.channel]?.reply) return;
-    const creds = await credentialsFor(orgId, conv.channel);
+    const creds = await credenciaisDaConversa(orgId, conv);
     await connectors[conv.channel].reply(creds, conv.external_id, text);
     await appendMessage(conversationId, 'assistant', [{ type: 'text', text }], 'sistema');
   });

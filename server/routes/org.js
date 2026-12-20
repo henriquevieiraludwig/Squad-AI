@@ -8,7 +8,7 @@ import { passwordProblem } from './auth.js';
 import { rotuloPerfil, normalizarPerfil, PERFIS } from '../../shared/permissoes.js';
 import { ACTION_BY_ID } from '../../shared/catalog.js';
 import { runAgent, findOrCreateConversation, decideRun, agentToolModes, appendMessage, AgentError } from '../agent/runtime.js';
-import { connectors, credentialsFor, ConnectorError } from '../connectors/index.js';
+import { connectors, credenciaisDaConversa, ConnectorError } from '../connectors/index.js';
 import { extractText, ExtractError, MAX_DOC_CHARS } from '../knowledge.js';
 import { usageReport, usageSummary, assertCanAddAgent, assertCanAddMember, assertKnowledgeRoom, LimitError } from '../usage.js';
 import { createToken, sendTemplate } from './auth.js';
@@ -730,7 +730,7 @@ export function registerOrgRoutes(app) {
     if (!text) return res.status(400).json({ error: 'Escreva a mensagem.' });
     if (c.handled_by !== 'humano') return res.status(409).json({ error: 'Assuma a conversa antes de responder.' });
     if (!connectors[c.channel]?.reply || !c.external_id) return res.status(400).json({ error: 'Este canal não aceita resposta manual.' });
-    const creds = await credentialsFor(req.user.orgId, c.channel);
+    const creds = await credenciaisDaConversa(req.user.orgId, c);
     await connectors[c.channel].reply(creds, c.external_id, text);
     await appendMessage(c.id, 'assistant', [{ type: 'text', text }], 'humano');
     res.json({ ok: true });

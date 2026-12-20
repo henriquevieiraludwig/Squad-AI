@@ -69,7 +69,8 @@ export function registerDashboardRoutes(app) {
     const { ve, numeros } = await recorte(req);
     if (!r || !ve(r)) return res.status(404).json({ error: 'Dashboard não encontrado.' });
     if (!numeros) return res.status(403).json({ error: 'Os números deste painel são vistos por quem tem acesso à área Financeiro.' });
-    const creds = await credentialsFor(req.user.orgId, 'google');
+    // Exporta para o Google da própria pessoa (integrações por pessoa).
+    const creds = await credentialsFor(req.user.orgId, 'google', { pessoaId: req.user.id });
     const out = kind === 'sheets' ? await exportToSheets(creds.access_token, r.spec) : await exportToSlides(creds.access_token, r.spec);
     res.json({ url: out.url });
   }));

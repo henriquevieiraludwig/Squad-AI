@@ -9,6 +9,9 @@ import Select from '../../../components/Select.jsx';
 import { TEMAS, useTema } from '../../../theme.js';
 import PasswordField from '../../../components/PasswordField.jsx';
 import { PEDIDOS_TITULAR } from '../../../../shared/legal.js';
+import { useSearchParams } from 'react-router-dom';
+import { DEMO } from '../../../api.js';
+import { TokenDialog } from '../Integrations.jsx';
 
 const baixar = (nome, dados) => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' }));
@@ -521,6 +524,160 @@ function Aparencia() {
   );
 }
 
+// Minhas conexões (integrações por pessoa): WhatsApp, Google Workspace e Microsoft 365 da própria pessoa, e o vínculo
+// do Telegram dela com o bot da empresa. As ações que os gestores fazem a pedido desta pessoa saem destas contas.
+function Conexoes({ notify }) {
+  const [d, setD] = useState(null);
+  const [erro, setErro] = useState('');
+  const [busy, setBusy] = useState('');
+  const [token, setToken] = useState(null);
+  const [codigo, setCodigo] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const carregar = useCallback(
+    () =>
+      api('/conexoes')
+        .then(setD)
+        .catch((e) => setErro(e.message)),
+    [],
+  );
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+  // Retorno do login externo: ?aba=conexoes&conectado=google ou &erro=...
+  useEffect(() => {
+    if (params.get('aba') !== 'conexoes') return;
+    if (params.get('conectado')) notify('Conta conectada. As ações que os gestores fizerem a seu pedido saem dela.');
+    if (params.get('erro')) notify(params.get('erro'), 'error');
+    document.getElementById('conexoes')?.scrollIntoView();
+    setParams({}, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function conectar(p) {
+    if (p.auth === 'token') return setToken(p);
+    setBusy(p.id);
+    try {
+      const r = await api(`/conexoes/${p.id}/oauth`, { method: 'POST' });
+      window.location.assign(r.url);
+    } catch (e) {
+      notify(e.message, 'error');
+      setBusy('');
+    }
+  }
+  async function desconectar(url, nome) {
+    if (!window.confirm(`Desconectar ${nome}? Os gestores deixam de agir por essa conta a seu pedido.`)) return;
+    setBusy(url);
+    try {
+      await api(url, { method: 'DELETE' });
+      notify(`${nome} desconectado.`);
+      setCodigo(null);
+      await carregar();
+    } catch (e) {
+      notify(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  }
+  async function gerarCodigo() {
+    setBusy('telegram');
+    try {
+      setCodigo(await api('/conexoes/telegram/codigo', { method: 'POST' }));
+    } catch (e) {
+      notify(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  }
+  if (DEMO) return null;
+  return (
+    <section className="panel" id="conexoes">
+      <div className="panel-head">
+        <h2>Conexões</h2>
+      </div>
+      <p className="muted">Conecte as suas contas. Quando você pede algo a um gestor (mandar um e-mail, marcar na agenda, enviar uma mensagem), a ação sai da sua conta e passa pela aprovação de sempre. Ninguém da empresa vê a sua senha nem as suas mensagens; quem administra vê só que a conexão existe e pode revogá-la.</p>
+      {erro ? (
+        <p className="field-error">{erro}</p>
+      ) : !d ? (
+        <p className="muted">Carregando…</p>
+      ) : (
+        <ul className="plist">
+          {d.providers.map((p) => (
+            <li key={p.id} className="prow">
+              <div>
+                <strong>{p.name}</strong>
+                <span className="muted">{p.connected ? `Conectado${p.accountLabel ? ` como ${p.accountLabel}` : ''}${p.connectedAt ? ` · desde ${formatDate(p.connectedAt)}` : ''}` : p.comingSoon ? 'Em breve' : !p.platformReady ? 'Ainda não disponível nesta plataforma' : 'Não conectado'}</span>
+              </div>
+              {p.connected ? (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy === `/conexoes/${p.id}`} onClick={() => desconectar(`/conexoes/${p.id}`, p.name)}>
+                  Desconectar
+                </button>
+              ) : (
+                !p.comingSoon &&
+                p.platformReady && (
+                  <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => conectar(p)}>
+                    Conectar
+                  </button>
+                )
+              )}
+            </li>
+          ))}
+          <li className="prow">
+            <div>
+              <strong>Telegram</strong>
+              <span className="muted">
+                {d.telegram.vinculado
+                  ? `Vinculado ao bot da empresa (${d.telegram.botDaEmpresa})${d.telegram.vinculadoEm ? ` · desde ${formatDate(d.telegram.vinculadoEm)}` : ''}`
+                  : d.telegram.botDaEmpresa
+                    ? `Converse com os gestores pelo bot da empresa (${d.telegram.botDaEmpresa}).`
+                    : 'A empresa ainda não conectou o bot do Telegram.'}
+              </span>
+            </div>
+            {d.telegram.vinculado ? (
+              <button type="button" className="btn btn-secondary btn-sm" disabled={busy === '/conexoes/telegram'} onClick={() => desconectar('/conexoes/telegram', 'o Telegram')}>
+                Desvincular
+              </button>
+            ) : (
+              d.telegram.botDaEmpresa && (
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy === 'telegram'} onClick={gerarCodigo}>
+                  Vincular
+                </button>
+              )
+            )}
+          </li>
+        </ul>
+      )}
+      {codigo && (
+        <div className="alert alert-info" role="status" style={{ marginTop: 12 }}>
+          <span>
+            {codigo.link ? (
+              <>
+                <a href={codigo.link} target="_blank" rel="noreferrer">
+                  Abrir o bot no Telegram
+                </a>{' '}
+                e toque em Começar. Ou envie ao bot:{' '}
+              </>
+            ) : (
+              'Envie ao bot da empresa: '
+            )}
+            <code>{codigo.comando}</code>. Vale por {codigo.validoMinutos} minutos e só uma vez. Depois, recarregue esta página.
+          </span>
+        </div>
+      )}
+      {token && (
+        <TokenDialog
+          provider={token}
+          endpoint={`/conexoes/${token.id}`}
+          onClose={() => setToken(null)}
+          onConnected={async (r) => {
+            setToken(null);
+            notify(`${token.name} conectado como ${r.accountLabel}.${r.warning ? ` ${r.warning}` : ''}`);
+            await carregar();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 export default function Conta({ notify }) {
   const { user, refresh } = useAuth();
   if (!user) return null;
@@ -530,6 +687,7 @@ export default function Conta({ notify }) {
       <Aparencia />
       <TrocarSenha user={user} notify={notify} />
       <DuasEtapas user={user} notify={notify} refresh={refresh} />
+      <Conexoes notify={notify} />
       <Privacidade user={user} notify={notify} />
       <Assinatura user={user} notify={notify} />
       <p className="hint">

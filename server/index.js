@@ -22,6 +22,7 @@ import { registerPlanejamentoRoutes } from './routes/planejamento.js';
 import { registerPlanosRoutes } from './routes/planos.js';
 import { registerCadenciaRoutes } from './routes/cadencia.js';
 import { registerSegurancaRoutes } from './routes/seguranca.js';
+import { registerConexoesRoutes } from './routes/conexoes.js';
 import { registerComercialRoutes } from './routes/comercial.js';
 import { registerPrivacidadeRoutes } from './routes/privacidade.js';
 import { startRetencao } from './retencao.js';
@@ -103,6 +104,7 @@ export function createApp() {
   registerComercialRoutes(app);
   registerEstudioRoutes(app);
   registerOrgRoutes(app);
+  registerConexoesRoutes(app);
   registerIntegrationRoutes(app);
   registerScheduleRoutes(app);
   registerDashboardRoutes(app);

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { db } from '../db.js';
 import { encrypt, decrypt } from '../crypto.js';
 import { oauthConfig, partnerById } from '../brand.js';
-import { ACTION_BY_ID, connectionFor } from '../../shared/catalog.js';
+import { ACTION_BY_ID, connectionFor, aceitaPessoa } from '../../shared/catalog.js';
 import { ConnectorError } from './http.js';
 import * as microsoft from './microsoft.js';
 import * as google from './google.js';
@@ -31,25 +31,35 @@ export function featuresFor(partner) {
   return { google_restricted: Boolean(oauthConfig(partner, 'google').restricted) };
 }
 
+// Escopo de uma conexão: { pessoaId } = conta da pessoa; sem pessoaId = conta da empresa.
+const filtro = (pessoaId) => (pessoaId ? ['user_id = $3', [Number(pessoaId)]] : ['user_id IS NULL', []]);
+
 // Atualiza só as credenciais guardadas (ex.: dados do modelo de abertura do WhatsApp).
-export async function updateCredentials(orgId, providerId, creds) {
-  await db.run('UPDATE integrations SET credentials_enc = $3 WHERE org_id = $1 AND provider = $2', [orgId, providerId, encrypt(creds)]);
+export async function updateCredentials(orgId, providerId, creds, { pessoaId = null } = {}) {
+  const row = await getIntegration(orgId, providerId, { pessoaId });
+  if (row) await db.run('UPDATE integrations SET credentials_enc = $2 WHERE id = $1', [row.id, encrypt(creds)]);
 }
 
-export const getIntegration = (orgId, providerId) => db.get('SELECT * FROM integrations WHERE org_id = $1 AND provider = $2', [orgId, providerId]);
+export function getIntegration(orgId, providerId, { pessoaId = null } = {}) {
+  const [cond, extra] = filtro(pessoaId);
+  return db.get(`SELECT * FROM integrations WHERE org_id = $1 AND provider = $2 AND ${cond}`, [orgId, providerId, ...extra]);
+}
 
-export async function saveIntegration(orgId, providerId, { creds, accountLabel, userId, webhookKey = null, webhookSecret = null }) {
+// userId: quem conectou (connected_by). pessoaId: dono da conexão pessoal (nulo = da empresa).
+export async function saveIntegration(orgId, providerId, { creds, accountLabel, userId, pessoaId = null, webhookKey = null, webhookSecret = null }) {
+  if (pessoaId && !aceitaPessoa(providerId)) throw new ConnectorError('Esta integração é só da empresa.', { status: 400 });
+  const alvo = pessoaId ? '(org_id, provider, user_id) WHERE user_id IS NOT NULL' : '(org_id, provider) WHERE user_id IS NULL';
   await db.run(
-    `INSERT INTO integrations (org_id, provider, account_label, credentials_enc, webhook_key, webhook_secret, connected_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (org_id, provider) DO UPDATE SET
+    `INSERT INTO integrations (org_id, provider, account_label, credentials_enc, webhook_key, webhook_secret, connected_by, user_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT ${alvo} DO UPDATE SET
        account_label = EXCLUDED.account_label,
        credentials_enc = EXCLUDED.credentials_enc,
        webhook_key = EXCLUDED.webhook_key,
        webhook_secret = EXCLUDED.webhook_secret,
        connected_by = EXCLUDED.connected_by,
        created_at = now()`,
-    [orgId, providerId, accountLabel || '', encrypt(creds), webhookKey, webhookSecret, userId ?? null],
+    [orgId, providerId, accountLabel || '', encrypt(creds), webhookKey, webhookSecret, userId ?? null, pessoaId ? Number(pessoaId) : null],
   );
 }
 
@@ -58,13 +68,19 @@ export const newWebhookIds = () => ({
   webhookSecret: randomBytes(24).toString('base64url'),
 });
 
-export async function disconnect(orgId, providerId) {
-  const row = await getIntegration(orgId, providerId);
-  if (!row) return;
-  const c = connectors[providerId];
+export async function disconnect(orgId, providerId, { pessoaId = null } = {}) {
+  const row = await getIntegration(orgId, providerId, { pessoaId });
+  if (!row) return null;
+  await disconnectRow(row);
+  return row;
+}
+
+export async function disconnectRow(row) {
+  const c = connectors[row.provider];
   if (c?.token?.disconnect) await c.token.disconnect(decrypt(row.credentials_enc)).catch(() => {});
   await db.run('DELETE FROM integrations WHERE id = $1', [row.id]);
-  await db.run('DELETE FROM channel_routes WHERE org_id = $1 AND provider = $2', [orgId, providerId]);
+  // A rota do canal é da conta da empresa.
+  if (!row.user_id) await db.run('DELETE FROM channel_routes WHERE org_id = $1 AND provider = $2', [row.org_id, row.provider]);
 }
 
 async function partnerOfOrg(orgId) {
@@ -73,19 +89,38 @@ async function partnerOfOrg(orgId) {
 }
 
 // Devolve credenciais válidas, renovando o token OAuth quando estiver perto de expirar.
-export async function credentialsFor(orgId, providerId) {
-  const row = await getIntegration(orgId, providerId);
-  if (!row) throw new ConnectorError(`A empresa ainda não conectou ${providerId}. Peça para um administrador conectar em Integrações.`);
+// pessoaId: a conta da pessoa (sem cair para a da empresa); sem pessoaId: a conta da empresa.
+export async function credentialsFor(orgId, providerId, { pessoaId = null } = {}) {
+  const row = await getIntegration(orgId, providerId, { pessoaId });
+  if (!row) {
+    const nome = PROVIDER_NOMES[providerId] || providerId;
+    throw new ConnectorError(
+      pessoaId
+        ? `Você ainda não conectou sua conta de ${nome}. Conecte em Minha conta > Conexões e peça de novo.`
+        : `A empresa ainda não conectou ${nome}. Peça para um administrador conectar em Integrações.`,
+      { semConexao: true },
+    );
+  }
+  return credentialsOfRow(row);
+}
+
+export async function credentialsOfRow(row) {
   let creds = decrypt(row.credentials_enc);
-  const oauth = connectors[providerId]?.oauth;
+  const oauth = connectors[row.provider]?.oauth;
   if (oauth?.refresh && creds.expires_at && creds.expires_at - 60_000 < Date.now()) {
-    if (!creds.refresh_token) throw new ConnectorError('A conexão expirou. Conecte a conta de novo em Integrações.', { reconnect: true });
-    const cfg = oauthConfig(await partnerOfOrg(orgId), providerId);
+    if (!creds.refresh_token) throw new ConnectorError('A conexão expirou. Conecte a conta de novo.', { reconnect: true });
+    const cfg = oauthConfig(await partnerOfOrg(row.org_id), row.provider);
     creds = await oauth.refresh(cfg, creds);
     await db.run('UPDATE integrations SET credentials_enc = $1 WHERE id = $2', [encrypt(creds), row.id]);
   }
   return creds;
 }
+
+const PROVIDER_NOMES = { google: 'Google Workspace', microsoft: 'Microsoft 365', whatsapp: 'WhatsApp', telegram: 'Telegram', slack: 'Slack' };
+
+// Conta usada por uma ação: provedor que aceita conta pessoal e há uma pessoa por trás do pedido = conta dela
+// (decisão de 20/12/2026, sem cair para a da empresa). Sem pessoa (ex.: lead no canal da empresa) = conta da empresa.
+export const pessoaDaAcao = (providerId, pessoaId) => (pessoaId && aceitaPessoa(providerId) ? Number(pessoaId) : null);
 
 // Confere os campos obrigatórios e os tipos antes de chamar a plataforma.
 export function validateInput(action, input) {
@@ -102,12 +137,22 @@ export function validateInput(action, input) {
   return null;
 }
 
-export async function executeAction(orgId, actionId, input) {
+export async function executeAction(orgId, actionId, input, { pessoaId = null } = {}) {
   const action = ACTION_BY_ID[actionId];
   if (!action) throw new ConnectorError(`Ação desconhecida: ${actionId}`);
   const providerId = connectionFor(action.provider);
   const impl = connectors[providerId]?.actions?.[actionId];
   if (!impl) throw new ConnectorError(`A ação ${actionId} ainda não tem implementação.`);
-  const creds = await credentialsFor(orgId, providerId);
+  const creds = await credentialsFor(orgId, providerId, { pessoaId: pessoaDaAcao(providerId, pessoaId) });
   return impl({ creds, token: creds.access_token, orgId }, input);
+}
+
+// Credenciais para responder numa conversa: a conexão por onde ela chegou; conversas antigas, a da empresa.
+export async function credenciaisDaConversa(orgId, conv) {
+  if (conv.integration_id) {
+    const row = await db.get('SELECT * FROM integrations WHERE id = $1 AND org_id = $2', [conv.integration_id, orgId]);
+    if (!row) throw new ConnectorError('A conexão por onde esta conversa chegou foi desconectada.');
+    return credentialsOfRow(row);
+  }
+  return credentialsFor(orgId, conv.channel);
 }

@@ -543,3 +543,17 @@ export const MODES = {
   approval: 'Pede aprovação',
   auto: 'Automática',
 };
+
+// Integrações por pessoa (20/12/2026): quem conecta cada provedor.
+// pessoa: cada pessoa conecta a própria conta (as ações dos gestores saem da conta de quem pediu).
+// empresa: conta da empresa, ligada por quem administra as integrações (ex.: canal do Comercial IA, bot do Telegram).
+// O ERP não está aqui: é uma fonte de dados (data_sources) e só o dono conecta.
+export const ESCOPOS = {
+  whatsapp: ['empresa', 'pessoa'],
+  google: ['empresa', 'pessoa'],
+  microsoft: ['empresa', 'pessoa'],
+  telegram: ['empresa'], // a pessoa vincula o próprio chat ao bot da empresa
+  slack: ['empresa'],
+};
+export const PESSOAIS = Object.keys(ESCOPOS).filter((p) => ESCOPOS[p].includes('pessoa'));
+export const aceitaPessoa = (providerId) => PESSOAIS.includes(connectionFor(providerId));

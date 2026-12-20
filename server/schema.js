@@ -1124,4 +1124,30 @@ export const MIGRATIONS = [
   CREATE POLICY com_notas_org ON com_notas USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_config, com_conversas, com_mensagens TO penn_app; GRANT SELECT, INSERT ON com_notas TO penn_app; GRANT USAGE ON SEQUENCE com_conversas_id_seq, com_mensagens_id_seq, com_notas_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 2): %', SQLERRM; END $$;
   `,
+  `
+  -- Integrações por pessoa (20/12/2026). WhatsApp, Google Workspace e Microsoft 365 podem ser da empresa (user_id nulo,
+  -- ex.: o canal do Comercial IA) ou de uma pessoa (user_id). O Telegram é o bot da empresa, e cada pessoa vincula o
+  -- próprio chat a ele (telegram_vinculos). O ERP continua em data_sources, conectado pelo dono.
+  ALTER TABLE integrations ADD COLUMN IF NOT EXISTS user_id INT REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE integrations DROP CONSTRAINT IF EXISTS integrations_org_id_provider_key;
+  CREATE UNIQUE INDEX IF NOT EXISTS integrations_empresa ON integrations (org_id, provider) WHERE user_id IS NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS integrations_pessoa ON integrations (org_id, provider, user_id) WHERE user_id IS NOT NULL;
+  ALTER TABLE oauth_states ADD COLUMN IF NOT EXISTS escopo TEXT NOT NULL DEFAULT 'empresa';
+  ALTER TABLE action_runs ADD COLUMN IF NOT EXISTS requested_by INT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE conversations ADD COLUMN IF NOT EXISTS integration_id INT REFERENCES integrations(id) ON DELETE SET NULL;
+  CREATE TABLE IF NOT EXISTS telegram_vinculos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    chat_id TEXT,
+    codigo_hash TEXT,
+    codigo_expira TIMESTAMPTZ,
+    vinculado_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, user_id)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS telegram_vinculos_chat ON telegram_vinculos (org_id, chat_id) WHERE chat_id IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS telegram_vinculos_codigo ON telegram_vinculos (codigo_hash) WHERE codigo_hash IS NOT NULL;
+  ALTER TABLE telegram_vinculos ENABLE ROW LEVEL SECURITY;
+  `,
 ];

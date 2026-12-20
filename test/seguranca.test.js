@@ -38,6 +38,9 @@ describe('Duas etapas e LGPD (API)', () => {
     assert.match(otpauth, /^otpauth:\/\/totp\//);
     assert.equal((await a.post('/api/auth/2fa/enable', { code: '000000' })).status, 400);
     // Cada código vale uma vez só: ativa com o do passo anterior, entra com o de agora, desativa com o próximo.
+    // Começa no início de um passo de 30 s: a sequência não pode atravessar a virada (o teste falhava ao acaso).
+    const noPasso = Date.now() % 30_000;
+    if (noPasso > 15_000) await new Promise((ok) => setTimeout(ok, 30_000 - noPasso + 200));
     const antes = codigo(secret, Date.now() - 30_000);
     assert.equal((await a.post('/api/auth/2fa/enable', { code: antes })).status, 200);
     assert.equal((await a.get('/api/auth/me')).body.user.twoFactor.enabled, true);

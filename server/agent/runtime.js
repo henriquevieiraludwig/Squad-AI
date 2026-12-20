@@ -1,9 +1,10 @@
 // Execução dos agentes: loop de uso de ferramentas com o Claude, contexto da empresa,
 // permissões por ação, fila de aprovação humana, medição de uso e registro de tudo.
+import { createHash } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { db, json } from '../db.js';
 import { ACTIONS, ACTION_BY_ID, connectionFor } from '../../shared/catalog.js';
-import { executeAction, validateInput, credentialsFor, connectors, featuresFor } from '../connectors/index.js';
+import { executeAction, validateInput, credentialsOfRow, connectors, featuresFor, pessoaDaAcao } from '../connectors/index.js';
 import { partnerById } from '../brand.js';
 import { knowledgeFor } from '../knowledge.js';
 import { fonteDoGestor, skillsDe, isStudioOrg } from '../estudio.js';
@@ -90,19 +91,27 @@ export async function agentToolModes(agentId) {
   );
 }
 
-async function enabledTools(agent, partner, modesAgentId = agent.id) {
+// pessoaId: quem está por trás do pedido. Provedor que aceita conta pessoal usa só a conta dessa pessoa
+// (integrações por pessoa, 20/12/2026); sem pessoa, a conta da empresa. Devolve também os provedores que a
+// pessoa ainda não conectou, para o gestor avisar em vez de dizer que não tem a ferramenta.
+async function enabledTools(agent, partner, modesAgentId = agent.id, pessoaId = null) {
   const [modes, conns] = await Promise.all([
     agentToolModes(modesAgentId),
-    db.all('SELECT provider FROM integrations WHERE org_id = $1', [agent.org_id]),
+    db.all('SELECT provider, user_id FROM integrations WHERE org_id = $1 AND (user_id IS NULL OR user_id = $2)', [agent.org_id, pessoaId || 0]),
   ]);
-  const connected = new Set(conns.map((r) => r.provider));
+  const temConta = (provider) => {
+    const pid = pessoaDaAcao(provider, pessoaId);
+    return conns.some((r) => r.provider === provider && (pid ? r.user_id === pid : r.user_id == null));
+  };
   const features = featuresFor(partner);
+  const candidatas = ACTIONS.filter((a) => modes[a.id] && (!a.requires || features[a.requires]));
+  const faltando = [...new Set(candidatas.map((a) => connectionFor(a.provider)).filter((p) => pessoaDaAcao(p, pessoaId) && !temConta(p)))];
   // Ordem fixa do catálogo: mantém o prefixo estável para o cache de prompt.
-  return ACTIONS.filter((a) => modes[a.id] && connected.has(connectionFor(a.provider)) && (!a.requires || features[a.requires])).map((a) => ({
-    action: a,
-    mode: modes[a.id],
-  }));
+  const tools = candidatas.filter((a) => temConta(connectionFor(a.provider))).map((a) => ({ action: a, mode: modes[a.id] }));
+  return { tools, faltando };
 }
+
+const NOME_PROVEDOR = { google: 'Google Workspace', microsoft: 'Microsoft 365', whatsapp: 'WhatsApp' };
 
 const CHANNEL_NOTES = {
   agendada:
@@ -224,11 +233,11 @@ async function pendingDecisionNote(conversationId) {
 
 // ---------- Registro de ações ----------
 
-async function recordRun({ orgId, agentId, conversationId, actionId, input, status, result, notified = true }) {
+async function recordRun({ orgId, agentId, conversationId, actionId, input, status, result, notified = true, requestedBy = null }) {
   const r = await db.get(
-    `INSERT INTO action_runs (org_id, agent_id, conversation_id, action_id, input, status, result, notified)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [orgId, agentId, conversationId, actionId, json(input), status, result == null ? null : json(result), notified],
+    `INSERT INTO action_runs (org_id, agent_id, conversation_id, action_id, input, status, result, notified, requested_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [orgId, agentId, conversationId, actionId, json(input), status, result == null ? null : json(result), notified, requestedBy],
   );
   return r.id;
 }
@@ -241,7 +250,8 @@ async function runTool(ctx, block, toolsByName) {
   const problem = validateInput(entry.action, block.input);
   if (problem) return { result: { ...base, is_error: true, content: `Entrada inválida: ${problem}` } };
 
-  const common = { orgId: ctx.orgId, agentId: ctx.agentId, conversationId: ctx.conversationId, actionId: entry.action.id, input: block.input };
+  // requestedBy: a pessoa por trás do pedido; a ação sai da conta dela (também depois da aprovação).
+  const common = { orgId: ctx.orgId, agentId: ctx.agentId, conversationId: ctx.conversationId, actionId: entry.action.id, input: block.input, requestedBy: ctx.leitorId || null };
 
   if (entry.mode === 'approval') {
     const id = await recordRun({ ...common, status: 'pendente', notified: false });
@@ -254,7 +264,7 @@ async function runTool(ctx, block, toolsByName) {
   }
 
   try {
-    const output = await executeAction(ctx.orgId, entry.action.id, block.input);
+    const output = await executeAction(ctx.orgId, entry.action.id, block.input, { pessoaId: ctx.leitorId || null });
     const id = await recordRun({ ...common, status: 'executada', result: output });
     if (entry.action.risk === 'write') {
       await audit({ orgId: ctx.orgId, actorType: 'agente', actorId: ctx.agentId, action: 'acao_executada', entity: 'action_run', entityId: id, after: { acao: entry.action.id, entrada: block.input } });
@@ -396,8 +406,9 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
     (await isStudioOrg(orgId)) &&
     Boolean(await db.get("SELECT 1 FROM users WHERE id = $1 AND org_id = $2 AND role = 'owner'", [teamUserId, orgId]));
 
-  const [tools, knowledge, memories, others, skills] = await Promise.all([
-    enabledTools(agent, partner, fonte.toolsAgentId),
+  const pessoaPedido = leitorId || teamUserId || null;
+  const [{ tools, faltando }, knowledge, memories, others, skills] = await Promise.all([
+    enabledTools(agent, partner, fonte.toolsAgentId, pessoaPedido),
     knowledgeFor(fonte.knowledgeOrgId, fonte.knowledgeAgentId, { soTreino: fonte.knowledgeOrgId !== orgId, docsOrgId: orgId }),
     memoriesFor(agentId, contactKey, orgId),
     db.all("SELECT id, name, area, gestor FROM agents WHERE org_id = $1 AND id <> $2 AND status <> 'retirado' ORDER BY id", [orgId, agentId]),
@@ -444,7 +455,10 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   const skillsBlock = skills.length
     ? `Skills que você tem (treinadas pela EC11). Antes de fazer um trabalho que combine com uma delas, carregue as instruções com usar_skill e siga-as:\n${skills.map((k) => `- ${k.name}: ${k.description}`).join('\n')}`
     : '';
-  const context = [baseContext, directivesBlock, horarioBlock, skillsBlock].filter(Boolean).join('\n\n');
+  const contasBlock = faltando.length
+    ? `As ações em ${faltando.map((p) => NOME_PROVEDOR[p] || p).join(', ')} saem da conta pessoal de quem pede, e esta pessoa ainda não conectou a dela. Se ela pedir algo nessas ferramentas, diga que precisa conectar em Minha conta > Conexões; não use a conta de outra pessoa nem da empresa.`
+    : '';
+  const context = [baseContext, directivesBlock, horarioBlock, skillsBlock, contasBlock].filter(Boolean).join('\n\n');
 
   const messages = await loadHistory(conversationId);
   // "content" traz texto + anexos (imagens, PDFs, documentos); sem anexos, é só o texto.
@@ -639,26 +653,58 @@ export function runAgent(args) {
 
 // ---------- Conversas ----------
 
-export async function findOrCreateConversation({ orgId, agentId, channel, externalId = null, contact = '', forceNew = false }) {
+// integrationId: a conexão por onde a conversa chegou (conta da empresa ou de uma pessoa); a resposta sai por ela.
+export async function findOrCreateConversation({ orgId, agentId, channel, externalId = null, contact = '', forceNew = false, integrationId = null }) {
   if (externalId && !forceNew) {
     const existing = await db.get(
-      'SELECT id, agent_id FROM conversations WHERE org_id = $1 AND channel = $2 AND external_id = $3 ORDER BY id DESC LIMIT 1',
-      [orgId, channel, externalId],
+      `SELECT id, agent_id FROM conversations WHERE org_id = $1 AND channel = $2 AND external_id = $3
+         AND ($4::int IS NULL OR integration_id = $4 OR integration_id IS NULL) ORDER BY integration_id NULLS LAST, id DESC LIMIT 1`,
+      [orgId, channel, externalId, integrationId],
     );
-    if (existing && existing.agent_id === agentId) return existing.id;
+    if (existing && existing.agent_id === agentId) {
+      if (integrationId) await db.run('UPDATE conversations SET integration_id = $2 WHERE id = $1 AND integration_id IS NULL', [existing.id, integrationId]);
+      return existing.id;
+    }
   }
   const r = await db.get(
-    'INSERT INTO conversations (org_id, agent_id, channel, external_id, contact_label) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-    [orgId, agentId, channel, externalId, contact],
+    'INSERT INTO conversations (org_id, agent_id, channel, external_id, contact_label, integration_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+    [orgId, agentId, channel, externalId, contact, integrationId],
   );
   return r.id;
 }
 
+// Telegram: a pessoa da equipe vincula o próprio chat ao bot da empresa com o código gerado em Minha conta.
+export async function vincularTelegram(orgId, chatId, codigo) {
+  const hash = createHash('sha256').update(String(codigo)).digest('hex');
+  const v = await db.get('SELECT v.id, v.user_id, u.name FROM telegram_vinculos v JOIN users u ON u.id = v.user_id WHERE v.org_id = $1 AND v.codigo_hash = $2 AND v.codigo_expira > now()', [orgId, hash]);
+  if (!v) return { ok: false, texto: 'Código inválido ou vencido. Gere outro em Minha conta > Conexões, no PENN.' };
+  await db.tx(async (t) => {
+    await t.run('UPDATE telegram_vinculos SET chat_id = NULL, vinculado_em = NULL WHERE org_id = $1 AND chat_id = $2', [orgId, String(chatId)]);
+    await t.run('UPDATE telegram_vinculos SET chat_id = $2, vinculado_em = now(), codigo_hash = NULL, codigo_expira = NULL WHERE id = $1', [v.id, String(chatId)]);
+  });
+  await audit({ orgId, actorType: 'pessoa', actorId: v.user_id, action: 'vinculou o Telegram', entity: 'telegram_vinculo', entityId: v.id });
+  return { ok: true, userId: v.user_id, texto: `Pronto, ${v.name.split(' ')[0]}: este Telegram está ligado à sua conta no PENN. Pode conversar com os gestores por aqui, com as mesmas permissões que você tem na plataforma.` };
+}
+
 // Mensagem que chegou por um canal (Telegram, WhatsApp). Roda pela fila de tarefas.
+// A resposta sai pela mesma conexão (da empresa ou da pessoa) por onde a mensagem chegou.
 export async function handleInbound(integration, provider, { externalId, contact, text }) {
-  const route = await db.get('SELECT agent_id FROM channel_routes WHERE org_id = $1 AND provider = $2', [integration.org_id, provider]);
+  const orgId = integration.org_id;
+  const creds = await credentialsOfRow(integration);
+  let pessoaId = null;
+  if (provider === 'telegram' && !integration.user_id) {
+    const m = /^\/start\s+([A-Za-z0-9_-]{6,64})\s*$/.exec(String(text || '').trim());
+    if (m) {
+      const r = await vincularTelegram(orgId, externalId, m[1]);
+      await connectors.telegram.reply(creds, externalId, r.texto);
+      return;
+    }
+    const v = await db.get('SELECT v.user_id FROM telegram_vinculos v JOIN users u ON u.id = v.user_id AND u.org_id = v.org_id WHERE v.org_id = $1 AND v.chat_id = $2', [orgId, String(externalId)]);
+    pessoaId = v?.user_id || null;
+  }
+  const route = await db.get('SELECT agent_id FROM channel_routes WHERE org_id = $1 AND provider = $2', [orgId, provider]);
   if (!route) return; // nenhum agente atende este canal ainda
-  const conversationId = await findOrCreateConversation({ orgId: integration.org_id, agentId: route.agent_id, channel: provider, externalId, contact });
+  const conversationId = await findOrCreateConversation({ orgId, agentId: route.agent_id, channel: provider, externalId, contact, integrationId: integration.id });
   const conv = await db.get('SELECT handled_by FROM conversations WHERE id = $1', [conversationId]);
 
   // Uma pessoa da equipe assumiu: só registra a mensagem, o agente não responde.
@@ -667,10 +713,10 @@ export async function handleInbound(integration, provider, { externalId, contact
     return;
   }
 
-  const creds = await credentialsFor(integration.org_id, provider);
   let reply;
   try {
-    ({ reply } = await runAgent({ orgId: integration.org_id, agentId: route.agent_id, conversationId, text }));
+    // Chat vinculado: quem fala é a pessoa da equipe, com as permissões dela (e as ações saem da conta dela).
+    ({ reply } = await runAgent({ orgId, agentId: route.agent_id, conversationId, text, ...(pessoaId ? { actorUserId: pessoaId } : {}) }));
   } catch (err) {
     console.error(`[${provider}] falha ao responder:`, err.message);
     await appendMessage(conversationId, 'user', text, 'contato');
@@ -700,7 +746,7 @@ export async function decideRun({ orgId, runId, userId, approve, note = '' }) {
   let result = null;
   if (approve) {
     try {
-      result = await executeAction(orgId, run.action_id, run.input);
+      result = await executeAction(orgId, run.action_id, run.input, { pessoaId: run.requested_by || null });
       status = 'executada';
     } catch (err) {
       status = 'erro';

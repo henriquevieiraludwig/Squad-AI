@@ -127,6 +127,8 @@ export function registerDadosRoutes(app) {
     if (!name) throw new DadosError('Dê um nome à fonte de dados.');
     if (!(port in PORTAS)) throw new DadosError('Escolha a porta: API do ERP, planilha padronizada ou PDF.');
     if (port === 'api') {
+      // O ERP é a fonte da verdade da empresa: só o dono conecta (decisão de 20/12/2026).
+      if (req.user.role !== 'owner') throw new DadosError('Só o dono da empresa conecta o ERP.', 403);
       const erp = clean(req.body?.erp, 10).toLowerCase();
       const def = ERPS[erp];
       if (!def) throw new DadosError('Escolha o ERP.');
@@ -169,6 +171,7 @@ export function registerDadosRoutes(app) {
     const s = await db.get('SELECT * FROM data_sources WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!s) throw new DadosError('Fonte não encontrada.', 404);
     if (s.port !== 'api' || !s.credentials_enc) throw new DadosError('Esta fonte não está conectada a um ERP.');
+    if (req.user.role !== 'owner') throw new DadosError('Só o dono da empresa desconecta o ERP.', 403);
     await db.run("UPDATE data_sources SET credentials_enc = NULL, status = 'pendente', approved_by = NULL, approved_at = NULL WHERE id = $1 AND org_id = $2", [s.id, req.user.orgId]);
     await audit({ ...actor(req), action: `desconectou o ERP ${s.system}`, entity: 'fonte', entityId: s.id, before: { status: s.status, connected: true }, after: { status: 'pendente', connected: false } });
     res.json({ ok: true });

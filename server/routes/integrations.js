@@ -10,6 +10,7 @@ import { decrypt } from '../crypto.js';
 import { enqueue } from '../jobs.js';
 import { h } from './org.js';
 import { appendMessage } from '../agent/runtime.js';
+import { audit } from '../audit.js';
 
 const redirectUri = (provider) => `${PUBLIC_URL}/api/oauth/callback/${provider}`;
 const OAUTH_STATE_TTL_MIN = 10;
@@ -30,7 +31,7 @@ const isComingSoon = (id) => Boolean(PROVIDER_BY_ID[id]?.emBreve) || (Boolean(PR
 export function registerIntegrationRoutes(app) {
   app.get('/api/integrations', requireOrg(), h(async (req, res) => {
     const [rows, routeRows, agents] = await Promise.all([
-      db.all('SELECT * FROM integrations WHERE org_id = $1', [req.user.orgId]),
+      db.all('SELECT * FROM integrations WHERE org_id = $1 AND user_id IS NULL', [req.user.orgId]),
       db.all('SELECT provider, agent_id FROM channel_routes WHERE org_id = $1', [req.user.orgId]),
       db.all('SELECT id, name, area FROM agents WHERE org_id = $1 ORDER BY name', [req.user.orgId]),
     ]);
@@ -118,7 +119,8 @@ export function registerIntegrationRoutes(app) {
       `DELETE FROM oauth_states WHERE state = $1 AND provider = $2 AND created_at > now() - interval '${OAUTH_STATE_TTL_MIN} minutes' RETURNING *`,
       [String(state || ''), provider],
     );
-    const back = (origin, params) => res.redirect(`${origin}/app/integracoes?${new URLSearchParams(params)}`);
+    // Conexão pessoal volta para Minha conta > Conexões; a da empresa, para Integrações.
+    const back = (origin, params) => res.redirect(`${origin}${row?.escopo === 'pessoa' ? '/app/conta' : '/app/integracoes'}?${new URLSearchParams({ ...params, ...(row?.escopo === 'pessoa' ? { aba: 'conexoes' } : {}) })}`);
     if (!row) return back(PUBLIC_URL, { erro: 'O pedido de conexão expirou. Clique em Conectar de novo.' });
     if (error) return back(row.return_origin, { erro: `A conexão foi cancelada: ${error_description || error}` });
     try {
@@ -127,7 +129,11 @@ export function registerIntegrationRoutes(app) {
       const oauth = connectors[provider].oauth;
       const creds = await oauth.exchange(cfg, String(code), redirectUri(provider));
       const accountLabel = await oauth.accountLabel(creds);
-      await saveIntegration(row.org_id, provider, { creds, accountLabel, userId: row.user_id });
+      const pessoal = row.escopo === 'pessoa';
+      // A pessoa precisa continuar na empresa entre o clique e o retorno do login.
+      if (!(await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [row.user_id, row.org_id]))) throw new Error('Sua conta não está mais nesta empresa.');
+      await saveIntegration(row.org_id, provider, { creds, accountLabel, userId: row.user_id, pessoaId: pessoal ? row.user_id : null });
+      await audit({ orgId: row.org_id, actorType: 'pessoa', actorId: row.user_id, action: pessoal ? `conectou a própria conta de ${PROVIDER_BY_ID[provider]?.name || provider}` : `conectou ${PROVIDER_BY_ID[provider]?.name || provider} da empresa`, entity: 'integracao', after: { provider, escopo: pessoal ? 'pessoa' : 'empresa' } });
       back(row.return_origin, { conectado: provider });
     } catch (err) {
       console.error(err);
@@ -152,11 +158,13 @@ export function registerIntegrationRoutes(app) {
     const ids = newWebhookIds();
     const { creds, accountLabel, warning } = await tokenImpl.connect(fields, { integrationKey: ids.webhookKey, webhookSecret: ids.webhookSecret });
     await saveIntegration(req.user.orgId, provider, { creds, accountLabel, userId: req.user.id, ...ids });
+    await audit({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, action: `conectou ${PROVIDER_BY_ID[provider]?.name || provider} da empresa`, entity: 'integracao', after: { provider, escopo: 'empresa' } });
     res.status(201).json({ ok: true, accountLabel, warning: warning || null });
   }));
 
   app.delete('/api/integrations/:provider', requireOrg('integracoes'), h(async (req, res) => {
-    await disconnect(req.user.orgId, req.params.provider);
+    const row = await disconnect(req.user.orgId, req.params.provider);
+    if (row) await audit({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, action: `desconectou ${PROVIDER_BY_ID[row.provider]?.name || row.provider} da empresa`, entity: 'integracao', entityId: row.id, before: { provider: row.provider, escopo: 'empresa' } });
     res.json({ ok: true });
   }));
 
