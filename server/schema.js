@@ -1206,4 +1206,57 @@ export const MIGRATIONS = [
   DO $$ BEGIN GRANT USAGE ON SCHEMA extensions TO penn_app; EXCEPTION WHEN others THEN NULL; END $$;
   ALTER TABLE com_kb_trechos ADD COLUMN IF NOT EXISTS embedding_modelo TEXT;
   `,
+  `
+  -- Comercial IA, fase 3.3: lacunas (perguntas sem trecho que responda) e avaliação da busca (casos com a resposta
+  -- esperada e o resultado de cada rodada). A pergunta da lacuna é guardada sem dado pessoal (mascarado).
+  CREATE TABLE IF NOT EXISTS com_kb_lacunas (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    chave TEXT NOT NULL,
+    pergunta TEXT NOT NULL,
+    origem TEXT NOT NULL DEFAULT 'teste' CHECK (origem IN ('teste', 'conversa')),
+    conversa_id INT,
+    ocorrencias INT NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta', 'resolvida', 'ignorada')),
+    documento_id INT,
+    resolvida_por INT REFERENCES users(id) ON DELETE SET NULL,
+    resolvida_em TIMESTAMPTZ,
+    primeira_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ultima_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, chave)
+  );
+  CREATE TABLE IF NOT EXISTS com_kb_avaliacao_casos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    pergunta TEXT NOT NULL,
+    documento_id INT,
+    trecho_esperado TEXT,
+    sem_resposta BOOLEAN NOT NULL DEFAULT false,
+    criado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (sem_resposta OR documento_id IS NOT NULL OR trecho_esperado IS NOT NULL)
+  );
+  CREATE TABLE IF NOT EXISTS com_kb_avaliacoes (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    modo TEXT NOT NULL,
+    total INT NOT NULL,
+    acertos_top1 INT NOT NULL,
+    acertos_top3 INT NOT NULL,
+    mrr NUMERIC(6, 4) NOT NULL,
+    evidencia_certa INT NOT NULL,
+    com_resposta INT NOT NULL DEFAULT 0,
+    sem_resposta INT NOT NULL DEFAULT 0,
+    detalhes JSONB NOT NULL DEFAULT '[]',
+    executada_por INT REFERENCES users(id) ON DELETE SET NULL,
+    executada_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE com_kb_lacunas ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_kb_avaliacao_casos ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_kb_avaliacoes ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_kb_lacunas_org ON com_kb_lacunas USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_kb_avaliacao_casos_org ON com_kb_avaliacao_casos USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_kb_avaliacoes_org ON com_kb_avaliacoes USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_kb_lacunas TO penn_app; GRANT SELECT, INSERT, DELETE ON com_kb_avaliacao_casos TO penn_app; GRANT SELECT, INSERT ON com_kb_avaliacoes TO penn_app; GRANT USAGE ON SEQUENCE com_kb_lacunas_id_seq, com_kb_avaliacao_casos_id_seq, com_kb_avaliacoes_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 3.3): %', SQLERRM; END $$;
+  `,
 ];

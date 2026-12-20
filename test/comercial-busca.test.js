@@ -142,6 +142,66 @@ describe('Comercial IA: busca na base de conhecimento', () => {
     assert.ok((await buscar(A, 'Posso parcelar?')).resultados.every((x) => x.documentoId !== id));
   });
 
+  it('lacunas: pergunta sem evidência vira lacuna (sem dado pessoal), conta repetição e resolve com FAQ em rascunho', async () => {
+    const r = await buscar(A, 'Vocês consertam bicicleta? Meu zap é 11 98765-4321');
+    assert.equal(r.evidencia, false);
+    assert.ok(r.lacunaId);
+    await buscar(A, 'voces consertam bicicleta? meu zap e 11 98765-4321');
+    assert.equal((await buscar(A, 'entrega em Campinas')).lacunaId, null); // com evidência não vira lacuna
+    const lista = await A.c.get('/api/comercial/conhecimento/lacunas');
+    const l = lista.body.lacunas.find((x) => /zap/.test(x.pergunta));
+    assert.ok(l);
+    assert.ok(lista.body.lacunas.some((x) => x.pergunta === 'horário da loja')); // rascunho não responde: lacuna
+    assert.equal(l.ocorrencias, 2);
+    assert.doesNotMatch(l.pergunta, /98765/);
+    assert.ok((await B.c.get('/api/comercial/conhecimento/lacunas')).body.lacunas.every((x) => x.id !== l.id && !/zap/.test(x.pergunta)));
+    assert.equal((await B.c.post(`/api/comercial/conhecimento/lacunas/${l.id}`, { resposta: 'x' })).status, 404);
+    const res = await A.c.post(`/api/comercial/conhecimento/lacunas/${l.id}`, { pergunta: 'Vocês consertam bicicleta?', resposta: 'Não, só vendemos móveis.' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.documento.status, 'rascunho');
+    assert.equal((await A.c.post(`/api/comercial/conhecimento/lacunas/${l.id}`, { ignorar: true })).status, 409);
+    const resolvidas = (await A.c.get('/api/comercial/conhecimento/lacunas?status=resolvida')).body.lacunas;
+    assert.equal(resolvidas[0].documentoStatus, 'rascunho');
+    await A.c.post(`/api/comercial/conhecimento/${res.body.documento.id}/aprovar`, {});
+    await P.drainJobs();
+    assert.equal((await buscar(A, 'Vocês consertam bicicleta?')).evidencia, true);
+    // Ignorada volta a abrir se a pergunta se repetir.
+    await buscar(A, 'Fazem instalação de ar-condicionado?');
+    const nova = (await A.c.get('/api/comercial/conhecimento/lacunas')).body.lacunas.find((x) => /instala/.test(x.pergunta));
+    assert.equal((await A.c.post(`/api/comercial/conhecimento/lacunas/${nova.id}`, { ignorar: true })).status, 200);
+    await buscar(A, 'Fazem instalação de ar condicionado?');
+    assert.ok((await A.c.get('/api/comercial/conhecimento/lacunas')).body.lacunas.some((x) => x.id === nova.id));
+  });
+
+  it('avaliação: casos com resposta esperada e sem resposta; resultado gravado e auditado; sem lacuna nova', async () => {
+    assert.equal((await A.c.post('/api/comercial/conhecimento/avaliacao/executar', {})).status, 400);
+    const pag = (await P.db.get("SELECT id FROM com_kb_documentos WHERE org_id = $1 AND titulo = 'Pagamento'", [A.orgId])).id;
+    await A.c.post(`/api/comercial/conhecimento/${pag}/aprovar`, {});
+    await P.drainJobs();
+    assert.equal((await A.c.post('/api/comercial/conhecimento/avaliacao/casos', { pergunta: 'Qual o prazo de entrega em Campinas?', trechoEsperado: 'Campinas leva até 5 dias' })).status, 201);
+    assert.equal((await A.c.post('/api/comercial/conhecimento/avaliacao/casos', { pergunta: 'Posso parcelar?', documentoId: pag })).status, 201);
+    assert.equal((await A.c.post('/api/comercial/conhecimento/avaliacao/casos', { pergunta: 'Vocês fazem tatuagem?', semResposta: true })).status, 201);
+    assert.equal((await A.c.post('/api/comercial/conhecimento/avaliacao/casos', { pergunta: 'Sem gabarito' })).status, 400);
+    const docB = (await P.db.get('SELECT id FROM com_kb_documentos WHERE org_id = $1 LIMIT 1', [B.orgId])).id;
+    assert.equal((await A.c.post('/api/comercial/conhecimento/avaliacao/casos', { pergunta: 'x?', documentoId: docB })).status, 400);
+    const lacunasAntes = (await P.db.get('SELECT COUNT(*)::int AS n FROM com_kb_lacunas WHERE org_id = $1', [A.orgId])).n;
+    const r = await A.c.post('/api/comercial/conhecimento/avaliacao/executar', {});
+    assert.equal(r.status, 201);
+    const a = r.body.avaliacao;
+    assert.equal(a.modo, 'hibrida');
+    assert.equal(a.total, 3);
+    assert.equal(a.acertosTop1, 2);
+    assert.equal(a.mrr, 1);
+    assert.equal(a.evidenciaCerta, 3);
+    assert.equal((await P.db.get('SELECT COUNT(*)::int AS n FROM com_kb_lacunas WHERE org_id = $1', [A.orgId])).n, lacunasAntes);
+    const g = await A.c.get('/api/comercial/conhecimento/avaliacao');
+    assert.equal(g.body.casos.length, 3);
+    assert.equal(g.body.rodadas[0].acertosTop3, 2);
+    assert.equal(g.body.rodadas[0].executadaPor, 'Dona');
+    assert.equal((await B.c.get('/api/comercial/conhecimento/avaliacao')).body.rodadas.length, 0);
+    assert.equal((await P.db.get("SELECT COUNT(*)::int AS n FROM audit_log WHERE org_id = $1 AND action = 'comercial.kb_avaliacao'", [A.orgId])).n, 1);
+  });
+
   it('Voyage fora do ar: a busca cai para palavras e avisa; a indexação fica para a nova tentativa', async () => {
     falhar = true;
     const r = await buscar(A, 'entrega em Campinas');

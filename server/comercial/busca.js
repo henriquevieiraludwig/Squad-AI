@@ -3,7 +3,8 @@
 // isolamento por linha de comOrg. Indexação dos trechos (vetores) feita pela fila, sem duplicar.
 import { comOrg, registrarUso } from './banco.js';
 import { gerarEmbeddings, embeddingsDisponiveis, vetorSql, EmbeddingError } from './embeddings.js';
-import { normalizarBusca } from '../../domain/conhecimento.js';
+import { normalizarBusca, chaveDaPergunta, mascararDadosPessoais } from '../../domain/conhecimento.js';
+import { limparTextoEntrada } from '../../domain/comercial.js';
 
 const RRF_K = 60;
 const CANDIDATOS = 20;
@@ -51,7 +52,7 @@ export async function indexarDocumento(orgId, documentoId, versao) {
 }
 
 // Busca híbrida. Devolve os trechos aprovados mais relevantes e se há evidência suficiente para responder.
-export async function buscarConhecimento(orgId, pergunta, { limite = 5 } = {}) {
+export async function buscarConhecimento(orgId, pergunta, { limite = 5, lacuna = null } = {}) {
   const consulta = normalizarBusca(pergunta).slice(0, 1000).trim();
   if (!consulta) return { modo: 'palavra', resultados: [], evidencia: false };
   let vetor = null;
@@ -123,6 +124,24 @@ export async function buscarConhecimento(orgId, pergunta, { limite = 5 } = {}) {
     const melhorSim = Math.max(0, ...porSentido.map((r) => Number(r.sim)));
     const melhorCobertura = Math.max(0, ...cobertura.values());
     const evidencia = melhorCobertura >= COBERTURA_MINIMA || melhorSim >= LIMIAR_SIMILARIDADE;
-    return { modo, aviso, resultados, evidencia };
+    const lacunaId = !evidencia && lacuna ? await registrarLacuna(t, orgId, pergunta, lacuna) : null;
+    return { modo, aviso, resultados, evidencia, lacunaId };
   });
+}
+
+// Pergunta sem evidência na base vira lacuna (uma por pergunta, contando as repetições). Reabre se foi ignorada antes.
+export async function registrarLacuna(t, orgId, pergunta, { origem = 'teste', conversaId = null } = {}) {
+  const texto = mascararDadosPessoais(limparTextoEntrada(pergunta, 500));
+  const chave = chaveDaPergunta(texto);
+  if (!chave) return null;
+  const r = await t.get(
+    `INSERT INTO com_kb_lacunas (org_id, chave, pergunta, origem, conversa_id) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (org_id, chave) DO UPDATE SET ocorrencias = com_kb_lacunas.ocorrencias + 1, ultima_em = now(),
+       origem = CASE WHEN EXCLUDED.origem = 'conversa' THEN 'conversa' ELSE com_kb_lacunas.origem END,
+       conversa_id = COALESCE(EXCLUDED.conversa_id, com_kb_lacunas.conversa_id),
+       status = CASE WHEN com_kb_lacunas.status = 'ignorada' THEN 'aberta' ELSE com_kb_lacunas.status END
+     RETURNING id`,
+    [orgId, chave, texto, origem === 'conversa' ? 'conversa' : 'teste', conversaId],
+  );
+  return r.id;
 }

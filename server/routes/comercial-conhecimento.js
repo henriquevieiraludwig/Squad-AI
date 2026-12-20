@@ -9,6 +9,7 @@ import { audit } from '../audit.js';
 import { comOrg } from '../comercial/banco.js';
 import { enqueue } from '../jobs.js';
 import { buscarConhecimento, colunaVetor } from '../comercial/busca.js';
+import { executarAvaliacao, MAX_CASOS } from '../comercial/avaliacao.js';
 import { embeddingsDisponiveis } from '../comercial/embeddings.js';
 import { prepararConteudo, criarDocumento, recortar, hashDe, ConhecimentoError } from '../comercial/conhecimento.js';
 import { limparTextoEntrada } from '../../domain/comercial.js';
@@ -89,7 +90,7 @@ export function registerComercialConhecimentoRoutes(app) {
   app.post(`${base}/buscar`, requireOrg(), naArea, exigeVer, h(async (req, res) => {
     const pergunta = limparTextoEntrada(req.body?.pergunta, 1000);
     if (!pergunta) return res.status(400).json({ error: 'Escreva uma pergunta.' });
-    res.json(await buscarConhecimento(req.user.orgId, pergunta, { limite: 5 }));
+    res.json(await buscarConhecimento(req.user.orgId, pergunta, { limite: 5, lacuna: { origem: 'teste' } }));
   }));
 
   // Gera os vetores que faltam (ex.: depois de configurar a chave da Voyage). Idempotente.
@@ -103,6 +104,107 @@ export function registerComercialConhecimentoRoutes(app) {
     if (docs === null) return res.status(409).json({ error: 'O banco não tem a extensão pgvector. A busca por palavras funciona normalmente.' });
     for (const d of docs) await enqueue('comercial_kb_indexar', { orgId, documentoId: d.id, versao: d.versao });
     res.json({ documentos: docs.length });
+  }));
+
+  // ---------- Lacunas ----------
+  app.get(`${base}/lacunas`, requireOrg(), naArea, exigeVer, h(async (req, res) => {
+    const status = ['aberta', 'resolvida', 'ignorada'].includes(req.query.status) ? req.query.status : 'aberta';
+    const orgId = req.user.orgId;
+    const rows = await comOrg(orgId, (t) =>
+      t.all(
+        `SELECT l.id, l.pergunta, l.origem, l.ocorrencias, l.status, l.documento_id, l.primeira_em, l.ultima_em, l.resolvida_em, d.status AS documento_status
+           FROM com_kb_lacunas l LEFT JOIN com_kb_documentos d ON d.id = l.documento_id
+          WHERE l.org_id = $1 AND l.status = $2 ORDER BY l.ocorrencias DESC, l.ultima_em DESC LIMIT 200`,
+        [orgId, status],
+      ),
+    );
+    res.json({
+      lacunas: rows.map((l) => ({ id: l.id, pergunta: l.pergunta, origem: l.origem, ocorrencias: l.ocorrencias, status: l.status, documentoId: l.documento_id, documentoStatus: l.documento_status ?? null, primeiraEm: l.primeira_em, ultimaEm: l.ultima_em, resolvidaEm: l.resolvida_em })),
+      podeEditar: can(req.user, 'leads_configurar'),
+    });
+  }));
+
+  // Resolver: vira pergunta frequente em rascunho (precisa de aprovação). Ou ignorar (volta se a pergunta se repetir).
+  app.post(`${base}/lacunas/:id`, requireOrg('leads_configurar'), naArea, comErro(async (req, res) => {
+    const id = idDe(req.params.id);
+    if (!id) return res.status(404).json({ error: 'Lacuna não encontrada.' });
+    const orgId = req.user.orgId;
+    const ignorar = req.body?.ignorar === true;
+    const r = await comOrg(orgId, async (t) => {
+      const l = await t.get("SELECT id, pergunta, status FROM com_kb_lacunas WHERE id = $1", [id]);
+      if (!l) return null;
+      if (l.status !== 'aberta') throw new ConhecimentoError('Esta lacuna já foi tratada.', 409);
+      if (ignorar) {
+        await t.run("UPDATE com_kb_lacunas SET status = 'ignorada', resolvida_por = $2, resolvida_em = now() WHERE id = $1", [id, req.user.id]);
+        return { l, ignorada: true };
+      }
+      const pergunta = limparTextoEntrada(req.body?.pergunta, 500) || l.pergunta;
+      const c = await prepararConteudo({ tipo: 'faq', pergunta, resposta: req.body?.resposta });
+      const doc = await criarDocumento(t, orgId, req.user.id, c);
+      await t.run("UPDATE com_kb_lacunas SET status = 'resolvida', documento_id = $2, resolvida_por = $3, resolvida_em = now() WHERE id = $1", [id, doc.id, req.user.id]);
+      return { l, doc, c };
+    });
+    if (!r) return res.status(404).json({ error: 'Lacuna não encontrada.' });
+    if (r.ignorada) {
+      await audit({ ...ator(req), action: 'comercial.kb_lacuna_ignorada', entity: 'com_kb_lacuna', entityId: id, after: { pergunta: r.l.pergunta } });
+      return res.json({ lacuna: { id, status: 'ignorada' } });
+    }
+    await audit({ ...ator(req), action: 'comercial.kb_incluido', entity: 'com_kb_documento', entityId: r.doc.id, after: { tipo: 'faq', titulo: r.c.titulo, chars: r.c.texto.length, trechos: r.doc.trechos, alertas: r.doc.alertas, lacuna: id } });
+    if (embeddingsDisponiveis()) await enqueue('comercial_kb_indexar', { orgId, documentoId: r.doc.id, versao: 1 });
+    res.status(201).json({ lacuna: { id, status: 'resolvida' }, documento: { id: r.doc.id, status: 'rascunho', alertas: alertasPublicos(r.doc.alertas) } });
+  }));
+
+  // ---------- Avaliação da busca ----------
+  app.get(`${base}/avaliacao`, requireOrg(), naArea, exigeVer, h(async (req, res) => {
+    const orgId = req.user.orgId;
+    const r = await comOrg(orgId, async (t) => ({
+      casos: await t.all(
+        `SELECT c.id, c.pergunta, c.documento_id, c.trecho_esperado, c.sem_resposta, d.titulo AS documento_titulo
+           FROM com_kb_avaliacao_casos c LEFT JOIN com_kb_documentos d ON d.id = c.documento_id WHERE c.org_id = $1 ORDER BY c.id`,
+        [orgId],
+      ),
+      rodadas: await t.all('SELECT id, modo, total, acertos_top1, acertos_top3, mrr, evidencia_certa, com_resposta, sem_resposta, executada_por, executada_em FROM com_kb_avaliacoes WHERE org_id = $1 ORDER BY id DESC LIMIT 10', [orgId]),
+    }));
+    const n = await nomes(r.rodadas.map((x) => x.executada_por));
+    res.json({
+      casos: r.casos.map((c) => ({ id: c.id, pergunta: c.pergunta, documentoId: c.documento_id, documentoTitulo: c.documento_titulo ?? null, trechoEsperado: c.trecho_esperado, semResposta: c.sem_resposta })),
+      rodadas: r.rodadas.map((x) => ({ id: x.id, modo: x.modo, total: x.total, acertosTop1: x.acertos_top1, acertosTop3: x.acertos_top3, mrr: Number(x.mrr), evidenciaCerta: x.evidencia_certa, comResposta: x.com_resposta, semResposta: x.sem_resposta, executadaPor: n.get(x.executada_por) ?? null, executadaEm: x.executada_em })),
+      maxCasos: MAX_CASOS,
+      podeEditar: can(req.user, 'leads_configurar'),
+    });
+  }));
+
+  app.post(`${base}/avaliacao/casos`, requireOrg('leads_configurar'), naArea, comErro(async (req, res) => {
+    const orgId = req.user.orgId;
+    const b = req.body || {};
+    const pergunta = limparTextoEntrada(b.pergunta, 500);
+    const semResposta = b.semResposta === true;
+    const trecho = semResposta ? null : limparTextoEntrada(b.trechoEsperado, 300) || null;
+    const documentoId = semResposta ? null : b.documentoId ? idDe(b.documentoId) : null;
+    if (!pergunta) throw new ConhecimentoError('Escreva a pergunta do caso.');
+    if (!semResposta && !trecho && !documentoId) throw new ConhecimentoError('Diga onde está a resposta (conteúdo ou trecho esperado) ou marque que a base não deve ter resposta.');
+    const c = await comOrg(orgId, async (t) => {
+      const total = await t.get('SELECT COUNT(*)::int AS n FROM com_kb_avaliacao_casos WHERE org_id = $1', [orgId]);
+      if (total.n >= MAX_CASOS) throw new ConhecimentoError(`O limite é de ${MAX_CASOS} casos por empresa.`);
+      if (documentoId && !(await t.get('SELECT 1 FROM com_kb_documentos WHERE id = $1', [documentoId]))) throw new ConhecimentoError('Conteúdo esperado não encontrado.');
+      return t.get('INSERT INTO com_kb_avaliacao_casos (org_id, pergunta, documento_id, trecho_esperado, sem_resposta, criado_por) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id', [orgId, pergunta, documentoId, trecho, semResposta, req.user.id]);
+    });
+    res.status(201).json({ caso: { id: c.id } });
+  }));
+
+  app.delete(`${base}/avaliacao/casos/:id`, requireOrg('leads_configurar'), naArea, h(async (req, res) => {
+    const id = idDe(req.params.id);
+    const orgId = req.user.orgId;
+    const r = id ? await comOrg(orgId, (t) => t.get('DELETE FROM com_kb_avaliacao_casos WHERE id = $1 RETURNING id', [id])) : null;
+    if (!r) return res.status(404).json({ error: 'Caso não encontrado.' });
+    res.json({ ok: true });
+  }));
+
+  app.post(`${base}/avaliacao/executar`, requireOrg('leads_configurar'), naArea, h(async (req, res) => {
+    const r = await executarAvaliacao(req.user.orgId, req.user.id);
+    if (!r) return res.status(400).json({ error: 'Cadastre ao menos um caso antes de avaliar.' });
+    await audit({ ...ator(req), action: 'comercial.kb_avaliacao', entity: 'com_kb_avaliacao', entityId: r.id, after: { modo: r.modo, total: r.total, acertosTop1: r.acertosTop1, acertosTop3: r.acertosTop3, mrr: r.mrr, evidenciaCerta: r.evidenciaCerta } });
+    res.status(201).json({ avaliacao: r });
   }));
 
   app.get(`${base}/:id`, requireOrg(), naArea, exigeVer, h(async (req, res) => {

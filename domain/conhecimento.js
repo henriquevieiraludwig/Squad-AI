@@ -172,3 +172,43 @@ export function ipPrivado(ip) {
     /^::(\d|[a-f])/.test(s) // ::x (compatível com IPv4 e reservados)
   );
 }
+
+// ---------- Lacunas e avaliação ----------
+
+// Dado pessoal fora da pergunta guardada como lacuna (dado pessoal mínimo): e-mail, telefone, CPF, CNPJ, CEP.
+export function mascararDadosPessoais(texto) {
+  return String(texto ?? '')
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[e-mail]')
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '[cnpj]')
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[cpf]')
+    .replace(/(\+?55\s?)?(\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}\b/g, '[telefone]')
+    .replace(/\b\d{5}-?\d{3}\b/g, '[cep]');
+}
+
+// Mesma pergunta escrita de outro jeito (caixa, acento, pontuação, espaços) cai na mesma lacuna.
+export const chaveDaPergunta = (p) => normalizarBusca(p).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+// Um resultado atende o caso se é do documento esperado ou contém o trecho esperado (sem acento e caixa).
+export function posicaoEsperada(caso, resultados) {
+  const alvo = caso.trechoEsperado ? normalizarBusca(caso.trechoEsperado).replace(/\s+/g, ' ').trim() : null;
+  const i = resultados.findIndex((r) => (caso.documentoId && r.documentoId === caso.documentoId) || (alvo && normalizarBusca(r.texto).replace(/\s+/g, ' ').includes(alvo)));
+  return i < 0 ? null : i + 1;
+}
+
+// Métricas da rodada. Casos "sem resposta" medem se a busca reconhece que não há evidência (vira lacuna, não chute).
+export function metricasAvaliacao(linhas) {
+  const comResposta = linhas.filter((l) => !l.semResposta);
+  const semResposta = linhas.filter((l) => l.semResposta);
+  const top = (k) => comResposta.filter((l) => l.posicao && l.posicao <= k).length;
+  const mrr = comResposta.length ? comResposta.reduce((s, l) => s + (l.posicao ? 1 / l.posicao : 0), 0) / comResposta.length : 0;
+  const evidenciaCerta = linhas.filter((l) => (l.semResposta ? !l.evidencia : l.evidencia)).length;
+  return {
+    total: linhas.length,
+    comResposta: comResposta.length,
+    semResposta: semResposta.length,
+    acertosTop1: top(1),
+    acertosTop3: top(3),
+    mrr: Number(mrr.toFixed(4)),
+    evidenciaCerta,
+  };
+}
