@@ -985,4 +985,71 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS cancellation_requests_org ON cancellation_requests (org_id, status);
   ALTER TABLE cancellation_requests ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Gestor Comercial IA, fase 1 (20/12/2026). Isolamento imposto pelo banco: o código do módulo só lê e grava estas
+  -- tabelas dentro de comOrg() (server/comercial/banco.js), que troca para o papel penn_app (sem BYPASSRLS) e fixa
+  -- app.org_id na transação. As políticas comparam org_id com app.org_id; sem empresa fixada, nada aparece.
+  -- Modelo de dados provisório: será conferido com a especificação técnica quando ela chegar.
+  DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'penn_app') THEN CREATE ROLE penn_app NOLOGIN NOBYPASSRLS; END IF; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app nao criado: %', SQLERRM; END $$;
+  DO $$ BEGIN EXECUTE format('GRANT penn_app TO %I', current_user); EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app nao concedido: %', SQLERRM; END $$;
+  CREATE TABLE IF NOT EXISTS com_contatos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    canal TEXT NOT NULL CHECK (canal IN ('whatsapp', 'email')),
+    endereco TEXT NOT NULL,
+    nome TEXT NOT NULL DEFAULT '',
+    opt_in_em TIMESTAMPTZ,
+    opt_out_em TIMESTAMPTZ,
+    retencao_ate DATE,
+    anonimizado_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, canal, endereco),
+    UNIQUE (org_id, id)
+  );
+  CREATE TABLE IF NOT EXISTS com_leads (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    contato_id INT NOT NULL,
+    etapa TEXT NOT NULL DEFAULT 'novo' CHECK (etapa IN ('novo', 'em_qualificacao', 'qualificado', 'reuniao_agendada', 'com_pessoa', 'descartado', 'encerrado')),
+    qualificacao JSONB NOT NULL DEFAULT '{}',
+    responsavel_id INT REFERENCES users(id) ON DELETE SET NULL,
+    origem TEXT NOT NULL DEFAULT '',
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, id),
+    FOREIGN KEY (org_id, contato_id) REFERENCES com_contatos (org_id, id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS com_leads_contato ON com_leads (org_id, contato_id);
+  CREATE TABLE IF NOT EXISTS com_consentimentos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    contato_id INT NOT NULL,
+    tipo TEXT NOT NULL CHECK (tipo IN ('opt_in', 'opt_out')),
+    origem TEXT NOT NULL,
+    ator_id INT REFERENCES users(id) ON DELETE SET NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (org_id, contato_id) REFERENCES com_contatos (org_id, id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS com_consentimentos_contato ON com_consentimentos (org_id, contato_id);
+  CREATE TABLE IF NOT EXISTS com_usage_events (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL,
+    quantidade INT NOT NULL DEFAULT 1 CHECK (quantidade >= 0),
+    custo_micros BIGINT NOT NULL DEFAULT 0 CHECK (custo_micros >= 0),
+    referencia TEXT NOT NULL DEFAULT '',
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS com_usage_org ON com_usage_events (org_id, criado_em);
+  ALTER TABLE com_contatos ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_leads ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_consentimentos ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_usage_events ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_contatos_org ON com_contatos USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_leads_org ON com_leads USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_consentimentos_org ON com_consentimentos USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_usage_org ON com_usage_events USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT USAGE ON SCHEMA public TO penn_app; GRANT SELECT, INSERT, UPDATE, DELETE ON com_contatos, com_leads TO penn_app; GRANT SELECT, INSERT ON com_consentimentos, com_usage_events TO penn_app; GRANT USAGE ON SEQUENCE com_contatos_id_seq, com_leads_id_seq, com_consentimentos_id_seq, com_usage_events_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes: %', SQLERRM; END $$;
+  `,
 ];
