@@ -2,6 +2,7 @@
 import { db } from './db.js';
 import { registerJob, enqueue } from './jobs.js';
 import { processarMensagem } from './comercial/entrada.js';
+import { avisarHandoff } from './comercial/orquestrador.js';
 import { lerEmails } from './comercial/email.js';
 import { indexarDocumento } from './comercial/busca.js';
 import { partnerById } from './brand.js';
@@ -100,6 +101,10 @@ export function registerJobHandlers() {
 
   registerJob('comercial_mensagem', async ({ orgId, mensagemId }) => {
     await processarMensagem(orgId, mensagemId);
+  });
+
+  registerJob('comercial_aviso_handoff', async (p) => {
+    await avisarHandoff(p);
   });
 
   registerJob('comercial_kb_indexar', async ({ orgId, documentoId, versao }) => {

@@ -99,6 +99,13 @@ export async function emailTemplates(partner) {
       cta: 'Revisar aprovações',
       url: `${base}/app/aprovacoes`,
     }),
+    comercial_handoff: ({ orgName, motivo, conversaId }) => ({
+      subject: `Comercial IA: uma conversa precisa de uma pessoa em ${orgName}`,
+      title: 'Conversa passada para a equipe',
+      intro: `O agente comercial passou uma conversa para a equipe. Motivo: ${motivo}. O resumo está na conversa, como nota interna.`,
+      cta: 'Abrir a conversa',
+      url: `${base}/app/comercial/c/${conversaId}`,
+    }),
     lead: ({ name, email, company, message, interest }) => ({
       subject: `Novo contato pelo site: ${name}${company ? ` (${company})` : ''} · ${interest}`,
       title: `Novo contato: ${name}`,

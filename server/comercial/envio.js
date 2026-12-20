@@ -23,9 +23,12 @@ export class EnvioError extends Error {
 const MAX = { whatsapp: 4096, email: 20000 };
 
 // Decide se pode sair. Puro sobre os dados lidos (testado via enviarMensagem).
-function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHora, agora }) {
+// Exceção única ao opt-out: a frase do agente que confirma o pedido de parar, até 48 horas depois do pedido.
+const CONFIRMA_OPT_OUT_MS = 48 * 3600 * 1000;
+function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHora, agora, confirmaOptOut }) {
   if (contato.anonimizado_em) return 'Contato anonimizado: não recebe mensagens.';
-  if (contato.opt_out_em) return 'O contato pediu para não receber mensagens (opt-out).';
+  const confirmacao = confirmaOptOut && autor === 'agente' && !template && contato.opt_out_em && agora - new Date(contato.opt_out_em) < CONFIRMA_OPT_OUT_MS;
+  if (contato.opt_out_em && !confirmacao) return 'O contato pediu para não receber mensagens (opt-out).';
   if (conversa.canal === 'whatsapp' && !cfg.whatsapp_ativo) return 'O WhatsApp está desligado no Comercial.';
   if (conversa.canal === 'email' && !cfg.email_ativo) return 'O e-mail está desligado no Comercial.';
   if (autor === 'agente' && cfg.modo === 'sombra') return 'Modo sombra: o agente não envia mensagens.';
@@ -44,8 +47,10 @@ function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHo
 }
 
 // autor: 'pessoa' | 'agente' | 'sistema'. template: { nome, parametros } (só WhatsApp).
+// rascunhoId: envia um rascunho do agente aprovado por uma pessoa (autorUserId = quem aprovou); a linha do rascunho
+// vira a mensagem enviada. confirmaOptOut: a confirmação do agente a um pedido de parar (ver bloqueio).
 // Devolve { id, status: 'enviada' | 'bloqueada' | 'falhou', motivo }.
-export async function enviarMensagem(orgId, conversaId, { autor, autorUserId = null, texto = '', template = null, agora = new Date() }) {
+export async function enviarMensagem(orgId, conversaId, { autor, autorUserId = null, texto = '', template = null, agora = new Date(), rascunhoId = null, confirmaOptOut = false, meta = {} }) {
   const limpo = String(texto ?? '').replace(/\r\n?/g, '\n').trim();
   const fase1 = await comOrg(orgId, async (t) => {
     const conversa = await t.get('SELECT * FROM com_conversas WHERE id = $1', [conversaId]);
@@ -55,20 +60,32 @@ export async function enviarMensagem(orgId, conversaId, { autor, autorUserId = n
     const { n } = await t.get(
       "SELECT COUNT(*)::int AS n FROM com_mensagens WHERE direcao = 'saida' AND status IN ('pendente', 'enviada') AND criado_em > now() - interval '1 hour'",
     );
-    const motivo = bloqueio({ contato, conversa, cfg, autor, texto: limpo, template, enviadasNaHora: n, agora });
+    const motivo = bloqueio({ contato, conversa, cfg, autor, texto: limpo, template, enviadasNaHora: n, agora, confirmaOptOut });
     const tpl = template && conversa.canal === 'whatsapp' && !motivo ? conferirTemplate(cfg.templates, template.nome, template.parametros || []).template : null;
     const registro = tpl ? `[Modelo ${tpl.nome}] ${(template.parametros || []).join(' | ')}` : limpo;
-    const m = await t.get(
-      `INSERT INTO com_mensagens (org_id, conversa_id, direcao, autor, autor_user_id, provedor, tipo, texto, meta, status, motivo)
-       VALUES ($1, $2, 'saida', $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [orgId, conversaId, autor, autorUserId, conversa.canal === 'email' ? 'microsoft' : 'whatsapp', tpl ? 'template' : conversa.canal === 'email' ? 'email' : 'texto', registro.slice(0, 20000), JSON.stringify(tpl ? { template: tpl.nome } : {}), motivo ? 'bloqueada' : 'pendente', motivo],
-    );
+    const metaFinal = JSON.stringify({ ...meta, ...(tpl ? { template: tpl.nome } : {}) });
+    let m;
+    if (rascunhoId) {
+      m = await t.get(
+        `UPDATE com_mensagens SET texto = $3, status = $4, motivo = $5, autor_user_id = $6, meta = meta || $7::jsonb, criado_em = now()
+          WHERE id = $1 AND conversa_id = $2 AND status = 'rascunho' AND autor = 'agente' RETURNING id`,
+        [rascunhoId, conversaId, registro.slice(0, 20000), motivo ? 'bloqueada' : 'pendente', motivo, autorUserId, metaFinal],
+      );
+      if (!m) return { rascunhoTratado: true };
+    } else {
+      m = await t.get(
+        `INSERT INTO com_mensagens (org_id, conversa_id, direcao, autor, autor_user_id, provedor, tipo, texto, meta, status, motivo)
+         VALUES ($1, $2, 'saida', $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [orgId, conversaId, autor, autorUserId, conversa.canal === 'email' ? 'microsoft' : 'whatsapp', tpl ? 'template' : conversa.canal === 'email' ? 'email' : 'texto', registro.slice(0, 20000), metaFinal, motivo ? 'bloqueada' : 'pendente', motivo],
+      );
+    }
     if (!motivo) await t.run('UPDATE com_conversas SET ultima_mensagem_em = now(), nao_lidas = 0 WHERE id = $1', [conversaId]);
     // Para responder no mesmo fio do e-mail: a última mensagem recebida (id do Graph).
     const ultimaEntrada = conversa.canal === 'email' ? await t.get("SELECT meta FROM com_mensagens WHERE conversa_id = $1 AND direcao = 'entrada' ORDER BY id DESC LIMIT 1", [conversaId]) : null;
     return { id: m.id, motivo, conversa, contato, tpl, ultimaEntrada };
   });
   if (!fase1) throw new EnvioError('Conversa não encontrada.', 404);
+  if (fase1.rascunhoTratado) throw new EnvioError('Este rascunho já foi aprovado ou descartado.', 409);
   if (fase1.motivo) return { id: fase1.id, status: 'bloqueada', motivo: fase1.motivo };
 
   let provedorMsgId = null;

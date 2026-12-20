@@ -1271,4 +1271,44 @@ export const MIGRATIONS = [
   ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_tipo TEXT;
   ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_em TIMESTAMPTZ;
   `,
+  `
+  -- Gestor Comercial IA, fase 4.3 (20/12/2026): orquestrador do agente. Rascunho (modo com aprovação) e descarte
+  -- viram estados da mensagem; a conversa guarda o handoff, a pausa do agente, o custo acumulado do modelo, os
+  -- horários ofertados e uma trava de processamento. Cada resposta do agente tem registro completo da execução.
+  ALTER TABLE com_mensagens DROP CONSTRAINT IF EXISTS com_mensagens_status_check;
+  ALTER TABLE com_mensagens ADD CONSTRAINT com_mensagens_status_check CHECK (status IN ('recebida', 'processada', 'pendente', 'enviada', 'falhou', 'bloqueada', 'rascunho', 'descartada'));
+  CREATE INDEX IF NOT EXISTS com_mensagens_rascunhos ON com_mensagens (org_id, conversa_id) WHERE status = 'rascunho';
+  ALTER TABLE com_conversas ADD COLUMN IF NOT EXISTS handoff JSONB;
+  ALTER TABLE com_conversas ADD COLUMN IF NOT EXISTS agente_pausado BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE com_conversas ADD COLUMN IF NOT EXISTS agente_custo_usd NUMERIC(12, 6) NOT NULL DEFAULT 0;
+  ALTER TABLE com_conversas ADD COLUMN IF NOT EXISTS horarios_ofertados JSONB NOT NULL DEFAULT '[]';
+  ALTER TABLE com_conversas ADD COLUMN IF NOT EXISTS processando_ate TIMESTAMPTZ;
+  CREATE TABLE IF NOT EXISTS com_agente_execucoes (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    conversa_id INT NOT NULL,
+    mensagem_id INT,
+    prompt_versao TEXT,
+    prompt_sha TEXT,
+    modelo TEXT,
+    chamadas JSONB NOT NULL DEFAULT '[]',
+    bruto TEXT,
+    saida JSONB,
+    validacao JSONB,
+    falha JSONB,
+    decisao TEXT NOT NULL,
+    motivo TEXT,
+    passos INT NOT NULL DEFAULT 0,
+    uso JSONB NOT NULL DEFAULT '{}',
+    custo_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    duracao_ms INT NOT NULL DEFAULT 0,
+    resposta_id INT,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (org_id, conversa_id) REFERENCES com_conversas (org_id, id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS com_agente_execucoes_conversa ON com_agente_execucoes (org_id, conversa_id, id);
+  ALTER TABLE com_agente_execucoes ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_agente_execucoes_org ON com_agente_execucoes USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT SELECT, INSERT ON com_agente_execucoes TO penn_app; GRANT USAGE ON SEQUENCE com_agente_execucoes_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 4.3): %', SQLERRM; END $$;
+  `,
 ];

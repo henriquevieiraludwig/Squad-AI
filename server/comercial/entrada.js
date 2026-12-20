@@ -68,25 +68,14 @@ export async function registrarEntrada(orgId, e) {
   if (r.optOut) {
     await audit({ orgId, actorType: 'sistema', actorId: null, action: 'comercial.opt_out', entity: 'com_contato', entityId: r.contatoId, after: { origem: `pedido do contato (${e.canal})`, endereco: mascararEndereco(e.canal, endereco) } });
   } else {
-    // Só depois de gravado: o processamento (modo sombra hoje; o agente na fase 4) roda na fila.
+    // Só depois de gravado: o processamento (orquestrador do agente) roda na fila.
     await enqueue('comercial_mensagem', { orgId, mensagemId: r.mensagemId });
   }
   return r;
 }
 
-// Processa uma mensagem recebida. Idempotente: só age sobre mensagem ainda 'recebida'.
-// Até a fase 4 o agente não responde: em qualquer modo a mensagem fica registrada para a equipe (modo sombra).
-export async function processarMensagem(orgId, mensagemId) {
-  return comOrg(orgId, async (t) => {
-    const cfg = await configDe(t, orgId);
-    const m = await t.get(
-      `UPDATE com_mensagens SET status = 'processada', motivo = $2
-        WHERE id = $1 AND status = 'recebida' AND direcao = 'entrada' RETURNING id, conversa_id`,
-      [mensagemId, cfg.modo === 'sombra' ? 'modo sombra' : 'agente ainda não disponível'],
-    );
-    return { processada: Boolean(m) };
-  });
-}
+// O processamento de cada mensagem (regras, agente, rascunho ou handoff) é do orquestrador.
+export { processarMensagem } from './orquestrador.js';
 
 // Falha de entrega avisada pela Meta depois do envio.
 export async function marcarFalhaEnvio(orgId, provedor, provedorMsgId, motivo) {

@@ -140,7 +140,8 @@ export function registerComercialCaixaRoutes(app) {
         `SELECT c.id, c.canal, c.estado, c.responsavel_id, c.assunto, c.nao_lidas, c.ultima_mensagem_em, c.ultima_entrada_em,
                 k.id AS contato_id, k.nome, k.endereco, k.opt_out_em, l.id AS lead_id, l.etapa,
                 (SELECT texto FROM com_mensagens m WHERE m.conversa_id = c.id ORDER BY m.id DESC LIMIT 1) AS ultimo_texto,
-                (SELECT direcao FROM com_mensagens m WHERE m.conversa_id = c.id ORDER BY m.id DESC LIMIT 1) AS ultima_direcao
+                (SELECT direcao FROM com_mensagens m WHERE m.conversa_id = c.id ORDER BY m.id DESC LIMIT 1) AS ultima_direcao,
+                (SELECT COUNT(*)::int FROM com_mensagens m WHERE m.conversa_id = c.id AND m.status = 'rascunho') AS rascunhos
            FROM com_conversas c
            JOIN com_contatos k ON k.id = c.contato_id
            LEFT JOIN LATERAL (SELECT id, etapa FROM com_leads WHERE contato_id = k.id ORDER BY id DESC LIMIT 1) l ON true
@@ -149,8 +150,9 @@ export function registerComercialCaixaRoutes(app) {
             AND ($3::int IS NULL OR ($3 = 0 AND c.responsavel_id IS NULL) OR c.responsavel_id = $3)
             AND ($4 = '%%' OR k.nome ILIKE $4 OR k.endereco ILIKE $4 OR c.assunto ILIKE $4)
             AND ($5::boolean IS NOT TRUE OR c.nao_lidas > 0)
+            AND ($6::boolean IS NOT TRUE OR EXISTS (SELECT 1 FROM com_mensagens m WHERE m.conversa_id = c.id AND m.status = 'rascunho'))
           ORDER BY c.ultima_mensagem_em DESC LIMIT 200`,
-        [estado, canal, resp, like, q.naoLidas === '1' ? true : null],
+        [estado, canal, resp, like, q.naoLidas === '1' ? true : null, q.rascunhos === '1' ? true : null],
       ),
     );
     res.json({
@@ -161,6 +163,7 @@ export function registerComercialCaixaRoutes(app) {
         responsavelId: r.responsavel_id,
         assunto: r.assunto,
         naoLidas: r.nao_lidas,
+        rascunhos: r.rascunhos,
         ultimaMensagemEm: r.ultima_mensagem_em,
         janela: r.canal === 'whatsapp' ? janelaWhatsApp(r.ultima_entrada_em) : null,
         contato: { id: r.contato_id, nome: r.nome, endereco: endereco(req, r.canal, r.endereco), optOut: Boolean(r.opt_out_em) },
@@ -190,7 +193,7 @@ export function registerComercialCaixaRoutes(app) {
     if (!r) return res.status(404).json({ error: 'Conversa não encontrada.' });
     const { c, k, lead, msgs, notas, cfg } = r;
     res.json({
-      conversa: { id: c.id, canal: c.canal, estado: c.estado, responsavelId: c.responsavel_id, assunto: c.assunto, criadoEm: c.criado_em },
+      conversa: { id: c.id, canal: c.canal, estado: c.estado, responsavelId: c.responsavel_id, assunto: c.assunto, criadoEm: c.criado_em, handoff: c.handoff || null, agentePausado: c.agente_pausado, agenteCustoUsd: Number(c.agente_custo_usd) || 0 },
       contato: { id: k.id, nome: k.nome, endereco: endereco(req, c.canal, k.endereco), optOut: Boolean(k.opt_out_em), optOutEm: k.opt_out_em, optInEm: k.opt_in_em },
       lead: lead ? { id: lead.id, etapa: lead.etapa, origem: lead.origem } : null,
       janela: c.canal === 'whatsapp' ? janelaWhatsApp(c.ultima_entrada_em) : null,
@@ -202,6 +205,8 @@ export function registerComercialCaixaRoutes(app) {
         tipo: m.tipo,
         texto: m.texto,
         conteudoOculto: Boolean(m.meta?.conteudoOculto),
+        // Resposta do agente: ação, fontes, pedido de revisão e o registro da execução.
+        agente: m.autor === 'agente' ? { acao: m.meta?.acao || null, fontes: m.meta?.fontes || [], revisao: Boolean(m.meta?.revisao), execucaoId: m.meta?.execucaoId || null, encerrar: Boolean(m.meta?.encerrar), confirmaOptOut: Boolean(m.meta?.confirmaOptOut), agendamento: m.meta?.agendamento || null, aprovadoPor: m.meta?.aprovadoPor || null, editado: Boolean(m.meta?.editado) } : null,
         status: m.status,
         motivo: m.motivo,
         em: m.recebida_em || m.criado_em,
@@ -234,12 +239,14 @@ export function registerComercialCaixaRoutes(app) {
     // Quem respondeu passa a ser o responsável, se ninguém era.
     // Resposta manual: a conversa passa a estar com uma pessoa (o agente não responde nela) e ganha responsável se não tinha.
     if (r.status === 'enviada') {
-      await comOrg(orgId, (t) =>
-        t.run(
+      await comOrg(orgId, async (t) => {
+        await t.run(
           "UPDATE com_conversas SET responsavel_id = COALESCE(responsavel_id, $2), estado = CASE WHEN estado = 'aberta' THEN 'com_pessoa' ELSE estado END WHERE id = $1",
           [id, req.user.id],
-        ),
-      );
+        );
+        // A equipe respondeu: rascunho pendente do agente perde a validade.
+        await t.run("UPDATE com_mensagens SET status = 'descartada', motivo = 'a equipe respondeu manualmente' WHERE conversa_id = $1 AND status = 'rascunho'", [id]);
+      });
     }
     await audit({ ...ator(req), action: `comercial.mensagem_${r.status}`, entity: 'com_mensagem', entityId: r.id, after: { conversa: id, modelo: template?.nome, motivo: r.motivo || undefined } });
     res.status(r.status === 'enviada' ? 201 : 422).json(r.status === 'enviada' ? r : { ...r, error: r.motivo });
@@ -260,22 +267,79 @@ export function registerComercialCaixaRoutes(app) {
       if (b.responsavelId !== null && !(rid && (await db.get('SELECT 1 FROM users WHERE id = $1 AND org_id = $2', [rid, orgId])))) return res.status(400).json({ error: 'Responsável não encontrado nesta empresa.' });
       mudar.responsavel_id = rid;
     }
+    if (b.agentePausado !== undefined) mudar.agente_pausado = b.agentePausado === true;
     if (!Object.keys(mudar).length) return res.status(400).json({ error: 'Nada para alterar.' });
     const r = id && (await comOrg(orgId, async (t) => {
-      const antes = await t.get('SELECT estado, responsavel_id, contato_id, canal FROM com_conversas WHERE id = $1', [id]);
+      const antes = await t.get('SELECT estado, responsavel_id, contato_id, canal, agente_pausado FROM com_conversas WHERE id = $1', [id]);
       if (!antes) return null;
       if (mudar.estado && mudar.estado !== 'encerrada' && antes.estado === 'encerrada') {
         const outra = await t.get("SELECT id FROM com_conversas WHERE contato_id = $1 AND canal = $2 AND estado <> 'encerrada' AND id <> $3", [antes.contato_id, antes.canal, id]);
         if (outra) return { conflito: outra.id };
       }
-      const sets = Object.keys(mudar).map((k, i) => `${k} = $${i + 2}`).join(', ');
-      await t.run(`UPDATE com_conversas SET ${sets} WHERE id = $1`, [id, ...Object.values(mudar)]);
-      return { antes: { estado: antes.estado, responsavelId: antes.responsavel_id } };
+      const sets = Object.keys(mudar).map((k, i) => `${k} = $${i + 2}`);
+      // Devolver ao agente (com_pessoa -> aberta) encerra o handoff.
+      if (mudar.estado === 'aberta' && antes.estado !== 'aberta') sets.push('handoff = NULL');
+      await t.run(`UPDATE com_conversas SET ${sets.join(', ')} WHERE id = $1`, [id, ...Object.values(mudar)]);
+      return { antes: { estado: antes.estado, responsavelId: antes.responsavel_id, agentePausado: antes.agente_pausado } };
     }));
     if (!r) return res.status(404).json({ error: 'Conversa não encontrada.' });
     if (r.conflito) return res.status(409).json({ error: 'Este contato já tem outra conversa aberta neste canal.', id: r.conflito });
-    await audit({ ...ator(req), action: 'comercial.conversa_atualizada', entity: 'com_conversa', entityId: id, before: r.antes, after: { estado: mudar.estado, responsavelId: mudar.responsavel_id } });
+    await audit({ ...ator(req), action: 'comercial.conversa_atualizada', entity: 'com_conversa', entityId: id, before: r.antes, after: { estado: mudar.estado, responsavelId: mudar.responsavel_id, agentePausado: mudar.agente_pausado } });
     res.json({ ok: true });
+  }));
+
+  // Rascunho do agente (modo com aprovação): uma pessoa aprova (pode editar antes) e o envio passa pelas regras de
+  // envio (opt-out, janela, limite). Quem aprova fica registrado; o agente nunca aprova a própria resposta.
+  app.post('/api/comercial/conversas/:id/rascunhos/:mid/aprovar', requireOrg('atender'), naArea, h(async (req, res) => {
+    const orgId = req.user.orgId;
+    const id = idDe(req.params.id);
+    const mid = idDe(req.params.mid);
+    const rasc = id && mid && (await comOrg(orgId, (t) => t.get("SELECT id, texto, meta FROM com_mensagens WHERE id = $1 AND conversa_id = $2 AND autor = 'agente' AND status = 'rascunho'", [mid, id])));
+    if (!rasc) return res.status(404).json({ error: 'Rascunho não encontrado ou já tratado.' });
+    const editado = typeof req.body?.texto === 'string' && req.body.texto.trim() !== rasc.texto.trim();
+    const texto = editado ? String(req.body.texto) : rasc.texto;
+    let r;
+    try {
+      r = await enviarMensagem(orgId, id, { autor: 'agente', autorUserId: req.user.id, texto, rascunhoId: mid, confirmaOptOut: Boolean(rasc.meta?.confirmaOptOut), meta: { aprovadoPor: req.user.id, editado } });
+    } catch (err) {
+      if (err instanceof EnvioError) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
+    if (r.status === 'enviada') {
+      await comOrg(orgId, async (t) => {
+        await t.run('UPDATE com_conversas SET responsavel_id = COALESCE(responsavel_id, $2) WHERE id = $1', [id, req.user.id]);
+        if (rasc.meta?.encerrar) await t.run("UPDATE com_conversas SET estado = 'encerrada' WHERE id = $1", [id]);
+      });
+    }
+    await audit({ ...ator(req), action: 'comercial.rascunho_aprovado', entity: 'com_mensagem', entityId: mid, before: editado ? { texto: rasc.texto } : null, after: { conversa: id, status: r.status, editado, execucao: rasc.meta?.execucaoId || null, motivo: r.motivo || undefined } });
+    res.status(r.status === 'enviada' ? 200 : 422).json(r.status === 'enviada' ? r : { ...r, error: r.motivo });
+  }));
+
+  app.post('/api/comercial/conversas/:id/rascunhos/:mid/descartar', requireOrg('atender'), naArea, h(async (req, res) => {
+    const orgId = req.user.orgId;
+    const id = idDe(req.params.id);
+    const mid = idDe(req.params.mid);
+    const motivo = limparTextoEntrada(req.body?.motivo, 300) || 'descartado pela equipe';
+    const r = id && mid && (await comOrg(orgId, (t) => t.get("UPDATE com_mensagens SET status = 'descartada', motivo = $3, autor_user_id = $4 WHERE id = $1 AND conversa_id = $2 AND autor = 'agente' AND status = 'rascunho' RETURNING id, meta", [mid, id, motivo, req.user.id])));
+    if (!r) return res.status(404).json({ error: 'Rascunho não encontrado ou já tratado.' });
+    await audit({ ...ator(req), action: 'comercial.rascunho_descartado', entity: 'com_mensagem', entityId: mid, after: { conversa: id, motivo, execucao: r.meta?.execucaoId || null } });
+    res.json({ ok: true });
+  }));
+
+  // Registro de uma execução do agente (prompt e versão, modelo, ferramentas, saída bruta, validação, custo).
+  app.get('/api/comercial/execucoes/:id', requireOrg(null), exigeVer, naArea, h(async (req, res) => {
+    if (!can(req.user, 'atender') && !can(req.user, 'leads_configurar')) return res.status(403).json({ error: 'Só quem opera ou configura o Comercial vê o registro do agente.' });
+    const orgId = req.user.orgId;
+    const id = idDe(req.params.id);
+    const e = id && (await comOrg(orgId, (t) => t.get('SELECT * FROM com_agente_execucoes WHERE id = $1', [id])));
+    if (!e) return res.status(404).json({ error: 'Registro não encontrado.' });
+    res.json({
+      execucao: {
+        id: e.id, conversaId: e.conversa_id, mensagemId: e.mensagem_id, prompt: { versao: e.prompt_versao, sha: e.prompt_sha }, modelo: e.modelo,
+        chamadas: e.chamadas, bruto: e.bruto, saida: e.saida, validacao: e.validacao, falha: e.falha, decisao: e.decisao, motivo: e.motivo,
+        passos: e.passos, uso: e.uso, custoUsd: Number(e.custo_usd), duracaoMs: e.duracao_ms, respostaId: e.resposta_id, em: e.criado_em,
+      },
+    });
   }));
 
   // Nota interna: só a equipe vê; nunca vai para o contato.
