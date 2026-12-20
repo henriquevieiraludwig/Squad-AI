@@ -115,14 +115,16 @@ describe('Comercial IA: isolamento entre empresas', () => {
     const { TABELAS_MODULO } = await import('../server/comercial/banco.js');
     assert.deepEqual([...TABELAS_MODULO].sort(), tabelas.map((t) => t.relname).sort());
     // Fora de server/comercial e da rota do módulo, nenhum arquivo do servidor toca nas tabelas com_*.
-    const permitidos = new Set(['server/schema.js', 'server/routes/comercial.js']);
+    const ROTAS = ['server/routes/comercial.js', 'server/routes/comercial-caixa.js'];
+    const permitidos = new Set(['server/schema.js', ...ROTAS]);
+    const tabelaDoModulo = new RegExp(`\\b(${TABELAS_MODULO.join('|')})\\b`);
     const arquivos = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? arquivos(join(d, f)) : [join(d, f)]));
     for (const f of arquivos('server').filter((f) => f.endsWith('.js'))) {
       if (permitidos.has(f) || f.startsWith('server/comercial/')) continue;
-      assert.doesNotMatch(readFileSync(f, 'utf8'), /\bcom_(contatos|leads|consentimentos|usage_events)\b/, f);
+      assert.doesNotMatch(readFileSync(f, 'utf8'), tabelaDoModulo, f);
     }
-    // Na rota do módulo, toda consulta às tabelas com_* está dentro de comOrg (t.*), nunca na conexão global.
-    assert.doesNotMatch(readFileSync('server/routes/comercial.js', 'utf8'), /db\.(get|all|run)\([^)]*com_/);
+    // Nas rotas do módulo, toda consulta às tabelas com_* está dentro de comOrg (t.*), nunca na conexão global.
+    for (const f of ROTAS) assert.doesNotMatch(readFileSync(f, 'utf8'), /db\.(get|all|run)\([^)]*com_/, f);
   });
 
   it('papéis: colaborador sem acesso; dono opera; uso só para quem administra', async () => {

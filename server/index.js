@@ -24,6 +24,7 @@ import { registerCadenciaRoutes } from './routes/cadencia.js';
 import { registerSegurancaRoutes } from './routes/seguranca.js';
 import { registerConexoesRoutes } from './routes/conexoes.js';
 import { registerComercialRoutes } from './routes/comercial.js';
+import { registerComercialCaixaRoutes } from './routes/comercial-caixa.js';
 import { registerPrivacidadeRoutes } from './routes/privacidade.js';
 import { startRetencao } from './retencao.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
@@ -103,6 +104,7 @@ export function createApp() {
   registerSegurancaRoutes(app);
   registerPrivacidadeRoutes(app);
   registerComercialRoutes(app);
+  registerComercialCaixaRoutes(app);
   registerEstudioRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);

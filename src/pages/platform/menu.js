@@ -48,6 +48,16 @@ export const MENU = [
   },
   { areas: true }, // Áreas (dono) ou Minha área (demais): montado com /api/areas em itensDeArea()
   {
+    // Gestor Comercial IA: caixa de WhatsApp e e-mail dos interessados. Quem tem alguma função do módulo na matriz e
+    // acesso à área Comercial (o servidor aplica a mesma regra).
+    label: 'Comercial IA',
+    icon: 'inbox',
+    tabs: [
+      { to: '/app/comercial', label: 'Caixa', end: true, match: ['/app/comercial/c'], algumPerm: ['leads_ver', 'atender', 'leads_configurar'], areaMin: 'comercial' },
+      { to: '/app/comercial/configurar', label: 'Configurar', perm: 'leads_configurar', areaMin: 'comercial' },
+    ],
+  },
+  {
     label: 'Conselhos',
     icon: 'scale',
     tabs: [
@@ -105,7 +115,18 @@ export function podeVer(user, t, ctx) {
   if (t.soProprietarioNaEc11 && user?.isStudio && !ehProprietario(user)) return false;
   if (t.amplo && !amplo(user, ctx) && !(t.ouPerm && can(user, t.ouPerm))) return false;
   if (t.perm && !can(user, t.perm)) return false;
+  if (t.algumPerm && !t.algumPerm.some((p) => can(user, p))) return false;
+  if (t.areaMin && !temArea(user, ctx, t.areaMin)) return false;
   return true;
+}
+
+// Acesso à área (registros ou agir), pelo nível que /api/areas mandou; sem ele, pelo perfil e pela área do cadastro.
+function temArea(user, ctx, areaId) {
+  if (ehDono(user)) return true;
+  const a = ctx?.areas?.find((x) => x.id === areaId);
+  if (a) return ATUA.includes(a.acesso);
+  if (ctx?.areas) return false;
+  return amplo(user, ctx) || areaIdDe(user?.area) === areaId;
 }
 
 // Regra de um caminho: a aba (ou rota extra) de prefixo mais longo. '/app' só vale exato.

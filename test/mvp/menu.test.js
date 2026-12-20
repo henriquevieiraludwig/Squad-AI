@@ -26,7 +26,7 @@ const colabCom = areas('colaborador', { comercial: 'registros' });
 describe('menu por perfil', () => {
   it('proprietário: Sala do Dono, Clientes e a manutenção da plataforma', () => {
     const m = menuFor(PROP, tudo);
-    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Conselhos', 'Empresa', 'Clientes', 'Configurações']);
+    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Comercial IA', 'Conselhos', 'Empresa', 'Clientes', 'Configurações']);
     assert.ok(abas(m, 'Empresa').includes('Contexto da empresa'));
     assert.ok(abas(m, 'Configurações').includes('Processos'));
     assert.ok(abas(m, 'Configurações').includes('Base compartilhada'));
@@ -34,7 +34,7 @@ describe('menu por perfil', () => {
 
   it('dono do cliente: Sala do Dono sem manutenção da plataforma; PENN logo depois de Início', () => {
     const m = menuFor(DONO, tudo);
-    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Conselhos', 'Empresa', 'Configurações']);
+    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Comercial IA', 'Conselhos', 'Empresa', 'Configurações']);
     assert.deepEqual(abas(m, 'Empresa'), ['Equipe', 'Diretrizes', 'Fundação']);
     assert.ok(!abas(m, 'Configurações').includes('Processos'));
     assert.ok(abas(m, 'Configurações').includes('Base compartilhada'), 'no cliente o dono lê a base');
@@ -59,6 +59,19 @@ describe('menu por perfil', () => {
     assert.equal(m[2].sub, 'Financeiro');
     assert.deepEqual(m[3].match, ['/app/areas', '/app/area/comercial']);
     assert.deepEqual(abas(m, 'Início'), ['Hoje', 'Aprovações', 'Meu ToDo', 'Plano de ação']);
+  });
+
+  it('Comercial IA: só com a função da matriz e acesso à área Comercial', () => {
+    assert.deepEqual(abas(menuFor(DONO, tudo), 'Comercial IA'), ['Caixa', 'Configurar']);
+    // Responsável do Financeiro tem leads_ver na matriz, mas não é da área Comercial.
+    assert.ok(!labels(menuFor(RESP, respFin)).includes('Comercial IA'));
+    // Responsável do Comercial: caixa sim; configurar, não (sem leads_configurar).
+    const respCom = menuFor(u('responsavel', { area: 'Comercial' }), areas('responsavel', { comercial: 'agir' }));
+    assert.deepEqual(abas(respCom, 'Comercial IA'), ['Caixa']);
+    // Colaborador do Comercial sem função do módulo na matriz: nada.
+    assert.ok(!labels(menuFor(COLAB, colabCom)).includes('Comercial IA'));
+    assert.equal(podeAbrir(RESP, '/app/comercial', respFin), false);
+    assert.equal(podeAbrir(DONO, '/app/comercial/configurar', tudo), true);
   });
 
   it('colaborador: só Início, PENN e a própria área', () => {

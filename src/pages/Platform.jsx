@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Logo, { BrandMark } from '../components/Logo.jsx';
 import CreateAgentDialog from '../components/CreateAgentDialog.jsx';
-import { IconHome, IconAgent, IconMenu, IconBank, IconListCheck, IconScale, IconBuilding, IconSliders, IconTeam, IconPenn, IconChart, IconCheckCircle } from '../components/Icons.jsx';
+import { IconHome, IconAgent, IconMenu, IconBank, IconListCheck, IconScale, IconBuilding, IconSliders, IconTeam, IconPenn, IconChart, IconCheckCircle, IconInbox } from '../components/Icons.jsx';
 import { useAuth } from '../auth.jsx';
 import { api } from '../api.js';
 import Inicio from './platform/penn/Inicio.jsx';
@@ -32,13 +32,14 @@ import Processes from './platform/Processes.jsx';
 import Schedules from './platform/Schedules.jsx';
 import Team from './platform/Team.jsx';
 import Conversations from './platform/Conversations.jsx';
+import ComercialCaixa, { ComercialConfig } from './platform/penn/Comercial.jsx';
 import Clientes from './platform/Clientes.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
 import { useTema } from '../theme.js';
 
 // Ícones do menu por nome (as regras e a montagem do menu ficam em platform/menu.js, testadas sem JSX).
-const ICONES = { home: IconHome, penn: IconPenn, chart: IconChart, bank: IconBank, scale: IconScale, building: IconBuilding, team: IconTeam, sliders: IconSliders, check: IconCheckCircle, list: IconListCheck };
+const ICONES = { home: IconHome, penn: IconPenn, chart: IconChart, bank: IconBank, scale: IconScale, building: IconBuilding, team: IconTeam, sliders: IconSliders, check: IconCheckCircle, list: IconListCheck, inbox: IconInbox };
 
 const readPref = (key, fallback) => {
   try {
@@ -323,6 +324,9 @@ export default function Platform() {
           <Route path="conselho" element={guarda('/app/conselho', <Conselho {...shared} key="fiscal" />)} />
           <Route path="planejamento" element={guarda('/app/planejamento', <Planejamento {...shared} />)} />
           <Route path="planejamento/:aba" element={guarda('/app/planejamento', <Planejamento {...shared} />)} />
+          <Route path="comercial" element={guarda('/app/comercial', <ComercialCaixa {...shared} />)} />
+          <Route path="comercial/c/:id" element={guarda('/app/comercial', <ComercialCaixa {...shared} />)} />
+          <Route path="comercial/configurar" element={guarda('/app/comercial/configurar', <ComercialConfig {...shared} />)} />
           <Route path="conta" element={<Conta {...shared} />} />
           <Route path="arquitetura" element={guarda('/app/arquitetura', <Arquitetura {...shared} />)} />
           <Route path="base" element={guarda('/app/base', <BaseCompartilhada {...shared} />)} />

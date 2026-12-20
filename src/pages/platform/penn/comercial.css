@@ -1,0 +1,347 @@
+/* Comercial IA: caixa e configuração. Tema Papel: tinta na ação, ouro só no fio do item ativo. */
+.com-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.com-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+.com-canal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+}
+.com-canal select {
+  flex: 1;
+}
+.com-vazio {
+  font-size: var(--step--1);
+}
+.com-itens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.com-item {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+.com-item:hover {
+  background: var(--soft);
+}
+.com-item.is-active {
+  background: var(--soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.com-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.com-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink);
+}
+.com-badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-action);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+.com-item-prev {
+  font-size: var(--step--1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.com-item-meta {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.com-item-flag {
+  font-size: 12px;
+  color: var(--warn);
+  font-weight: 600;
+}
+.com-placeholder {
+  padding: 32px;
+}
+.com-conv {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+.com-conv-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.com-conv-head h2 {
+  margin: 0;
+  font-size: var(--step-2);
+}
+.com-conv-head p {
+  margin: 2px 0 0;
+  font-size: var(--step--1);
+}
+.com-conv-acoes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.com-campos {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.com-campos label,
+.com-composer label,
+.com-canal-linha label,
+.com-limite {
+  display: grid;
+  gap: 4px;
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+}
+.com-campos select {
+  min-width: 190px;
+}
+.com-optout {
+  margin-left: auto;
+}
+.com-janela {
+  margin: 0;
+  font-size: var(--step--1);
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.com-janela.is-ok {
+  background: var(--ok-wash);
+  color: var(--ok);
+}
+.com-janela.is-fechada {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+.com-msgs {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  background: var(--bg-app);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  max-height: 52vh;
+  overflow: auto;
+}
+.com-msg {
+  display: grid;
+  gap: 3px;
+  max-width: 78%;
+}
+.com-msg.is-saida {
+  justify-self: end;
+  justify-items: end;
+}
+.com-bolha {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.com-bolha p {
+  margin: 0;
+}
+.com-msg.is-saida .com-bolha {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-action);
+}
+.com-oculto {
+  font-size: 12px;
+  color: var(--warn);
+  font-weight: 600;
+  margin-bottom: 4px !important;
+}
+.com-msg-meta {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.com-motivo {
+  font-size: 12px;
+  color: var(--warn);
+  max-width: 420px;
+  text-align: right;
+}
+.com-composer {
+  display: grid;
+  gap: 8px;
+}
+.com-composer textarea {
+  resize: vertical;
+}
+.com-composer .btn {
+  justify-self: end;
+}
+.com-notas {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.com-notas h3 {
+  margin: 0;
+  font-size: var(--step-1);
+}
+.com-notas ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 8px;
+}
+.com-notas li p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.com-notas li span {
+  font-size: 12px;
+}
+.com-nota-form {
+  display: flex;
+  gap: 8px;
+}
+.com-nota-form input {
+  flex: 1;
+}
+.com-config {
+  display: grid;
+  gap: 16px;
+  max-width: 980px;
+}
+.com-config fieldset {
+  border: 1px solid var(--line);
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.com-config legend {
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0 4px;
+}
+.com-modo,
+.com-switch {
+  display: flex !important;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.com-modo > span,
+.com-switch > span {
+  display: grid;
+  gap: 2px;
+}
+.com-modo b,
+.com-switch b {
+  color: var(--ink);
+}
+.com-modo input,
+.com-switch input {
+  margin-top: 4px;
+  accent-color: var(--ink);
+}
+.com-modo.is-off {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.com-canal-linha {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.com-nota-gmail {
+  font-size: 12px;
+  margin: 0;
+}
+.com-limite input {
+  max-width: 140px;
+}
+.com-tpl input,
+.com-tpl select {
+  min-width: 90px;
+  width: 100%;
+}
+.com-tpl select {
+  min-width: 130px;
+}
+.com-tpl input[type='number'] {
+  min-width: 70px;
+}
+.com-tpl td:first-child input {
+  min-width: 170px;
+}
+.com-salvar {
+  display: flex;
+  justify-content: flex-end;
+}
+.com-voltar {
+  display: none;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+@media (max-width: 900px) {
+  .com-grid {
+    grid-template-columns: 1fr;
+  }
+  .com-grid.tem-conversa .com-lista {
+    display: none;
+  }
+  .com-voltar {
+    display: inline-block;
+  }
+  .com-lista {
+    position: static;
+    max-height: none;
+  }
+  .com-msg {
+    max-width: 92%;
+  }
+}

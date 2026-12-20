@@ -80,7 +80,7 @@ function currentUser() {
     twoFactor: { enabled: Boolean(u.totpOn), required: role === 'owner' || role === 'admin' },
     isPartnerAdmin: false,
     isPlatformAdmin: false,
-    permissions: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar', ...(role === 'owner' ? ['planejamento', 'conselho'] : [])],
+    permissions: ['configurar', 'aprovar', 'atender', 'equipe', 'conversar', ...(role === 'owner' ? ['planejamento', 'conselho', 'leads_ver', 'leads_configurar'] : [])],
   };
 }
 
@@ -337,6 +337,20 @@ async function integrationRoutes(s, method, path, body) {
   if (path === '/auth/forgot' || path === '/auth/resend-verification') return { ok: true };
   const extra = await companyRoutes(s, method, path, body);
   if (extra !== undefined) return extra;
+  // Comercial IA: a demonstração não tem canal conectado; mostra a caixa vazia em modo sombra.
+  if (path.startsWith('/comercial')) {
+    requireUser();
+    if (method === 'GET' && path.split('?')[0] === '/comercial/config') {
+      return {
+        config: { modo: 'sombra', whatsappAtivo: false, emailAtivo: false, emailProvedor: null, limiteEnviosHora: 20, templates: [] },
+        canais: { whatsapp: { conectado: false, assinatura: false, conta: null }, microsoft: { conectado: false, conta: null }, google: { suportado: false, motivo: 'Ler a caixa do Gmail exige escopo restrito do Google, com auditoria anual de segurança. Use uma caixa do Microsoft 365 por enquanto.' } },
+        modosLiberados: ['sombra'],
+        podeConfigurar: false,
+      };
+    }
+    if (method === 'GET' && path.split('?')[0] === '/comercial/conversas') return { conversas: [], equipe: [], modo: 'sombra' };
+    throw new ApiError('Na demonstração não há canal conectado. Conecte o WhatsApp ou o Microsoft 365 na plataforma.', 400);
+  }
   if (method === 'GET' && path === '/integrations') return listIntegrations(s, requireUser());
 
   if (method === 'GET' && path === '/summary') {

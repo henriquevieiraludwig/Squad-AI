@@ -3,6 +3,9 @@
 // leitor = leads_ver, operador = atender, administrador = leads_configurar; o dono tem tudo.
 import { db } from '../db.js';
 import { requireOrg, can } from '../auth.js';
+import { requireArea } from '../escopo.js';
+// Responsável e colaborador: só quem tem acesso à área Comercial (dono e superior veem todas).
+const naArea = requireArea('comercial', 'registros');
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { comOrg, registrarUso } from '../comercial/banco.js';
@@ -31,7 +34,7 @@ async function contatoCompleto(t, id) {
 }
 
 export function registerComercialRoutes(app) {
-  app.get('/api/comercial/contatos', requireOrg(null), exigeVer, h(async (req, res) => {
+  app.get('/api/comercial/contatos', requireOrg(null), exigeVer, naArea, h(async (req, res) => {
     const busca = String(req.query.busca || '').slice(0, 80);
     const etapa = ETAPA_IDS.includes(req.query.etapa) ? req.query.etapa : null;
     const like = `%${busca.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -50,14 +53,14 @@ export function registerComercialRoutes(app) {
     res.json({ contatos: rows });
   }));
 
-  app.get('/api/comercial/contatos/:id', requireOrg(null), exigeVer, h(async (req, res) => {
+  app.get('/api/comercial/contatos/:id', requireOrg(null), exigeVer, naArea, h(async (req, res) => {
     const id = idDe(req.params.id);
     const c = id && (await comOrg(req.user.orgId, (t) => contatoCompleto(t, id)));
     if (!c) return res.status(404).json({ error: 'Contato não encontrado.' });
     res.json({ contato: c });
   }));
 
-  app.post('/api/comercial/contatos', requireOrg('atender'), h(async (req, res) => {
+  app.post('/api/comercial/contatos', requireOrg('atender'), naArea, h(async (req, res) => {
     const b = req.body || {};
     const canal = CANAIS.includes(b.canal) ? b.canal : null;
     const endereco = canal && normalizarEndereco(canal, b.endereco);
@@ -83,7 +86,7 @@ export function registerComercialRoutes(app) {
     res.status(201).json(out);
   }));
 
-  app.patch('/api/comercial/leads/:id', requireOrg('atender'), h(async (req, res) => {
+  app.patch('/api/comercial/leads/:id', requireOrg('atender'), naArea, h(async (req, res) => {
     const id = idDe(req.params.id);
     const b = req.body || {};
     const mudar = {};
@@ -113,7 +116,7 @@ export function registerComercialRoutes(app) {
   }));
 
   // Opt-out: a partir daqui nenhum envio sai para este contato (a checagem de envio entra na fase 2).
-  app.post('/api/comercial/contatos/:id/opt-out', requireOrg('atender'), h(async (req, res) => {
+  app.post('/api/comercial/contatos/:id/opt-out', requireOrg('atender'), naArea, h(async (req, res) => {
     const id = idDe(req.params.id);
     const origem = limparNome(req.body?.origem || 'registrado pela equipe');
     const orgId = req.user.orgId;
@@ -132,7 +135,7 @@ export function registerComercialRoutes(app) {
   }));
 
   // Uso do mês por tipo de evento (administrador do módulo).
-  app.get('/api/comercial/uso', requireOrg('leads_configurar'), h(async (req, res) => {
+  app.get('/api/comercial/uso', requireOrg('leads_configurar'), naArea, h(async (req, res) => {
     const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : new Date().toISOString().slice(0, 7);
     const linhas = await comOrg(req.user.orgId, (t) =>
       t.all(
