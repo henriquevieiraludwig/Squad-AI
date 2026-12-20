@@ -143,8 +143,11 @@ export async function executeAction(orgId, actionId, input, { pessoaId = null } 
   const providerId = connectionFor(action.provider);
   const impl = connectors[providerId]?.actions?.[actionId];
   if (!impl) throw new ConnectorError(`A ação ${actionId} ainda não tem implementação.`);
-  const creds = await credentialsFor(orgId, providerId, { pessoaId: pessoaDaAcao(providerId, pessoaId) });
-  return impl({ creds, token: creds.access_token, orgId }, input);
+  const dono = pessoaDaAcao(providerId, pessoaId);
+  const row = await getIntegration(orgId, providerId, { pessoaId: dono });
+  const creds = await credentialsFor(orgId, providerId, { pessoaId: dono });
+  // integracao: a conta usada (a janela de 24h do WhatsApp é do número que manda, não da empresa inteira).
+  return impl({ creds, token: creds.access_token, orgId, integracao: row ? { id: row.id, pessoal: Boolean(row.user_id) } : null }, input);
 }
 
 // Credenciais para responder numa conversa: a conexão por onde ela chegou; conversas antigas, a da empresa.

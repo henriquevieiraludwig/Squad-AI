@@ -119,3 +119,131 @@ describe('Comercial IA: entrada do WhatsApp', () => {
     assert.equal(await contar(C.orgId, "jobs WHERE kind = 'mensagem_recebida' AND (payload->>'integrationId')::int IN (SELECT id FROM integrations WHERE org_id = $1)"), 1);
   });
 });
+
+describe('Comercial IA: ponto único de envio', () => {
+  let P;
+  let A;
+  let B;
+  let enviarMensagem;
+  let conversa;
+  const entrar = async (E, id, from, texto) => {
+    const body = payload(id, from, texto);
+    assert.equal(await P.raw('POST', `/api/webhooks/whatsapp/${E.key}`, body, assinar(body)), 200);
+    return (await P.db.get('SELECT c.id FROM com_conversas c JOIN com_contatos k ON k.id = c.contato_id WHERE c.org_id = $1 AND k.endereco = $2', [E.orgId, from])).id;
+  };
+  const config = (orgId, sql, params = []) => P.db.run(`UPDATE com_config SET ${sql} WHERE org_id = $1`, [orgId, ...params]);
+
+  before(async () => {
+    P = await startPlatform();
+    A = await prepararEmpresa(P, { email: 'dona@a.test', empresa: 'Loja A' });
+    B = await prepararEmpresa(P, { email: 'dona@b.test', empresa: 'Loja B' });
+    ({ enviarMensagem } = await import('../server/comercial/envio.js'));
+    conversa = await entrar(A, 'wamid.E1', '5511988887777', 'Oi, quero saber do plano');
+  });
+  after(async () => {
+    await P.stop();
+  });
+
+  it('dentro da janela: grava antes, envia pela conta da empresa e guarda o id da Meta', async () => {
+    const r = await enviarMensagem(A.orgId, conversa, { autor: 'pessoa', texto: 'Olá! Somos a Loja A.' });
+    assert.equal(r.status, 'enviada');
+    const ultimo = P.fakes.whatsapp.sent.at(-1);
+    assert.equal(ultimo.to, '5511988887777');
+    assert.equal(ultimo.text.body, 'Olá! Somos a Loja A.');
+    const m = await P.db.get('SELECT * FROM com_mensagens WHERE id = $1', [r.id]);
+    assert.equal(m.status, 'enviada');
+    assert.match(m.provedor_msg_id, /^wamid\.saida/);
+    assert.equal(m.direcao, 'saida');
+  });
+
+  it('agente em modo sombra não envia', async () => {
+    const antes = P.fakes.whatsapp.sent.length;
+    const r = await enviarMensagem(A.orgId, conversa, { autor: 'agente', texto: 'Resposta do agente' });
+    assert.equal(r.status, 'bloqueada');
+    assert.match(r.motivo, /sombra/);
+    assert.equal(P.fakes.whatsapp.sent.length, antes);
+  });
+
+  it('fora da janela de 24h: texto livre bloqueado; só modelo aprovado e com as variáveis certas sai', async () => {
+    await P.db.run("UPDATE com_conversas SET ultima_entrada_em = now() - interval '30 hours' WHERE id = $1", [conversa]);
+    const antes = P.fakes.whatsapp.sent.length;
+    assert.match((await enviarMensagem(A.orgId, conversa, { autor: 'pessoa', texto: 'Ainda tem interesse?' })).motivo, /24 horas/);
+    assert.match((await enviarMensagem(A.orgId, conversa, { autor: 'pessoa', template: { nome: 'retomada', parametros: ['Marina'] } })).motivo, /não cadastrado/);
+    await config(A.orgId, 'templates = $2', [JSON.stringify([{ nome: 'retomada', idioma: 'pt_BR', variaveis: 1, status: 'APPROVED' }, { nome: 'pendente', variaveis: 0, status: 'PENDING' }])]);
+    assert.match((await enviarMensagem(A.orgId, conversa, { autor: 'pessoa', template: { nome: 'pendente', parametros: [] } })).motivo, /aprovado/);
+    assert.match((await enviarMensagem(A.orgId, conversa, { autor: 'pessoa', template: { nome: 'retomada', parametros: [] } })).motivo, /1 variável/);
+    assert.equal(P.fakes.whatsapp.sent.length, antes);
+    const ok = await enviarMensagem(A.orgId, conversa, { autor: 'pessoa', template: { nome: 'retomada', parametros: ['Marina'] } });
+    assert.equal(ok.status, 'enviada');
+    const t = P.fakes.whatsapp.sent.at(-1);
+    assert.equal(t.type, 'template');
+    assert.equal(t.template.name, 'retomada');
+    assert.equal(t.template.components[0].parameters[0].text, 'Marina');
+    // Os bloqueios ficam gravados com o motivo, para a equipe ver.
+    assert.equal((await P.db.get("SELECT COUNT(*)::int AS n FROM com_mensagens WHERE conversa_id = $1 AND status = 'bloqueada'", [conversa])).n, 5);
+  });
+
+  it('limite de envios por hora da empresa', async () => {
+    const outra = await entrar(A, 'wamid.E2', '5511977770000', 'Oi');
+    const { n } = await P.db.get("SELECT COUNT(*)::int AS n FROM com_mensagens WHERE org_id = $1 AND direcao = 'saida' AND status = 'enviada'", [A.orgId]);
+    await config(A.orgId, 'limite_envios_hora = $2', [n]);
+    const r = await enviarMensagem(A.orgId, outra, { autor: 'pessoa', texto: 'Olá' });
+    assert.equal(r.status, 'bloqueada');
+    assert.match(r.motivo, /Limite de \d+ envios por hora/);
+    await config(A.orgId, 'limite_envios_hora = 20');
+  });
+
+  it('falha da Meta fica registrada; aviso de falha pelo webhook também marca a mensagem', async () => {
+    const conv = await entrar(A, 'wamid.E3', '5511966660000', 'Oi');
+    P.fakes.whatsapp.falhar = 1;
+    const r = await enviarMensagem(A.orgId, conv, { autor: 'pessoa', texto: 'Olá' });
+    assert.equal(r.status, 'falhou');
+    assert.match(r.motivo, /Falha simulada/);
+    const ok = await enviarMensagem(A.orgId, conv, { autor: 'pessoa', texto: 'Olá de novo' });
+    const wamid = (await P.db.get('SELECT provedor_msg_id FROM com_mensagens WHERE id = $1', [ok.id])).provedor_msg_id;
+    const status = { entry: [{ changes: [{ value: { statuses: [{ id: wamid, status: 'failed', recipient_id: '5511966660000', errors: [{ code: 131047 }] }] } }] }] };
+    assert.equal(await P.raw('POST', `/api/webhooks/whatsapp/${A.key}`, status, assinar(status)), 200);
+    const m = await P.db.get('SELECT status, motivo FROM com_mensagens WHERE id = $1', [ok.id]);
+    assert.equal(m.status, 'falhou');
+    assert.match(m.motivo, /24 horas/);
+  });
+
+  it('opt-out bloqueia tudo, inclusive modelo', async () => {
+    const conv = await entrar(A, 'wamid.E4', '5511955550000', 'Oi');
+    await entrar(A, 'wamid.E5', '5511955550000', 'PARAR');
+    const antes = P.fakes.whatsapp.sent.length;
+    for (const envio of [{ texto: 'Olá' }, { template: { nome: 'retomada', parametros: ['X'] } }]) {
+      const r = await enviarMensagem(A.orgId, conv, { autor: 'pessoa', ...envio });
+      assert.equal(r.status, 'bloqueada');
+      assert.match(r.motivo, /opt-out/);
+    }
+    assert.equal(P.fakes.whatsapp.sent.length, antes);
+  });
+
+  it('isolamento: B não envia pela conversa de A', async () => {
+    await assert.rejects(enviarMensagem(B.orgId, conversa, { autor: 'pessoa', texto: 'invasão' }), /Conversa não encontrada/);
+  });
+});
+
+describe('Janela de 24h por conta (WhatsApp pessoal)', () => {
+  it('conversa pelo número da empresa não abre a janela do número pessoal', async () => {
+    const P = await startPlatform();
+    try {
+      const { orgId, c } = await prepararEmpresa(P, { email: 'dona@d.test', empresa: 'Loja D', ativo: false });
+      assert.equal((await c.post('/api/agents', { name: 'Agente', area: 'Financeiro', roleDescription: 'Atende.' })).status, 201);
+      const { saveIntegration } = await import('../server/connectors/index.js');
+      const { lastInbound } = await import('../server/connectors/whatsapp.js');
+      const userId = (await P.db.get('SELECT id FROM users WHERE org_id = $1', [orgId])).id;
+      await saveIntegration(orgId, 'whatsapp', { creds: { phoneNumberId: '1', accessToken: 'EAAx' }, accountLabel: 'Pessoal', userId, pessoaId: userId });
+      const empresa = await P.db.get('SELECT id FROM integrations WHERE org_id = $1 AND user_id IS NULL', [orgId]);
+      const pessoal = await P.db.get('SELECT id FROM integrations WHERE org_id = $1 AND user_id IS NOT NULL', [orgId]);
+      const agent = await P.db.get('SELECT id FROM agents WHERE org_id = $1 LIMIT 1', [orgId]);
+      const conv = await P.db.get("INSERT INTO conversations (org_id, agent_id, channel, external_id, integration_id) VALUES ($1, $2, 'whatsapp', '5511944440000', $3) RETURNING id", [orgId, agent.id, empresa.id]);
+      await P.db.run("INSERT INTO messages (conversation_id, role, author, content) VALUES ($1, 'user', 'contato', '\"oi\"')", [conv.id]);
+      assert.ok(await lastInbound(orgId, '5511944440000', { id: empresa.id, pessoal: false }));
+      assert.ok(!(await lastInbound(orgId, '5511944440000', { id: pessoal.id, pessoal: true })));
+    } finally {
+      await P.stop();
+    }
+  });
+});

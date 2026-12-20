@@ -2,7 +2,8 @@
 import { request, splitEmails, localDateTime, TIMEZONE, ConnectorError } from './http.js';
 
 const authBase = (cfg) => `https://login.microsoftonline.com/${cfg.tenant || 'common'}/oauth2/v2.0`;
-const GRAPH = 'https://graph.microsoft.com/v1.0';
+// MS_GRAPH_URL só nos testes (Graph falso).
+const GRAPH = process.env.MS_GRAPH_URL || 'https://graph.microsoft.com/v1.0';
 const SCOPES = [
   'offline_access',
   'User.Read',
@@ -74,7 +75,7 @@ export const oauth = {
   },
 };
 
-const g = (path, token, opts = {}) => request(`${GRAPH}${path}`, { token, provider: P, ...opts });
+export const g = (path, token, opts = {}) => request(`${GRAPH}${path}`, { token, provider: P, ...opts });
 
 export const actions = {
   async outlook_send_email({ token }, { to, subject, body }) {

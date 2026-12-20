@@ -62,13 +62,16 @@ export function numberVariants(digits) {
 const WINDOW_MS = 24 * 3600 * 1000 - 5 * 60 * 1000; // 24 horas, com 5 minutos de folga
 
 // Última mensagem que a pessoa mandou para o número (abre a janela de 24 horas da Meta).
-export async function lastInbound(orgId, to) {
+// Com a conta informada, só conta o que chegou por ela: número pessoal só pelas próprias conversas; o da empresa,
+// pelas dele e pelas antigas, anteriores ao registro da conexão.
+export async function lastInbound(orgId, to, integracao = null) {
   if (!orgId) return null;
+  const filtro = !integracao ? '' : integracao.pessoal ? 'AND c.integration_id = $3' : 'AND (c.integration_id = $3 OR c.integration_id IS NULL)';
   return db.get(
     `SELECT c.external_id, MAX(m.created_at) AS at FROM conversations c JOIN messages m ON m.conversation_id = c.id
-      WHERE c.org_id = $1 AND c.channel = 'whatsapp' AND c.external_id = ANY($2) AND m.author = 'contato'
+      WHERE c.org_id = $1 AND c.channel = 'whatsapp' AND c.external_id = ANY($2) AND m.author = 'contato' ${filtro}
       GROUP BY c.external_id ORDER BY at DESC LIMIT 1`,
-    [orgId, numberVariants(to)],
+    integracao ? [orgId, numberVariants(to), integracao.id] : [orgId, numberVariants(to)],
   );
 }
 
@@ -149,10 +152,10 @@ export async function send(creds, to, text) {
 
 export const actions = {
   // Dentro da janela de 24h: texto normal. Fora dela: o modelo de abertura aprovado, que a Meta entrega.
-  async whatsapp_send_message({ creds, orgId }, { to, text }) {
+  async whatsapp_send_message({ creds, orgId, integracao }, { to, text }) {
     const digits = String(to).replace(/\D/g, '');
     if (digits.length < 10) throw new ConnectorError('Número inválido. Use DDI + DDD + número, só dígitos.');
-    const last = await lastInbound(orgId, digits);
+    const last = await lastInbound(orgId, digits, integracao);
     if (last && Date.now() - new Date(last.at).getTime() < WINDOW_MS) {
       const id = await send(creds, last.external_id, text);
       return { enviado: true, id, como: 'texto (a pessoa escreveu nas últimas 24 horas)' };
