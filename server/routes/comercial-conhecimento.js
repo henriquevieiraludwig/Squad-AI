@@ -7,6 +7,9 @@ import { requireArea } from '../escopo.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { comOrg } from '../comercial/banco.js';
+import { enqueue } from '../jobs.js';
+import { buscarConhecimento, colunaVetor } from '../comercial/busca.js';
+import { embeddingsDisponiveis } from '../comercial/embeddings.js';
 import { prepararConteudo, criarDocumento, recortar, hashDe, ConhecimentoError } from '../comercial/conhecimento.js';
 import { limparTextoEntrada } from '../../domain/comercial.js';
 import { MAX_TEXTO_DOCUMENTO, MAX_TEXTO_EMPRESA, ROTULO_SINAL } from '../../domain/conhecimento.js';
@@ -62,21 +65,44 @@ export function registerComercialConhecimentoRoutes(app) {
 
   app.get(base, requireOrg(), naArea, exigeVer, h(async (req, res) => {
     const orgId = req.user.orgId;
-    const docs = await comOrg(orgId, (t) =>
-      t.all(
+    let vetorNoBanco = false;
+    const docs = await comOrg(orgId, async (t) => {
+      vetorNoBanco = await colunaVetor(t);
+      return t.all(
         `SELECT d.id, d.tipo, d.titulo, d.origem, d.chars, d.status, d.versao, d.alertas, d.criado_por, d.criado_em, d.atualizado_em,
                 d.aprovado_por, d.aprovado_em, d.indexado_em, (SELECT COUNT(*)::int FROM com_kb_trechos x WHERE x.documento_id = d.id) AS trechos
            FROM com_kb_documentos d WHERE d.org_id = $1 ORDER BY d.atualizado_em DESC, d.id DESC`,
         [orgId],
-      ),
-    );
+      );
+    });
     const n = await nomes(docs.flatMap((d) => [d.criado_por, d.aprovado_por]));
     const usados = docs.reduce((s, d) => s + d.chars, 0);
     res.json({
       documentos: docs.map((d) => resumo({ ...d, criado_por_nome: n.get(d.criado_por), aprovado_por_nome: n.get(d.aprovado_por) })),
       limite: { usado: usados, maximo: MAX_TEXTO_EMPRESA, porDocumento: MAX_TEXTO_DOCUMENTO },
+      busca: { significado: embeddingsDisponiveis() && vetorNoBanco, chave: embeddingsDisponiveis(), pgvector: vetorNoBanco },
       podeEditar: can(req.user, 'leads_configurar'),
     });
+  }));
+
+  // Testar a busca como o agente vai buscar: só conteúdo aprovado, palavras e significado.
+  app.post(`${base}/buscar`, requireOrg(), naArea, exigeVer, h(async (req, res) => {
+    const pergunta = limparTextoEntrada(req.body?.pergunta, 1000);
+    if (!pergunta) return res.status(400).json({ error: 'Escreva uma pergunta.' });
+    res.json(await buscarConhecimento(req.user.orgId, pergunta, { limite: 5 }));
+  }));
+
+  // Gera os vetores que faltam (ex.: depois de configurar a chave da Voyage). Idempotente.
+  app.post(`${base}/reindexar`, requireOrg('leads_configurar'), naArea, h(async (req, res) => {
+    const orgId = req.user.orgId;
+    if (!embeddingsDisponiveis()) return res.status(409).json({ error: 'A busca por significado está desligada: falta a chave da Voyage AI no servidor. A busca por palavras funciona normalmente.' });
+    const docs = await comOrg(orgId, async (t) => {
+      if (!(await colunaVetor(t))) return null;
+      return t.all('SELECT DISTINCT d.id, d.versao FROM com_kb_documentos d JOIN com_kb_trechos x ON x.documento_id = d.id WHERE x.embedding IS NULL');
+    });
+    if (docs === null) return res.status(409).json({ error: 'O banco não tem a extensão pgvector. A busca por palavras funciona normalmente.' });
+    for (const d of docs) await enqueue('comercial_kb_indexar', { orgId, documentoId: d.id, versao: d.versao });
+    res.json({ documentos: docs.length });
   }));
 
   app.get(`${base}/:id`, requireOrg(), naArea, exigeVer, h(async (req, res) => {
@@ -103,6 +129,7 @@ export function registerComercialConhecimentoRoutes(app) {
     const c = await prepararConteudo(req.body || {});
     const r = await comOrg(orgId, (t) => criarDocumento(t, orgId, req.user.id, c));
     await audit({ ...ator(req), action: 'comercial.kb_incluido', entity: 'com_kb_documento', entityId: r.id, after: { tipo: c.tipo, titulo: c.titulo, origem: c.origem, chars: c.texto.length, trechos: r.trechos, alertas: r.alertas } });
+    if (embeddingsDisponiveis()) await enqueue('comercial_kb_indexar', { orgId, documentoId: r.id, versao: 1 });
     res.status(201).json({ documento: { id: r.id, status: 'rascunho', trechos: r.trechos, alertas: alertasPublicos(r.alertas) } });
   }));
 
@@ -143,6 +170,7 @@ export function registerComercialConhecimentoRoutes(app) {
     });
     if (!r) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
     await audit({ ...ator(req), action: 'comercial.kb_editado', entity: 'com_kb_documento', entityId: id, before: r.antes, after: { status: 'rascunho', versao: r.versao, trechos: r.trechos, alertas: r.alertas } });
+    if (embeddingsDisponiveis()) await enqueue('comercial_kb_indexar', { orgId, documentoId: id, versao: r.versao });
     res.json({ documento: { id, status: 'rascunho', versao: r.versao, trechos: r.trechos, alertas: alertasPublicos(r.alertas) } });
   }));
 

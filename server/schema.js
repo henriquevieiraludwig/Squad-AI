@@ -1197,4 +1197,13 @@ export const MIGRATIONS = [
   CREATE POLICY com_kb_trechos_org ON com_kb_trechos USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT SELECT, INSERT, UPDATE, DELETE ON com_kb_documentos, com_kb_trechos TO penn_app; GRANT USAGE ON SEQUENCE com_kb_documentos_id_seq, com_kb_trechos_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 3): %', SQLERRM; END $$;
   `,
+  `
+  -- Comercial IA, fase 3.2: vetores dos trechos (pgvector) para a busca por significado. Opcional: sem a extensão
+  -- (ou sem permissão para criá-la) a coluna não existe e a busca usa só palavras. Sem índice aproximado: a busca é
+  -- exata dentro da empresa (filtro por org_id), o que é preciso e suficiente para o volume de uma PME.
+  DO $$ BEGIN CREATE EXTENSION IF NOT EXISTS vector; EXCEPTION WHEN others THEN RAISE NOTICE 'pgvector indisponivel: %', SQLERRM; END $$;
+  DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN EXECUTE 'ALTER TABLE com_kb_trechos ADD COLUMN IF NOT EXISTS embedding vector(1024)'; END IF; END $$;
+  DO $$ BEGIN GRANT USAGE ON SCHEMA extensions TO penn_app; EXCEPTION WHEN others THEN NULL; END $$;
+  ALTER TABLE com_kb_trechos ADD COLUMN IF NOT EXISTS embedding_modelo TEXT;
+  `,
 ];

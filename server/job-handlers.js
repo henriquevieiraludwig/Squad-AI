@@ -3,6 +3,7 @@ import { db } from './db.js';
 import { registerJob, enqueue } from './jobs.js';
 import { processarMensagem } from './comercial/entrada.js';
 import { lerEmails } from './comercial/email.js';
+import { indexarDocumento } from './comercial/busca.js';
 import { partnerById } from './brand.js';
 import { sendEmail, emailTemplates } from './email.js';
 import { connectors, credenciaisDaConversa } from './connectors/index.js';
@@ -99,6 +100,10 @@ export function registerJobHandlers() {
 
   registerJob('comercial_mensagem', async ({ orgId, mensagemId }) => {
     await processarMensagem(orgId, mensagemId);
+  });
+
+  registerJob('comercial_kb_indexar', async ({ orgId, documentoId, versao }) => {
+    await indexarDocumento(orgId, documentoId, versao);
   });
 
   registerJob('comercial_email_ler', async ({ orgId }) => {

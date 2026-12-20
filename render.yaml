@@ -31,6 +31,8 @@ services:
         sync: false # só para chave de usuário (sk-ant-usr): ID do workspace (wrkspc_...)
       - key: RESEND_API_KEY
         sync: false
+      - key: VOYAGE_API_KEY
+        sync: false # opcional: busca por significado na base do Comercial IA (sem ela, só palavras)
       - key: EMAIL_FROM
         sync: false # ex.: nao-responda@squadai.com.br (domínio verificado no Resend)
       - key: MICROSOFT_CLIENT_ID

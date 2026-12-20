@@ -76,7 +76,9 @@ async function pgDriver(url) {
 async function pgliteDriver(dataDir) {
   const { PGlite } = await import('@electric-sql/pglite');
   if (dataDir !== 'memory://') mkdirSync(dataDir, { recursive: true });
-  const lite = new PGlite(dataDir);
+  // pgvector embutido (busca por significado na base de conhecimento do Comercial IA).
+  const { vector } = await import('@electric-sql/pglite/vector');
+  const lite = new PGlite(dataDir, { extensions: { vector } });
   await lite.waitReady;
   const wrap = (conn) => ({
     async query(sql, params = []) {
