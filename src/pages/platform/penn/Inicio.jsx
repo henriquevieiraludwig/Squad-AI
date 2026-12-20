@@ -38,7 +38,9 @@ function TaskRow({ t, showWho = true }) {
   );
 }
 
-// Indicadores de uma área da pessoa (o mesmo BI da tela da área, com a origem de cada número).
+// BI de uma área da pessoa, no topo da tela Hoje: os indicadores da área (com a origem de cada número) e a execução
+// do plano (o mesmo painel da tela da área, resumido).
+const EXECUCAO_TOPO = ['Em aberto', 'Atrasadas', 'Vencem em 7 dias', 'Concluídas no prazo'];
 function IndicadoresDaArea({ areaId }) {
   const [d, setD] = useState(null);
   useEffect(() => {
@@ -47,28 +49,45 @@ function IndicadoresDaArea({ areaId }) {
       .catch(() => setD({ indicadores: [] }));
   }, [areaId]);
   const label = AREA_BY_ID[areaId]?.label || areaId;
+  const execucao = d?.execucao && !d.execucao.vazio ? (d.execucao.kpis || []).filter((k) => EXECUCAO_TOPO.includes(k.label)) : [];
   return (
-    <section className="panel">
+    <section className="panel panel-bi">
       <div className="panel-head">
-        <h2>Indicadores · {label}</h2>
+        <h2>BI · {label}</h2>
         <Link to={`/app/area/${areaId}/bi`} className="btn btn-secondary btn-sm">
-          Abrir a área
+          Abrir o BI completo
         </Link>
       </div>
       {!d ? (
         <LoadingRows rows={1} />
       ) : d.contratada === false ? (
         <p className="muted">Esta área ainda não foi contratada.</p>
-      ) : d.indicadores.length === 0 ? (
+      ) : d.indicadores.length === 0 && !execucao.length ? (
         <p className="muted">Sem indicadores definidos para esta área.</p>
       ) : (
         <>
           {d.numeros === 'sem_acesso' && <p className="muted">Os números do financeiro aparecem para quem tem acesso a eles.</p>}
-          <div className="rkpis">
-            {d.indicadores.map((k) => (
-              <KpiCard key={k.id} k={k} />
-            ))}
-          </div>
+          {d.indicadores.length > 0 && (
+            <div className="rkpis">
+              {d.indicadores.map((k) => (
+                <KpiCard key={k.id} k={k} />
+              ))}
+            </div>
+          )}
+          {execucao.length > 0 && (
+            <>
+              <h3 className="bi-sub">Execução do plano</h3>
+              <div className="rkpis">
+                {execucao.map((k) => (
+                  <div key={k.label} className="rkpi">
+                    <span>{k.label}</span>
+                    <b>{k.value}</b>
+                    <small>{k.trendText || k.detail || 'Plano de ação do PENN'}</small>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </section>
@@ -107,6 +126,10 @@ function InicioSimples({ user, notify, d, error, load }) {
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
       <AvisosConta user={user} notify={notify} />
+      {/* O BI fica sempre no topo (pedido de 20/12/2026). */}
+      {areas.map((a) => (
+        <IndicadoresDaArea key={a} areaId={a} />
+      ))}
       <section className="panel">
         <div className="panel-head">
           <h2>Pergunte ao PENN</h2>
@@ -159,9 +182,6 @@ function InicioSimples({ user, notify, d, error, load }) {
           </section>
         </div>
       )}
-      {areas.map((a) => (
-        <IndicadoresDaArea key={a} areaId={a} />
-      ))}
       {d && equipe && d.overdue.length > 0 && (
         <section className="panel">
           <div className="panel-head">
@@ -217,8 +237,9 @@ export default function Inicio({ user, notify }) {
       {error && <ErrorState message={error} onRetry={load} />}
       {!d && !error && <LoadingRows rows={4} />}
       <AvisosConta user={user} notify={notify} />
-      <Hoje />
+      {/* O BI fica sempre no topo (pedido de 20/12/2026). */}
       {d && <Relatorios d={d} canConfig={can(user, 'dados')} canApprove={can(user, 'aprovar')} />}
+      <Hoje />
       {d && (
         <div className="pgrid2">
           <section className="panel">

@@ -1913,3 +1913,16 @@
 .papont > span:first-child {
   flex: 1 1 280px;
 }
+
+/* BI no topo da tela Hoje: filete de ouro (só o fio, nunca o texto) para destacar o painel. */
+.panel-bi {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.panel-bi .bi-sub {
+  margin: 18px 0 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
