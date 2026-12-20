@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PENN App: mapa de pendências</title>
+<style>
+@font-face{font-family:Montserrat;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:500;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:600;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:800;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-800-normal.woff2) format('woff2')}
+:root{--bg:#fafaf8;--sf:#fff;--soft:#f3f3f0;--ink:#0b0f14;--ink2:#2a313b;--faint:#5c6572;--line:#eaeae6;--gold:#c89b2c;--goldt:#8a6a12;--wash:#faf3e0;
+--ok:#0a6b33;--okw:#ddf4e4;--warn:#8a4b00;--warnw:#fdefd7;--bad:#b01818;--badw:#fde3e3;--info:#1f5fa8;--infow:#e4eefa}
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff}
+body{font:13px/1.5 Montserrat,'Helvetica Neue',Arial,sans-serif;color:var(--ink2);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{color:var(--ink);margin:0;line-height:1.15}
+h1{font-size:44px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:26px;font-weight:700;letter-spacing:-.01em}
+h3{font-size:14px;font-weight:700}
+p{margin:0 0 8px}
+.pg{width:297mm;height:210mm;overflow:hidden;break-after:page;position:relative;padding:13mm 15mm 16mm;background:var(--bg);display:flex;flex-direction:column;gap:5mm}
+.ft{position:absolute;left:15mm;right:15mm;bottom:6mm;font-size:10px;color:var(--faint);border-top:1px solid var(--line);padding-top:4px;display:flex;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:34px;height:34px}
+.brand b{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:.02em}.brand span{font-weight:500;color:var(--faint);font-size:18px}
+.kick{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--goldt)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-left:3px solid var(--gold);padding-left:12px}
+.head p{color:var(--faint);max-width:150mm;margin:4px 0 0}
+.head .brand svg{width:26px;height:26px}.head .brand b,.head .brand span{font-size:14px}
+/* capa */
+.cover{background:#fff;justify-content:space-between}
+.cover .title{border-left:3px solid var(--gold);padding-left:16px;margin-top:8mm}
+.cover .lede{font-size:16px;max-width:190mm;margin-top:10px;color:var(--ink2)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:30px;font-weight:800;color:var(--ink);line-height:1.1}
+.kpi span{font-size:12px;color:var(--faint)}
+.kpi em{font-style:normal;display:block;font-weight:700;color:var(--ink);font-size:13px;margin-bottom:4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--faint)}
+/* tabelas */
+table{width:100%;border-collapse:collapse;background:var(--sf);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11.5px}
+th{text-align:left;font-weight:700;color:var(--ink);background:var(--soft);padding:7px 9px;font-size:11px;border-bottom:1px solid var(--line)}
+td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td b{color:var(--ink)}
+.pill{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.p-ok{background:var(--okw);color:var(--ok)}.p-w{background:var(--warnw);color:var(--warn)}.p-b{background:var(--badw);color:var(--bad)}.p-i{background:var(--infow);color:var(--info)}.p-n{background:var(--soft);color:var(--ink2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h3{margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card ul{margin:0;padding-left:16px}.card li{margin:2px 0}
+.card p{font-size:12px}
+.note{background:var(--wash);border-left:3px solid var(--gold);padding:8px 12px;border-radius:0 8px 8px 0;font-size:12px;color:var(--ink2)}
+.muted{color:var(--faint)}
+.small{font-size:11px}
+ol.prio{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;gap:7px}
+ol.prio li{counter-increment:n;background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 46px;position:relative}
+ol.prio li::before{content:counter(n);position:absolute;left:12px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+ol.prio b{color:var(--ink)}
+.tight table{font-size:10.5px}.tight td{padding:4px 8px;line-height:1.4}.tight .head p{max-width:230mm}
+</style>
+</head>
+<body>
+
+<!-- CAPA -->
+<section class="pg cover">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg>
+    <b>PENN</b><span>App</span>
+  </div>
+  <div class="title">
+    <div class="kick">Documento interno · EC11 · 20/12/2026</div>
+    <h1 style="margin-top:8px">Mapa de pendências do PENN App</h1>
+    <p class="lede">O que o PENN ainda não recebe do VHSYS, quais telas não têm teste automático, o que dá para melhorar e tudo o que já está registrado como pendente: decisões, conteúdo da EC11, jurídico, infraestrutura e o Time Comercial de IA.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><em>1. VHSYS</em><b>10</b><span>informações que a leitura não traz ou não confirmou</span></div>
+    <div class="kpi"><em>2. Menus</em><b>0 de 9</b><span>grupos de menu com teste automático de tela (todos têm teste de servidor)</span></div>
+    <div class="kpi"><em>3. Melhorias</em><b>14</b><span>sugestões, da mais barata à mais estrutural</span></div>
+    <div class="kpi"><em>4. Registradas</em><b>47</b><span>pendências já anotadas no repositório, por responsável</span></div>
+  </div>
+  <div>
+    <div class="legend">
+      <span><span class="pill p-b">Bloqueia</span> impede uso real ou venda</span>
+      <span><span class="pill p-w">Importante</span> afeta número ou segurança</span>
+      <span><span class="pill p-i">Pergunta</span> precisa de resposta de alguém</span>
+      <span><span class="pill p-n">Melhoria</span> não bloqueia</span>
+    </div>
+    <p class="small muted" style="margin-top:8px">Fonte: código e documentos do repositório (<code>docs/inventario.md</code>, <code>docs/conformidade/pendencias-validacao.md</code>, <code>server/connectors/vhsys.js</code>, <code>domain/erp.js</code>, testes em <code>test/</code>). O que não está registrado no repositório aparece como pergunta, não como fato.</p>
+  </div>
+  <div class="ft"><span>PENN App · Mapa de pendências</span><span>1</span></div>
+</section>
+
+<!-- VHSYS 1 -->
+<section class="pg tight">
+  <div class="head"><div><div class="kick">Parte 1</div><h2>O que o PENN ainda não recebe do VHSYS</h2><p>Hoje a leitura usa três rotas da API v2: contas a receber, contas a pagar e saldo dos bancos. Lê 12 meses na conexão e depois todo dia. O resto não é lido ou não foi confirmado.</p></div></div>
+  <table>
+    <tr><th style="width:21%">Informação</th><th style="width:9%">Situação</th><th style="width:34%">Efeito no PENN hoje</th><th style="width:36%">Próximo passo</th></tr>
+    <tr><td><b>Vendas, pedidos e notas fiscais</b></td><td><span class="pill p-w">Não lida</span></td><td>O faturamento sai dos títulos a receber, não da venda emitida. Venda à vista sem título pode ficar de fora.</td><td><span class="pill p-i">Pergunta</span> A API v2 expõe pedidos e notas com valor e data? A EC11 quer o faturamento pela venda ou pelo título?</td></tr>
+    <tr><td><b>Produtos, estoque e custo da mercadoria (CMV)</b></td><td><span class="pill p-w">Não lida</span></td><td>O CMV só existe se a categoria de despesa estiver classificada como CMV no de-para. Não há custo pelo estoque.</td><td>Decidir a fonte do CMV: classificação de despesas (hoje) ou movimento de estoque do VHSYS (precisa confirmar a rota).</td></tr>
+    <tr><td><b>Data de competência</b></td><td><span class="pill p-w">Aproximada</span></td><td>No regime de competência, o PENN usa o <b>vencimento</b> do título. Título emitido num mês e vencendo no outro cai no mês do vencimento.</td><td><span class="pill p-i">Pergunta</span> O título traz data de emissão ou competência? Se trouxer, trocar o campo e reprocessar os 12 meses.</td></tr>
+    <tr><td><b>Classificação para a DRE</b></td><td><span class="pill p-w">Manual</span></td><td>A categoria do VHSYS é texto livre de cada empresa. Conta nova entra no de-para marcada "automática" e precisa de revisão para cair na linha certa da DRE.</td><td>Revisar o de-para de cada cliente no primeiro mês. Lista GF-01..26 da EC11 define as linhas finais.</td></tr>
+    <tr><td><b>Saldo bancário atual (<code>saldo_atual</code>)</b></td><td><span class="pill p-n">Não usado</span></td><td>Vem do Open Finance e fica 0,00 sem essa integração no VHSYS. O PENN usa o saldo calculado pelo próprio VHSYS.</td><td>Nenhum, salvo se o cliente usar Open Finance e quiser o saldo do banco.</td></tr>
+    <tr><td><b>Centro de custo</b></td><td><span class="pill p-n">Depende</span></td><td>Título sem centro de custo vai para "Geral". A visão por setor depende de a empresa preencher isso no VHSYS.</td><td>Orientar o cliente no onboarding.</td></tr>
+    <tr><td><b>Filtro da lixeira</b></td><td><span class="pill p-i">Não confirmado</span></td><td>A leitura usa <code>lixeira=Nao</code>. A documentação mostra o parâmetro, mas não o valor esperado.</td><td>Conferir com uma conta real: título excluído não pode entrar no número.</td></tr>
+    <tr><td><b>Volume acima de 20 mil títulos</b></td><td><span class="pill p-n">Limite</span></td><td>A leitura para em 20 mil registros por rota e avisa que ficou parcial.</td><td>Só importa em cliente grande. Ler por período, se aparecer.</td></tr>
+    <tr><td><b>Teste com conta real</b></td><td><span class="pill p-b">Não registrado</span></td><td>O inventário diz "VHSYS pronto para o teste com token real". Não há registro no repositório do resultado com dados de um cliente.</td><td><span class="pill p-i">Pergunta</span> Já rodou com um cliente? Se sim, quais números bateram com o VHSYS e quais não?</td></tr>
+    <tr><td><b>STI3</b></td><td><span class="pill p-b">Bloqueado</span></td><td>Integração preparada, sem a documentação da API.</td><td>Conseguir a documentação com o STI3 (decisão P2).</td></tr>
+  </table>
+  <div class="ft"><span>PENN App · Mapa de pendências · Parte 1: VHSYS</span><span>2</span></div>
+</section>
+
+<!-- MENUS -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 2</div><h2>Menus: o que tem teste e o que não tem</h2><p>Todo menu tem teste automático do servidor (regras, permissões e isolamento entre empresas). <b>Nenhum tem teste automático de tela</b>: a navegação no navegador só é conferida à mão.</p></div></div>
+  <table>
+    <tr><th style="width:15%">Menu</th><th style="width:25%">Abas</th><th style="width:11%">Servidor</th><th style="width:11%">Tela</th><th style="width:38%">Nunca testado com conta real</th></tr>
+    <tr><td><b>Início</b></td><td>Hoje, Aprovações, Meu ToDo, Plano de ação</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Painel do Início com o VHSYS de um cliente (ver Parte 1).</td></tr>
+    <tr><td><b>PENN</b></td><td>Conversa com o PENN</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Os testes usam um modelo falso. Faltam testes de comportamento dos agentes com o modelo real.</td></tr>
+    <tr><td><b>Sala do Dono</b></td><td>Visão geral, Estratégia, Departamentos</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Depende dos números do financeiro real.</td></tr>
+    <tr><td><b>Planejamento</b></td><td>Diagnóstico, Estratégia, Plano geral, Setores, Rascunhos da IA</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Propostas da IA com o modelo real.</td></tr>
+    <tr><td><b>Comercial IA</b></td><td>Caixa, Conhecimento, Agente, Configurar</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Capturas</span></td><td>WhatsApp oficial (Meta), caixa do Microsoft 365, busca por significado (Voyage) e o agente com o modelo real. Telas de rascunho e agenda ainda em construção.</td></tr>
+    <tr><td><b>Conselhos</b></td><td>Fiscal, Consultivo Menor, Consultivo Maior</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Recomendações da IA com o modelo real.</td></tr>
+    <tr><td><b>Empresa</b></td><td>Equipe, Diretrizes, Fundação, Contexto da empresa</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Envio de convites depende do Resend com domínio verificado.</td></tr>
+    <tr><td><b>Clientes (EC11)</b></td><td>Clientes, Pessoas</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>—</td></tr>
+    <tr><td><b>Configurações</b></td><td>Como o PENN trabalha, Gestores, Base compartilhada, Processos, Integrações, Marca, Tarefas agendadas, Auditoria</td><td><span class="pill p-ok">Sim</span></td><td><span class="pill p-w">Manual</span></td><td>Login do Google e da Microsoft (apps sem verificação de publicador), bot do Telegram (token no Render).</td></tr>
+  </table>
+  <div class="note"><b>Desligados no MVP</b> (<code>shared/mvp.js</code>): gestores de marketing, social, site e atendimento; telas de metas, dashboards e interessados; canais além do Telegram. Os testes antigos deles rodam só com <code>PENN_FASE1=1</code>. Não foram conferidos em tela nesta versão.</div>
+  <div class="ft"><span>PENN App · Mapa de pendências · Parte 2: Menus</span><span>3</span></div>
+</section>
+
+<!-- MELHORIAS -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 3</div><h2>Possíveis melhorias</h2><p>Sugestões de engenharia, agrupadas pelo esforço. Nenhuma bloqueia o uso de hoje; as primeiras reduzem risco com pouco trabalho.</p></div></div>
+  <div class="grid3">
+    <div class="card"><h3>Rápidas <span class="pill p-n">dias</span></h3><ul>
+      <li><b>Teste de tela por menu</b>: abrir cada aba no navegador no CI e falhar se der erro. Fecha a lacuna da Parte 2.</li>
+      <li><b>Logo da empresa no celular</b>: hoje a barra do topo mostra só o nome.</li>
+      <li><b>Fonte Montserrat no próprio servidor</b>: deixa de enviar o IP do usuário ao Google Fonts.</li>
+      <li><b>Aviso quando o VHSYS lê parcial</b> (acima de 20 mil títulos) na tela de Dados, não só no registro.</li>
+      <li><b>Calibrar a busca do Comercial</b> com perguntas reais na tela Avaliação.</li>
+    </ul></div>
+    <div class="card"><h3>Médias <span class="pill p-n">semanas</span></h3><ul>
+      <li><b>Testes de comportamento dos agentes</b> (PENN e gestores), como o do Comercial: casos fixos, notas automáticas e rodada com o modelo real.</li>
+      <li><b>Versão do prompt em cada resposta</b> de todos os gestores (o Comercial já grava).</li>
+      <li><b>Notificação no celular e resumo por e-mail</b> (inventário: parcial).</li>
+      <li><b>Custo por empresa completo</b>: mensagens por canal, áudio, OCR e armazenamento.</li>
+      <li><b>Credencial própria por agente</b> no cofre.</li>
+    </ul></div>
+    <div class="card"><h3>Estruturais <span class="pill p-n">meses</span></h3><ul>
+      <li><b>Leitura de PDF, nota e áudio</b> (porta "dado extraído", T-003): falta escolher o provedor.</li>
+      <li><b>PENN informal automático</b>: preencher os 9 capítulos a partir das conversas.</li>
+      <li><b>Onboarding e adoção</b>: trilhas por perfil (conteúdo da EC11).</li>
+      <li><b>PDCA com os 9 campos</b> nos processos.</li>
+    </ul></div>
+  </div>
+  <div class="note">Na segurança, o que falta é configuração, não código: proteção da <code>main</code> no GitHub, limite de requisições na borda (Cloudflare ou similar) e envio dos logs para uma ferramenta com alerta. Esses itens estão na Parte 4.</div>
+  <div class="ft"><span>PENN App · Mapa de pendências · Parte 3: Melhorias</span><span>4</span></div>
+</section>
+
+<!-- REGISTRADAS 1 -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 4</div><h2>Pendências já registradas (1 de 2)</h2><p>O que o repositório já anota como dependente de decisão, conteúdo ou validação humana. Nada aqui se resolve só com código.</p></div></div>
+  <div class="grid3">
+    <div class="card"><h3>Decisões da Documentação Técnica <span class="pill p-b">Bloqueia</span></h3><ul>
+      <li>P1: ambiente e custo por cliente</li>
+      <li>P2: o que o VHSYS e o STI3 permitem</li>
+      <li>P3: onde fica a memória (hoje no Postgres, isolada por empresa)</li>
+      <li>Propriedade do código</li>
+      <li>Lista final de agentes do MVP</li>
+      <li>Canal padrão</li>
+      <li>Codificação dos agentes</li>
+      <li>Metas não funcionais (D9)</li>
+    </ul></div>
+    <div class="card"><h3>Conteúdo da EC11 <span class="pill p-b">Bloqueia</span></h3><ul>
+      <li>Lista de indicadores GF-01..26</li>
+      <li>Triagem de 17 perguntas (Pré-Diagnóstico)</li>
+      <li>Modelos de planilha por família</li>
+      <li>Os 9 campos do PDCA</li>
+      <li>Trilhas de onboarding</li>
+      <li>Licença dos retratos dos gestores (<code>public/gestores/</code>)</li>
+    </ul></div>
+    <div class="card"><h3>Jurídico (advogado ou DPO) <span class="pill p-b">Bloqueia venda</span></h3><ul>
+      <li>Revisar Política de privacidade, Termos, Cookies, Transparência no uso de IA e Cancelamento</li>
+      <li>Papéis: cliente controlador, EC11 operadora</li>
+      <li>Bases legais e finalidades de cada operação</li>
+      <li>Prazos de retenção marcados "a validar"</li>
+      <li>Transferência internacional (Render, Anthropic)</li>
+      <li>Contrato com as empresas clientes (DPA)</li>
+      <li>Comunicação de incidente à ANPD e aos titulares</li>
+      <li>CDC entre empresas, reembolso e foro</li>
+      <li>Nome da pessoa na auditoria após anonimização</li>
+    </ul></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Dados da empresa EC11 <span class="pill p-w">Importante</span></h3><p>Preencher no Render as variáveis <code>LEGAL_*</code>: razão social, nome fantasia, CNPJ, endereço, e-mail, telefone, nome e e-mail do encarregado (DPO). Enquanto vazias, as páginas mostram "a informar". Falta também o contato de segurança do <code>SECURITY.md</code>.</p></div>
+    <div class="card"><h3>Comercial da EC11 <span class="pill p-w">Importante</span></h3><p>Preço, forma de cobrança, reajuste e reembolso (o sistema não tem cobrança); prazos de correção de vulnerabilidade e de disponibilidade; tempo máximo de perda e de volta dos backups (RPO e RTO).</p></div>
+  </div>
+  <div class="ft"><span>PENN App · Mapa de pendências · Parte 4: Registradas</span><span>5</span></div>
+</section>
+
+<!-- REGISTRADAS 2 -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 4</div><h2>Pendências já registradas (2 de 2)</h2><p>Infraestrutura, provedores e o Time Comercial de IA, que está na fase 4 de 5.</p></div></div>
+  <div class="grid3">
+    <div class="card"><h3>Infraestrutura <span class="pill p-w">Importante</span></h3><ul>
+      <li>Ligar <code>EXIGIR_2FA=1</code> depois que dono, superiores e equipe ativarem as duas etapas</li>
+      <li>Duas etapas nas contas da EC11: Render, Supabase, GitHub, Anthropic, Resend, Sentry</li>
+      <li>Supabase: confirmar backups e região, agendar a cópia independente e testar a cada trimestre</li>
+      <li>Logs de acesso por 6 meses (Marco Civil) e alerta</li>
+      <li>Proteção da <code>main</code> no GitHub</li>
+      <li>Políticas de RLS no Supabase para as tabelas fora do Comercial</li>
+      <li>DPAs e regiões de cada suboperador</li>
+      <li>Limite de requisições na borda</li>
+      <li>Pentest externo antes de escalar</li>
+    </ul></div>
+    <div class="card"><h3>Provedores e contas <span class="pill p-w">Importante</span></h3><ul>
+      <li>Bot do Telegram: token no cofre do Render</li>
+      <li>Resend: domínio verificado para os e-mails chegarem aos clientes</li>
+      <li>Microsoft: app com verificação de publicador</li>
+      <li>Google: verificação dos escopos sensíveis (Gmail do Comercial exige auditoria CASA; ficou para depois)</li>
+      <li>Meta: empresa verificada e modelos de mensagem aprovados para o WhatsApp do Comercial</li>
+      <li>Voyage: chave <code>VOYAGE_API_KEY</code> para a busca por significado</li>
+      <li>Omie: teste real antes de liberar (<code>PENN_ERPS_LIBERADOS</code>)</li>
+    </ul></div>
+    <div class="card"><h3>Time Comercial de IA <span class="pill p-i">Em andamento</span></h3><ul>
+      <li>F4.4: agendamento na agenda da empresa sem conflito</li>
+      <li>F4.5: avaliação dos 12 casos; a rodada com o modelo real (12 × 5) precisa ser feita fora deste ambiente</li>
+      <li>F4.6: telas de rascunho, aprovação e registro do agente; README</li>
+      <li>Fase 5 (modo automático): só com aprovação</li>
+      <li>pgvector no Supabase com o papel <code>penn_app</code>: conferir em produção</li>
+      <li>Especificação técnica e funcional do módulo não chegaram: o modelo de dados e o ciclo por mensagem são provisórios</li>
+    </ul></div>
+  </div>
+  <div class="note"><b>Já resolvido nesta rodada</b> e fora da lista: logo de cada empresa no portal (Configurações &gt; Marca) e prompt versionado com registro por resposta no Comercial.</div>
+  <div class="ft"><span>PENN App · Mapa de pendências · Parte 4: Registradas</span><span>6</span></div>
+</section>
+
+<!-- PRIORIDADES -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Resumo</div><h2>Por onde começar</h2><p>Ordem sugerida, pelo que destrava mais com menos esforço.</p></div></div>
+  <ol class="prio">
+    <li><b>Rodar o VHSYS com um cliente real e comparar três meses com o próprio VHSYS.</b> Responde as perguntas da Parte 1 (competência, lixeira, faturamento) e valida o painel do Início, a Sala do Dono e o Conselho Fiscal de uma vez.</li>
+    <li><b>Fechar as decisões P1, P2 e P3 e a lista final de agentes do MVP.</b> Sem elas o escopo continua aberto.</li>
+    <li><b>Entregar o conteúdo da EC11:</b> GF-01..26 primeiro (define a DRE e os indicadores), depois a triagem de 17 perguntas e os modelos de planilha.</li>
+    <li><b>Jurídico e dados da empresa</b> (textos legais, DPA, variáveis <code>LEGAL_*</code>): necessários antes do primeiro contrato pago.</li>
+    <li><b>Contas dos provedores:</b> Resend com domínio, token do Telegram, Meta e Voyage. Cada uma liga uma função que já está pronta no código.</li>
+    <li><b>Teste de tela por menu no CI</b> e <b>testes de comportamento dos agentes</b>: as duas melhorias que mais reduzem risco de regressão.</li>
+    <li><b>Concluir a fase 4 do Comercial</b> (agenda, avaliação dos 12 casos, telas) e decidir a fase 5.</li>
+  </ol>
+  <div class="ft"><span>PENN App · Mapa de pendências · Resumo</span><span>7</span></div>
+</section>
+
+</body>
+</html>
