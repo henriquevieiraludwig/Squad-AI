@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PENN App: serviços a contratar</title>
+<style>
+@font-face{font-family:Montserrat;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:500;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:600;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:800;src:url(https://cdn.jsdelivr.net/npm/@fontsource/montserrat/files/montserrat-latin-800-normal.woff2) format('woff2')}
+:root{--bg:#fafaf8;--sf:#fff;--soft:#f3f3f0;--ink:#0b0f14;--ink2:#2a313b;--faint:#5c6572;--line:#eaeae6;--gold:#c89b2c;--goldt:#8a6a12;--wash:#faf3e0;
+--ok:#0a6b33;--okw:#ddf4e4;--warn:#8a4b00;--warnw:#fdefd7;--bad:#b01818;--badw:#fde3e3;--info:#1f5fa8;--infow:#e4eefa}
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff}
+body{font:13px/1.5 Montserrat,'Helvetica Neue',Arial,sans-serif;color:var(--ink2);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{color:var(--ink);margin:0;line-height:1.15}
+h1{font-size:44px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:26px;font-weight:700;letter-spacing:-.01em}
+h3{font-size:14px;font-weight:700}
+p{margin:0 0 8px}
+.pg{width:297mm;height:210mm;overflow:hidden;break-after:page;position:relative;padding:13mm 15mm 16mm;background:var(--bg);display:flex;flex-direction:column;gap:5mm}
+.ft{position:absolute;left:15mm;right:15mm;bottom:6mm;font-size:10px;color:var(--faint);border-top:1px solid var(--line);padding-top:4px;display:flex;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:34px;height:34px}
+.brand b{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:.02em}.brand span{font-weight:500;color:var(--faint);font-size:18px}
+.kick{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--goldt)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-left:3px solid var(--gold);padding-left:12px}
+.head p{color:var(--faint);max-width:150mm;margin:4px 0 0}
+.head .brand svg{width:26px;height:26px}.head .brand b,.head .brand span{font-size:14px}
+/* capa */
+.cover{background:#fff;justify-content:space-between}
+.cover .title{border-left:3px solid var(--gold);padding-left:16px;margin-top:8mm}
+.cover .lede{font-size:16px;max-width:190mm;margin-top:10px;color:var(--ink2)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:30px;font-weight:800;color:var(--ink);line-height:1.1}
+.kpi span{font-size:12px;color:var(--faint)}
+.kpi em{font-style:normal;display:block;font-weight:700;color:var(--ink);font-size:13px;margin-bottom:4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--faint)}
+/* tabelas */
+table{width:100%;border-collapse:collapse;background:var(--sf);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11.5px}
+th{text-align:left;font-weight:700;color:var(--ink);background:var(--soft);padding:7px 9px;font-size:11px;border-bottom:1px solid var(--line)}
+td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td b{color:var(--ink)}
+.pill{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.p-ok{background:var(--okw);color:var(--ok)}.p-w{background:var(--warnw);color:var(--warn)}.p-b{background:var(--badw);color:var(--bad)}.p-i{background:var(--infow);color:var(--info)}.p-n{background:var(--soft);color:var(--ink2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h3{margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card ul{margin:0;padding-left:16px}.card li{margin:2px 0}
+.card p{font-size:12px}
+.note{background:var(--wash);border-left:3px solid var(--gold);padding:8px 12px;border-radius:0 8px 8px 0;font-size:12px;color:var(--ink2)}
+.muted{color:var(--faint)}
+.small{font-size:11px}
+ol.prio{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;gap:7px}
+ol.prio li{counter-increment:n;background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 46px;position:relative}
+ol.prio li::before{content:counter(n);position:absolute;left:12px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+ol.prio b{color:var(--ink)}
+.tight table{font-size:10.5px}.tight td{padding:4px 8px;line-height:1.4}.tight .head p{max-width:230mm}
+.steps{margin:0;padding-left:18px}.steps li{margin:3px 0}
+code{font-size:.92em;background:var(--soft);padding:0 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<section class="pg cover">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div>
+  <div class="title">
+    <div class="kick">Documento interno · EC11 · 20/12/2026</div>
+    <h1 style="margin-top:8px">Serviços a contratar para o ambiente final</h1>
+    <p class="lede">Hoje o PENN roda em contas pessoais. Para o ambiente final, cada serviço precisa estar em uma conta da EC11. Aqui estão o que contratar, para que serve, como pegar cada chave e onde ela entra no sistema.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><em>Essenciais</em><b>6</b><span>GitHub, Render, Supabase, domínio, Anthropic e Resend</span></div>
+    <div class="kpi"><em>Canais</em><b>2</b><span>WhatsApp oficial (Meta) e Microsoft 365</span></div>
+    <div class="kpi"><em>Faltam pegar</em><b>9</b><span>chaves e acessos de API ainda sem dono ou sem teste real</span></div>
+    <div class="kpi"><em>Mais demorado</em><b>Meta</b><span>verificação da empresa e do número: dias a semanas</span></div>
+  </div>
+  <div>
+    <div class="note"><b>Regras para todas as contas:</b> em nome da EC11, com e-mail da empresa (não pessoal); verificação em duas etapas ligada; pelo menos duas pessoas administradoras; cobrança no cartão ou boleto da empresa. Chave e senha só no cofre (variáveis do Render), nunca em e-mail, chat ou repositório.</div>
+    <p class="small muted" style="margin-top:8px">Fonte: código do repositório (<code>.env.example</code>, <code>render.yaml</code>, <code>server/connectors/</code>, <code>docs/o-que-voce-precisa-fazer.md</code>). Preços não estão no documento: mudam com frequência e devem ser conferidos na página de cada provedor no dia da contratação.</p>
+  </div>
+  <div class="ft"><span>PENN App · Serviços a contratar · Capa</span><span>1</span></div>
+</section>
+<section class="pg tight">
+  <div class="head"><div><div class="kick">Parte 1</div><h2>Serviços essenciais para colocar no ar</h2><p>Sem estes o PENN não sobe no ambiente final. A coluna da direita diz onde cada chave entra no Render (Environment).</p></div></div>
+  <table>
+    <tr><th style="width:12%">Serviço</th><th style="width:19%">Para quê no PENN</th><th style="width:19%">O que contratar</th><th style="width:36%">Como pegar</th><th style="width:14%">Variável</th></tr>
+    <tr><td><b>GitHub</b></td><td>Guarda o código; cada envio à <code>main</code> publica no Render.</td><td>Organização da EC11. Plano pago (Team) para proteger a <code>main</code> em repositório privado.</td><td>Crie a organização em github.com/organizations/new. No repositório atual: Settings &gt; Transfer ownership para a organização. Depois reconecte o Render e o app do Claude à organização e ligue a proteção da <code>main</code>.</td><td>Nenhuma (conexão pelo painel do Render).</td></tr>
+    <tr><td><b>Render</b></td><td>Servidor da aplicação e das tarefas agendadas.</td><td>Workspace da EC11, serviço web no plano Starter ou acima (o gratuito dorme).</td><td>New &gt; Blueprint, escolha o repositório (o <code>render.yaml</code> cria o serviço). Preencha as variáveis marcadas. Configure o domínio próprio em Settings &gt; Custom Domains.</td><td>Todas as desta tabela.</td></tr>
+    <tr><td><b>Supabase</b></td><td>Banco de dados (Postgres) com isolamento por empresa e busca por vetores.</td><td>Organização da EC11, projeto na região São Paulo, plano Pro (backup diário e sem pausa).</td><td>Crie o projeto. Em Database &gt; Extensions ligue <code>vector</code>. Em Connect &gt; Session pooler copie a string (porta 5432) com a senha do banco. Teste com <code>npm run db:check</code>.</td><td><code>DATABASE_URL</code></td></tr>
+    <tr><td><b>Domínio</b></td><td>Endereço do app, retorno dos logins (OAuth), webhooks e e-mails.</td><td>Domínio da EC11 (ex.: registro.br) com acesso ao DNS.</td><td>Registre e aponte para o Render (CNAME). Os retornos ficam em <code>https://DOMÍNIO/api/oauth/callback/&lt;provedor&gt;</code>.</td><td><code>PUBLIC_URL</code></td></tr>
+    <tr><td><b>Anthropic</b></td><td>Modelo de IA dos gestores e do agente Comercial.</td><td>Conta de organização da EC11 com pagamento, limite de gasto e alerta.</td><td>console.anthropic.com &gt; Settings &gt; API Keys &gt; Create Key, dentro de um workspace "PENN produção".</td><td><code>ANTHROPIC_API_KEY</code></td></tr>
+    <tr><td><b>Resend</b></td><td>E-mails do sistema: convite, senha, confirmação, aviso de handoff.</td><td>Conta da EC11; domínio verificado.</td><td>Domains &gt; Add domain: crie no DNS os registros SPF e DKIM que ele mostra. Depois API Keys &gt; Create.</td><td><code>RESEND_API_KEY</code>, <code>EMAIL_FROM</code></td></tr>
+  </table>
+  <div class="note"><b>Atenção na mudança:</b> o Render gera a <code>ENCRYPTION_KEY</code> sozinho em um ambiente novo. Se os dados do ambiente atual forem levados para o novo banco, copie a chave atual em vez de usar a gerada, senão as credenciais gravadas não abrem. Depois de definida, ela nunca muda. Levar ou não os dados atuais é decisão a tomar antes (ver Parte 5).</div>
+  <div class="ft"><span>PENN App · Serviços a contratar · Parte 1: Essenciais</span><span>2</span></div>
+</section>
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 2</div><h2>WhatsApp oficial (Cloud API da Meta)</h2><p>Só a API oficial da Meta. O PENN recebe as mensagens por webhook e responde pelo número da empresa. É o item que mais demora: comece primeiro.</p></div></div>
+  <div class="grid2">
+    <div class="card"><h3>O que contratar <span class="pill p-b">Bloqueia o Comercial</span></h3><ul>
+      <li><b>Portfólio empresarial da EC11</b> no Meta Business (business.facebook.com), com a <b>verificação da empresa</b> (documentos do CNPJ).</li>
+      <li><b>Um número de telefone</b> só para a API. Não pode estar em uso no aplicativo WhatsApp comum (ou precisa ser migrado).</li>
+      <li><b>Forma de pagamento</b> no WhatsApp Manager: a Meta cobra pelas mensagens de modelo (fora da janela de 24 horas).</li>
+      <li><b>Modelos de mensagem aprovados</b> pela Meta para falar com o lead depois das 24 horas.</li>
+    </ul></div>
+    <div class="card"><h3>O que o PENN pede <span class="pill p-i">Integrações &gt; WhatsApp</span></h3><ul>
+      <li><b>Phone Number ID</b> e <b>WABA ID</b> (ID da conta do WhatsApp Business).</li>
+      <li><b>Token de acesso permanente</b> de um usuário do sistema.</li>
+      <li><b>App Secret</b>, que o PENN usa para conferir a assinatura de cada webhook.</li>
+      <li>Em troca, o PENN mostra o <b>endereço do webhook</b> (<code>/api/webhooks/whatsapp/&lt;chave&gt;</code>) e o <b>token de verificação</b> para colar na Meta.</li>
+    </ul></div>
+  </div>
+  <div class="card"><h3>Passo a passo para pegar cada item</h3><ol class="steps">
+    <li>Em business.facebook.com, crie ou use o portfólio da EC11 e peça a verificação em Central de segurança.</li>
+    <li>Em developers.facebook.com: Meus apps &gt; Criar app &gt; tipo Empresa, ligado ao portfólio. Adicione o produto <b>WhatsApp</b>.</li>
+    <li>Em WhatsApp &gt; Configuração da API: adicione o número, confirme por SMS ou ligação e peça a aprovação do nome de exibição. Copie o <b>Phone Number ID</b> e o <b>WABA ID</b>.</li>
+    <li>Configurações do negócio &gt; Usuários do sistema: crie um usuário administrador, atribua o app e a conta do WhatsApp e gere o token sem validade com <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>.</li>
+    <li>No app: Configurações &gt; Básico &gt; <b>Chave secreta do aplicativo</b> (App Secret).</li>
+    <li>Cole tudo no PENN (Integrações &gt; WhatsApp). Copie o endereço e o token de verificação que ele mostra para WhatsApp &gt; Configuração &gt; Webhook e assine o campo <code>messages</code>.</li>
+    <li>Cadastre os modelos de mensagem no WhatsApp Manager e aguarde a aprovação. Depois, publique o app (modo ativo).</li>
+  </ol></div>
+  <div class="ft"><span>PENN App · Serviços a contratar · Parte 2: WhatsApp</span><span>3</span></div>
+</section>
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 3</div><h2>Microsoft 365</h2><p>São duas coisas diferentes: as licenças da EC11 (e-mail e agenda da equipe) e o app do PENN no Entra ID, que permite a cada empresa e pessoa conectar a própria conta.</p></div></div>
+  <div class="grid2">
+    <div class="card"><h3>Licenças da EC11 <span class="pill p-w">Importante</span></h3><ul>
+      <li>Microsoft 365 Business (Basic ou Standard) no domínio da EC11.</li>
+      <li>Uma caixa para o Comercial (ex.: comercial@) e a agenda onde o agente marca as reuniões.</li>
+      <li>No PENN: Configurações &gt; Integrações &gt; Microsoft 365, entrando com essa conta. A agenda do agente usa a conta da empresa conectada ali.</li>
+    </ul></div>
+    <div class="card"><h3>App do PENN no Entra ID <span class="pill p-b">Bloqueia o login Microsoft</span></h3><ul>
+      <li>Registro de app <b>multilocatário</b> no tenant da EC11.</li>
+      <li><b>Verificação de publicador</b>: precisa de cadastro no Microsoft Partner Network (MPN ID) e do domínio verificado. Sem ela, o cliente vê "editor não verificado" e o TI dele pode bloquear.</li>
+      <li>Variáveis: <code>MICROSOFT_CLIENT_ID</code>, <code>MICROSOFT_CLIENT_SECRET</code>, <code>MICROSOFT_TENANT=common</code>.</li>
+    </ul></div>
+  </div>
+  <div class="card"><h3>Passo a passo do app</h3><ol class="steps">
+    <li>entra.microsoft.com &gt; Identidade &gt; Aplicativos &gt; Registros de aplicativo &gt; Novo registro. Tipo de conta: "Contas em qualquer diretório organizacional".</li>
+    <li>URI de redirecionamento (Web): <code>https://DOMÍNIO/api/oauth/callback/microsoft</code>. Copie o <b>ID do aplicativo (cliente)</b>.</li>
+    <li>Certificados e segredos &gt; Novo segredo do cliente. Copie o <b>valor</b> na hora (só aparece uma vez) e anote a data de validade (no máximo 24 meses) para renovar antes.</li>
+    <li>Permissões de API &gt; Microsoft Graph &gt; Delegadas: <code>offline_access</code>, <code>User.Read</code>, <code>Mail.Read</code>, <code>Mail.Send</code>, <code>Calendars.ReadWrite</code>, <code>Team.ReadBasic.All</code>, <code>Channel.ReadBasic.All</code>, <code>ChannelMessage.Send</code>, <code>Chat.Create</code>, <code>ChatMessage.Send</code>, <code>Files.Read.All</code>, <code>Files.ReadWrite</code>, <code>Sites.Read.All</code>.</li>
+    <li>Identidade visual: nome PENN App, logo, links de termos e privacidade e o MPN ID para a verificação de publicador.</li>
+  </ol></div>
+  <div class="ft"><span>PENN App · Serviços a contratar · Parte 3: Microsoft 365</span><span>4</span></div>
+</section>
+<section class="pg tight">
+  <div class="head"><div><div class="kick">Parte 4</div><h2>APIs que ainda faltam pegar</h2><p>O código já está pronto para cada uma; falta a conta, a chave ou o teste real. As de cada cliente são geradas por ele e coladas no PENN, não no Render.</p></div></div>
+  <table>
+    <tr><th style="width:15%">API</th><th style="width:22%">O que libera</th><th style="width:10%">De quem</th><th style="width:39%">Como pegar</th><th style="width:14%">Onde entra</th></tr>
+    <tr><td><b>Voyage AI</b></td><td>Busca por significado na base de conhecimento do Comercial (sem ela, só palavras).</td><td>EC11</td><td>dash.voyageai.com &gt; API Keys. Depois calibrar a busca na tela Avaliação.</td><td><code>VOYAGE_API_KEY</code></td></tr>
+    <tr><td><b>VHSYS</b></td><td>Financeiro de cada cliente (a receber, a pagar, saldos).</td><td>Cliente</td><td>No VHSYS do cliente, instale o app "Integração via API" e gere o access token e o secret access token. Falta o primeiro teste com conta real.</td><td>PENN &gt; Integrações</td></tr>
+    <tr><td><b>Omie</b></td><td>Financeiro de clientes que usam Omie.</td><td>Cliente</td><td>No Omie: Configurações &gt; Desenvolvedor &gt; app_key e app_secret. Liberar só depois do teste real.</td><td>PENN &gt; Integrações</td></tr>
+    <tr><td><b>STI3</b></td><td>Financeiro de clientes STI3.</td><td>STI3</td><td><span class="pill p-i">Pergunta</span> Falta a documentação da API: pedir ao STI3.</td><td>—</td></tr>
+    <tr><td><b>Telegram</b></td><td>Conversa com o PENN pelo Telegram.</td><td>Cada empresa</td><td>No Telegram, fale com @BotFather, comando /newbot, copie o token.</td><td>PENN &gt; Integrações</td></tr>
+    <tr><td><b>Google Workspace</b></td><td>Gmail, Agenda e Drive para quem usa Google. Não está nos cinco de agora.</td><td>EC11</td><td>console.cloud.google.com: projeto, tela de consentimento, cliente OAuth (Web) com retorno <code>/api/oauth/callback/google</code>, e pedido de verificação dos escopos sensíveis (pede vídeo).</td><td><code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></td></tr>
+    <tr><td><b>Sentry</b></td><td>Alerta de erro em produção (recomendado).</td><td>EC11</td><td>sentry.io &gt; projeto Node &gt; copie o DSN.</td><td><code>SENTRY_DSN</code></td></tr>
+    <tr><td><b>Monitor de disponibilidade</b></td><td>Aviso quando o PENN cai.</td><td>EC11</td><td>UptimeRobot ou Better Stack apontando para <code>https://DOMÍNIO/api/health</code>.</td><td>—</td></tr>
+    <tr><td><b>Slack</b></td><td>Desligado no MVP.</td><td>EC11</td><td>Só se for ligado: api.slack.com/apps.</td><td><code>SLACK_CLIENT_*</code></td></tr>
+  </table>
+  <div class="note">Também entram no Render os dados da empresa nas páginas legais (<code>LEGAL_RAZAO_SOCIAL</code>, <code>LEGAL_CNPJ</code>, <code>LEGAL_ENDERECO</code>, <code>LEGAL_EMAIL</code>, <code>LEGAL_DPO_*</code>). O PENN não inventa esses dados: enquanto estiverem vazios, as páginas mostram "a informar".</div>
+  <div class="ft"><span>PENN App · Serviços a contratar · Parte 4: APIs que faltam</span><span>5</span></div>
+</section>
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 5</div><h2>Ordem sugerida</h2><p>Do que destrava mais para o que depende do anterior. Itens com aprovação externa (Meta e Microsoft) começam logo, porque correm em paralelo.</p></div></div>
+  <ol class="prio">
+    <li><b>Domínio e e-mail da EC11.</b> Base para tudo: contas, DNS do Resend, verificação da Meta e da Microsoft.</li>
+    <li><b>Pedir já a verificação da empresa na Meta e o cadastro no Microsoft Partner Network.</b> São as etapas que mais demoram.</li>
+    <li><b>GitHub:</b> criar a organização, transferir o repositório e proteger a <code>main</code>.</li>
+    <li><b>Supabase:</b> projeto em São Paulo no plano Pro, com <code>vector</code> ligado.</li>
+    <li><b>Render:</b> serviço pelo Blueprint, variáveis, domínio próprio. <span class="pill p-i">Decisão</span> levar os dados atuais (copiar a <code>ENCRYPTION_KEY</code> e fazer cópia do banco) ou começar vazio.</li>
+    <li><b>Anthropic e Resend:</b> chaves, limite de gasto e domínio verificado.</li>
+    <li><b>Microsoft 365:</b> app no Entra ID, conectar a conta comercial no PENN e testar agenda e caixa de e-mail.</li>
+    <li><b>WhatsApp:</b> número, token do usuário do sistema, webhook e modelos de mensagem; teste em modo sombra antes do modo com aprovação.</li>
+    <li><b>Desligar o ambiente pessoal</b> só depois de o novo estar validado, e revogar as chaves antigas.</li>
+  </ol>
+  <div class="ft"><span>PENN App · Serviços a contratar · Parte 5: Ordem</span><span>6</span></div>
+</section>
+</body>
+</html>
