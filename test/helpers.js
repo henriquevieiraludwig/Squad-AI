@@ -197,7 +197,7 @@ export async function startPlatform() {
       try {
         json = JSON.parse(res.text);
       } catch {}
-      return { status: res.status, body: json, headers: res.headers };
+      return { status: res.status, body: json, headers: res.headers, text: res.text };
     }
     return {
       get: (p) => call('GET', p),

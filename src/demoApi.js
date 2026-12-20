@@ -351,6 +351,7 @@ async function integrationRoutes(s, method, path, body) {
     }
     if (method === 'GET' && path.split('?')[0] === '/comercial/conversas') return { conversas: [], equipe: [], modo: 'sombra' };
     const kb = path.split('?')[0];
+    if (kb === '/comercial/metricas') throw new ApiError('Na demonstração não há conversas reais, então o painel do Comercial fica vazio. Na plataforma, ele mostra o funil, as conversas, o trabalho do agente e o custo por conversa.', 400);
     if (method === 'GET' && kb === '/comercial/agente') {
       // Exemplo fictício, só leitura: mostra o assistente preenchido.
       const config = configAgenteDe({

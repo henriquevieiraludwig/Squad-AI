@@ -224,7 +224,15 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   passo), então rodar de novo ou com dois servidores não duplica. No modo com aprovação o lembrete vira rascunho
   (selo "Follow-up 1 de 2"); no automático sai sozinho só nas etapas do automático e dentro do limite diário da
   conversa. Tudo passa por `envio.js` e gera auditoria (`comercial.followup_rascunho` / `comercial.followup_enviado`).
-- **Testes (fase 5):** `comercial-automatico`, `comercial-followup`.
+- **Métricas e exportação (F5.3):** aba Comercial > Métricas (`/api/comercial/metricas`, período de até 366 dias no
+  horário de Brasília e filtro por canal). Funil pela etapa atual dos leads do período, reuniões criadas, conversas,
+  primeira resposta (mediana), handoffs, opt-outs, mensagens por autor, aprovação sem edição, follow-ups e bloqueios.
+  Cada bloco traz a fonte (tabela e regra) e o painel traz período, filtro e origem (nativo). Os cálculos estão em
+  `domain/metricasComercial.js`. Custo do modelo (total, por conversa, por resposta e as 10 conversas mais caras) e
+  exportação CSV (leads com qualificação; conversas com custo) só para quem tem `leads_configurar`. Cada exportação
+  gera auditoria `comercial.exportacao`, e célula com cara de fórmula é neutralizada. O custo da Meta por conversa
+  não vem da API de envio: o painel mostra só a quantidade de mensagens e modelos enviados.
+- **Testes (fase 5):** `comercial-automatico`, `comercial-followup`, `comercial-metricas`.
 - **Testes (fase 4):** `comercial-agente-config`, `comercial-agente-turno`, `comercial-orquestrador`, `comercial-agenda`,
   `comercial-agente-avaliacao`. Os dados de exemplo trazem dois rascunhos (um com reunião) e um handoff.
 
