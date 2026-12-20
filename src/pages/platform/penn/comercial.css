@@ -853,6 +853,19 @@
   margin: 0;
   font-size: 13px;
 }
+.com-ag-fu-passo {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  justify-items: start;
+}
+.com-ag-fu-passo > * {
+  width: 100%;
+}
+.com-ag-fu-passo > button {
+  width: auto;
+}
 .com-ag-etapas {
   display: flex;
   flex-wrap: wrap;

@@ -96,6 +96,23 @@ export function limparConfigAgente(e = {}) {
     etapas: [...new Set((Array.isArray(au.etapas) ? au.etapas : []).filter((x) => ETAPAS_AUTOMATICO.includes(x)))],
     maxPorConversaDia: numeroEntre(au.maxPorConversaDia, 1, 30, 6, 'Envios automáticos por conversa em 24 horas', true),
   };
+  // Follow-up com cadência (fase 5.2): até 3 lembretes escritos pela empresa, cada um N horas depois da última
+  // mensagem enviada sem resposta do lead. Modelo da Meta opcional, para quando a janela de 24 horas fechou.
+  const fu = e.followup || {};
+  const passosFu = Array.isArray(fu.passos) ? fu.passos : [];
+  if (passosFu.length > 3) throw new ConfigAgenteError('Follow-up: use no máximo 3 lembretes.');
+  const passos = [];
+  for (const p of passosFu) {
+    const texto = limparTextoEntrada(p?.texto, 1000);
+    const template = /^[a-z0-9_]{1,512}$/.test(p?.template || '') ? p.template : null;
+    if (!texto && !template) continue;
+    passos.push({ horas: numeroEntre(p?.horas, 4, 336, 24, 'Follow-up: horas de espera', true), texto, template });
+  }
+  c.followup = {
+    ativo: Boolean(fu.ativo) && passos.length > 0,
+    etapas: Array.isArray(fu.etapas) ? [...new Set(fu.etapas.filter((x) => ETAPAS_AUTOMATICO.includes(x)))] : [...ETAPAS_AUTOMATICO],
+    passos,
+  };
   c.handoffNotificar = [...new Set((Array.isArray(e.handoffNotificar) ? e.handoffNotificar : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10);
   return c;
 }

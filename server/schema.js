@@ -1341,4 +1341,25 @@ export const MIGRATIONS = [
   CREATE POLICY com_reunioes_org ON com_reunioes USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_reunioes TO penn_app; GRANT USAGE ON SEQUENCE com_reunioes_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 4.4): %', SQLERRM; END $$;
   `,
+  `
+  -- Gestor Comercial IA, fase 5.2 (20/12/2026): follow-up com cadência. Uma linha por passo disparado em cada ciclo
+  -- (ciclo = última mensagem do lead): a chave única impede lembrete repetido, mesmo com dois servidores.
+  CREATE TABLE IF NOT EXISTS com_followups (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    conversa_id INT NOT NULL,
+    ciclo INT NOT NULL DEFAULT 0,
+    passo INT NOT NULL,
+    forma TEXT NOT NULL CHECK (forma IN ('texto', 'modelo')),
+    status TEXT NOT NULL DEFAULT 'reservado' CHECK (status IN ('reservado', 'rascunho', 'enviando', 'enviada', 'bloqueada', 'falhou')),
+    motivo TEXT,
+    mensagem_id INT,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, conversa_id, ciclo, passo),
+    FOREIGN KEY (org_id, conversa_id) REFERENCES com_conversas (org_id, id) ON DELETE CASCADE
+  );
+  ALTER TABLE com_followups ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_followups_org ON com_followups USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_followups TO penn_app; GRANT USAGE ON SEQUENCE com_followups_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 5.2): %', SQLERRM; END $$;
+  `,
 ];

@@ -431,7 +431,7 @@ function Rascunho({ m, conversaId, podeOperar, bloqueado, acao }) {
   const a = m.agente || {};
   const base = `/comercial/conversas/${conversaId}/rascunhos/${m.id}`;
   const aprovar = () =>
-    acao(() => api(`${base}/aprovar`, { method: 'POST', body: editando ? { texto } : {} }), a.agendamento ? 'Reunião criada na agenda e mensagem enviada.' : 'Resposta aprovada e enviada.');
+    acao(() => api(`${base}/aprovar`, { method: 'POST', body: editando ? { texto } : {} }), a.agendamento ? 'Reunião criada na agenda e mensagem enviada.' : a.followup ? 'Lembrete aprovado e enviado.' : 'Resposta aprovada e enviada.');
   const descartar = () => {
     const motivo = window.prompt('Por que descartar? (opcional, fica no registro)', '');
     if (motivo === null) return;
@@ -445,6 +445,8 @@ function Rascunho({ m, conversaId, podeOperar, bloqueado, acao }) {
           {a.acao && <Pill tone="neutral">{ACAO_AGENTE[a.acao] || a.acao}</Pill>}
           {a.revisao && <Pill tone="warn">Revisar com atenção</Pill>}
           {a.confirmaOptOut && <Pill tone="warn">Confirma o opt-out</Pill>}
+          {a.followup && <Pill tone="neutral">Follow-up {a.followup.passo} de {a.followup.de}</Pill>}
+          {a.modelo && <Pill tone="neutral">Modelo da Meta</Pill>}
         </div>
         {editando ? (
           <label className="com-rascunho-edit">
@@ -455,7 +457,8 @@ function Rascunho({ m, conversaId, podeOperar, bloqueado, acao }) {
           <p>{m.texto}</p>
         )}
         <p className="com-rascunho-info">
-          {a.fontes?.length ? `Fontes da base: ${a.fontes.length}` : 'Sem fonte da base'}
+          {a.followup ? 'Lembrete escrito pela empresa na configuração do agente' : a.fontes?.length ? `Fontes da base: ${a.fontes.length}` : 'Sem fonte da base'}
+          {a.modelo && ' · Janela de 24 horas fechada: sai o modelo aprovado, sem edição'}
           {a.agendamento?.horario && ` · Reunião: ${horarioReuniao(a.agendamento.horario)}`}
           {a.revisao && ' · O agente pediu revisão (mensagem suspeita ou fora do roteiro)'}
           {a.motivoAprovacao && ` · Não saiu sozinho: ${a.motivoAprovacao}`}
@@ -465,9 +468,11 @@ function Rascunho({ m, conversaId, podeOperar, bloqueado, acao }) {
             <button type="button" className="btn btn-primary btn-sm" disabled={bloqueado || (editando && !texto.trim())} onClick={aprovar}>
               {editando ? 'Aprovar edição e enviar' : a.agendamento ? 'Aprovar, marcar e enviar' : 'Aprovar e enviar'}
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={bloqueado} onClick={() => { setEditando(!editando); setTexto(m.texto); }}>
-              {editando ? 'Cancelar edição' : 'Editar'}
-            </button>
+            {!a.modelo && (
+              <button type="button" className="btn btn-secondary btn-sm" disabled={bloqueado} onClick={() => { setEditando(!editando); setTexto(m.texto); }}>
+                {editando ? 'Cancelar edição' : 'Editar'}
+              </button>
+            )}
             <button type="button" className="btn btn-ghost btn-sm" disabled={bloqueado} onClick={descartar}>
               Descartar
             </button>

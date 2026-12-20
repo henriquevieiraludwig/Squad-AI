@@ -214,7 +214,7 @@ export function registerComercialCaixaRoutes(app) {
         texto: m.texto,
         conteudoOculto: Boolean(m.meta?.conteudoOculto),
         // Resposta do agente: ação, fontes, pedido de revisão e o registro da execução.
-        agente: m.autor === 'agente' ? { acao: m.meta?.acao || null, fontes: m.meta?.fontes || [], revisao: Boolean(m.meta?.revisao), execucaoId: m.meta?.execucaoId || null, encerrar: Boolean(m.meta?.encerrar), confirmaOptOut: Boolean(m.meta?.confirmaOptOut), agendamento: m.meta?.agendamento || null, aprovadoPor: m.meta?.aprovadoPor || null, editado: Boolean(m.meta?.editado), automatico: m.meta?.automatico === true, motivoAprovacao: m.meta?.motivoAprovacao || null } : null,
+        agente: m.autor === 'agente' ? { acao: m.meta?.acao || null, fontes: m.meta?.fontes || [], revisao: Boolean(m.meta?.revisao), execucaoId: m.meta?.execucaoId || null, encerrar: Boolean(m.meta?.encerrar), confirmaOptOut: Boolean(m.meta?.confirmaOptOut), agendamento: m.meta?.agendamento || null, aprovadoPor: m.meta?.aprovadoPor || null, editado: Boolean(m.meta?.editado), automatico: m.meta?.automatico === true, motivoAprovacao: m.meta?.motivoAprovacao || null, followup: m.meta?.followup ? { passo: m.meta.followup.passo, de: m.meta.followup.de } : null, modelo: m.meta?.template?.nome || null } : null,
         status: m.status,
         motivo: m.motivo,
         em: m.recebida_em || m.criado_em,
@@ -304,7 +304,9 @@ export function registerComercialCaixaRoutes(app) {
     const mid = idDe(req.params.mid);
     const rasc = id && mid && (await comOrg(orgId, (t) => t.get("SELECT id, texto, meta FROM com_mensagens WHERE id = $1 AND conversa_id = $2 AND autor = 'agente' AND status = 'rascunho'", [mid, id])));
     if (!rasc) return res.status(404).json({ error: 'Rascunho não encontrado ou já tratado.' });
-    const editado = typeof req.body?.texto === 'string' && req.body.texto.trim() !== rasc.texto.trim();
+    // Follow-up fora da janela do WhatsApp: sai o modelo aprovado pela Meta gravado no rascunho; o texto não se edita.
+    const modelo = rasc.meta?.template?.nome ? rasc.meta.template : null;
+    const editado = !modelo && typeof req.body?.texto === 'string' && req.body.texto.trim() !== rasc.texto.trim();
     const texto = editado ? String(req.body.texto) : rasc.texto;
     // Rascunho que marca reunião: a agenda é conferida de novo e o evento criado antes de a mensagem sair. Horário que
     // deixou de estar livre bloqueia a aprovação (409) e nada é enviado ao lead.
@@ -326,7 +328,7 @@ export function registerComercialCaixaRoutes(app) {
     }
     let r;
     try {
-      r = await enviarMensagem(orgId, id, { autor: 'agente', autorUserId: req.user.id, texto, rascunhoId: mid, confirmaOptOut: Boolean(rasc.meta?.confirmaOptOut), meta: { aprovadoPor: req.user.id, editado, ...(reuniao ? { reuniaoId: reuniao.id } : {}) } });
+      r = await enviarMensagem(orgId, id, { autor: 'agente', autorUserId: req.user.id, texto: modelo ? '' : texto, template: modelo, rascunhoId: mid, confirmaOptOut: Boolean(rasc.meta?.confirmaOptOut), meta: { aprovadoPor: req.user.id, editado, ...(reuniao ? { reuniaoId: reuniao.id } : {}) } });
     } catch (err) {
       if (err instanceof EnvioError) return res.status(err.status).json({ error: err.message });
       throw err;

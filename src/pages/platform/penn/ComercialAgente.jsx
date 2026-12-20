@@ -30,7 +30,7 @@ const REGRAS_FIXAS = [
   'Pouca confiança na resposta, falha ou demora do modelo',
 ];
 
-const vazio = { empresaDescricao: '', perfilClienteIdeal: '', perguntas: [], criterios: '', tomDeVoz: '', regrasExtras: '', regrasHandoff: '', assinaturaEmail: '', horario: { dias: [], inicio: '', fim: '', fuso: 'America/Sao_Paulo' }, limites: {}, agenda: {}, automatico: { etapas: [], maxPorConversaDia: 6 }, handoffNotificar: [] };
+const vazio = { empresaDescricao: '', perfilClienteIdeal: '', perguntas: [], criterios: '', tomDeVoz: '', regrasExtras: '', regrasHandoff: '', assinaturaEmail: '', horario: { dias: [], inicio: '', fim: '', fuso: 'America/Sao_Paulo' }, limites: {}, agenda: {}, automatico: { etapas: [], maxPorConversaDia: 6 }, followup: { ativo: false, etapas: ['novo', 'em_qualificacao', 'qualificado'], passos: [] }, handoffNotificar: [] };
 const NOME_FUSO = { America_Sao_Paulo: 'Brasília', America_Noronha: 'Fernando de Noronha' };
 
 function Campo({ id, label, hint, children }) {
@@ -89,7 +89,7 @@ export default function ComercialAgente({ notify }) {
         },
       });
       setD((x) => ({ ...x, ...r }));
-      setF((x) => ({ ...x, perguntas: r.config.perguntas, limites: r.config.limites, agenda: r.config.agenda, automatico: r.config.automatico }));
+      setF((x) => ({ ...x, perguntas: r.config.perguntas, limites: r.config.limites, agenda: r.config.agenda, automatico: r.config.automatico, followup: r.config.followup }));
       notify?.(r.faltando.length ? `Salvo. Ainda falta: ${r.faltando.join(', ')}.` : 'Configuração do agente salva.');
       if (avancar && passo < PASSOS.length - 1) setPasso(passo + 1);
     } catch (err) {
@@ -308,6 +308,64 @@ export default function ComercialAgente({ notify }) {
                   <Campo id="ag-auto-max" label="Envios automáticos por conversa em 24 horas" hint="Passou disso, as respostas da conversa voltam para aprovação.">
                     <input id="ag-auto-max" type="number" min={1} max={30} className="input" value={f.automatico?.maxPorConversaDia ?? 6} onChange={(e) => setSub('automatico', 'maxPorConversaDia', e.target.value)} />
                   </Campo>
+                </fieldset>
+                <fieldset className="com-ag-auto">
+                  <legend>Follow-up com cadência</legend>
+                  <p className="muted">
+                    Até 3 lembretes escritos por vocês, cada um algumas horas depois da última mensagem enviada sem resposta. Param quando o lead responde,
+                    pede para não receber, vai para uma pessoa ou sai das etapas marcadas. Só saem no horário de atendimento. No WhatsApp, passadas 24 horas
+                    da última mensagem do lead, só sai o modelo aprovado pela Meta escolhido no lembrete. No modo com aprovação, cada lembrete vira rascunho.
+                  </p>
+                  <label className="com-switch">
+                    <input type="checkbox" id="ag-fu-ativo" checked={Boolean(f.followup?.ativo)} onChange={(e) => setSub('followup', 'ativo', e.target.checked)} />
+                    <span>Ligar follow-up</span>
+                  </label>
+                  <div className="com-ag-etapas">
+                    {ETAPAS.filter((e) => ETAPAS_AUTO.includes(e.id)).map((e) => (
+                      <label key={e.id} className="com-switch">
+                        <input
+                          type="checkbox"
+                          id={`ag-fu-${e.id}`}
+                          checked={(f.followup?.etapas || []).includes(e.id)}
+                          onChange={(ev) => setSub('followup', 'etapas', ev.target.checked ? [...(f.followup?.etapas || []), e.id] : (f.followup?.etapas || []).filter((x) => x !== e.id))}
+                        />
+                        <span>{e.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {(f.followup?.passos || []).map((p, i) => {
+                    const mudar = (k, v) => setSub('followup', 'passos', f.followup.passos.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+                    return (
+                      <div key={i} className="com-ag-fu-passo">
+                        <Campo id={`ag-fu-h-${i}`} label={`Lembrete ${i + 1}: horas sem resposta`} hint="De 4 a 336 horas (14 dias).">
+                          <input id={`ag-fu-h-${i}`} type="number" min={4} max={336} className="input" value={p.horas ?? 24} onChange={(e) => mudar('horas', e.target.value)} />
+                        </Campo>
+                        <Campo id={`ag-fu-t-${i}`} label="Texto do lembrete" hint="Até 1.000 caracteres. Sai como está; o agente não reescreve.">
+                          <textarea id={`ag-fu-t-${i}`} className="input" rows={2} maxLength={1000} value={p.texto || ''} onChange={(e) => mudar('texto', e.target.value)} />
+                        </Campo>
+                        <Campo id={`ag-fu-m-${i}`} label="Modelo da Meta (janela fechada)" hint="Sem modelo, o lembrete não sai depois das 24 horas.">
+                          <select id={`ag-fu-m-${i}`} className="input" value={p.template || ''} onChange={(e) => mudar('template', e.target.value || null)}>
+                            <option value="">Sem modelo</option>
+                            {(d?.opcoes?.modelos || []).filter((m) => m.variaveis <= 1).map((m) => (
+                              <option key={m.nome} value={m.nome}>
+                                {m.nome}
+                                {m.variaveis ? ' (nome do contato)' : ''}
+                                {m.status && m.status !== 'APPROVED' ? ' (aguardando a Meta)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </Campo>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSub('followup', 'passos', f.followup.passos.filter((_, j) => j !== i))}>
+                          Remover lembrete
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {(f.followup?.passos || []).length < 3 && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSub('followup', 'passos', [...(f.followup?.passos || []), { horas: 24, texto: '', template: null }])}>
+                      Adicionar lembrete
+                    </button>
+                  )}
                 </fieldset>
               </>
             )}

@@ -214,6 +214,17 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   lista e limite estourado (regra em `envioAutomatico`, `domain/agenteComercial.js`). O envio automático passa pelo
   mesmo `envio.js` e gera auditoria `comercial.envio_automatico`. Se o prompt ou o modelo mudar, tudo volta para
   aprovação até nova avaliação.
+- **Follow-up com cadência (F5.2):** até 3 lembretes escritos pela empresa (Agente > Agenda e limites), cada um N horas
+  (4 a 336) depois da última mensagem enviada sem resposta. O modelo não escreve lembrete. As regras estão em
+  `domain/followupComercial.js`: param com resposta do lead, opt-out, anonimização, handoff, conversa encerrada,
+  agente pausado, etapa fora da lista, rascunho pendente ou cadência concluída, e só saem no horário de atendimento.
+  No WhatsApp com a janela de 24 horas fechada, só sai o modelo aprovado pela Meta escolhido no passo (no máximo uma
+  variável, o primeiro nome do contato); sem modelo, o lembrete não sai. `server/comercial/followup.js` roda a cada
+  10 minutos e reserva cada passo numa linha única (`com_followups`: conversa, ciclo = última mensagem do lead,
+  passo), então rodar de novo ou com dois servidores não duplica. No modo com aprovação o lembrete vira rascunho
+  (selo "Follow-up 1 de 2"); no automático sai sozinho só nas etapas do automático e dentro do limite diário da
+  conversa. Tudo passa por `envio.js` e gera auditoria (`comercial.followup_rascunho` / `comercial.followup_enviado`).
+- **Testes (fase 5):** `comercial-automatico`, `comercial-followup`.
 - **Testes (fase 4):** `comercial-agente-config`, `comercial-agente-turno`, `comercial-orquestrador`, `comercial-agenda`,
   `comercial-agente-avaliacao`. Os dados de exemplo trazem dois rascunhos (um com reunião) e um handoff.
 

@@ -30,6 +30,7 @@ import { registerComercialAgenteRoutes } from './routes/comercial-agente.js';
 import { registerMarcaRoutes } from './routes/marca.js';
 import { registerPrivacidadeRoutes } from './routes/privacidade.js';
 import { startRetencao } from './retencao.js';
+import { startFollowup } from './comercial/followup.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
@@ -159,6 +160,7 @@ export async function start() {
   startErpSync();
   startConselhosAuto();
   startRetencao();
+  startFollowup();
   startEmailComercial();
   const app = createApp();
   return app.listen(PORT, () => {
