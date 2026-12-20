@@ -979,3 +979,30 @@
     order: 4;
   }
 }
+
+/* Fase 5.4: consumo do plano */
+.com-consumo {
+  display: grid;
+  gap: 10px;
+}
+.com-consumo h2 {
+  margin: 0;
+  font-size: var(--step-0, 1rem);
+}
+.com-consumo-linha {
+  display: grid;
+  grid-template-columns: minmax(160px, 240px) 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+}
+.com-consumo-linha .is-perto {
+  background: var(--warn-solid);
+}
+.com-consumo-linha .is-esgotado {
+  background: var(--danger-solid);
+}
+@media (max-width: 640px) {
+  .com-consumo-linha {
+    grid-template-columns: 1fr auto;
+  }
+}

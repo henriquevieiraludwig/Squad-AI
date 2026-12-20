@@ -2,6 +2,7 @@
 // Roda uma vez por dia. Nunca toca na trilha de auditoria (imutável) nem em dado de empresa ativa.
 import { db } from './db.js';
 import { RETENCAO } from '../shared/retencao.js';
+import { aplicarRetencaoComercial } from './comercial/privacidade.js';
 
 const dias = (tabela) => RETENCAO.find((r) => r.tabela === tabela).dias;
 
@@ -33,6 +34,10 @@ export function startRetencao() {
       .then((n) => {
         const total = Object.values(n).reduce((a, b) => a + b, 0);
         if (total) console.log(JSON.stringify({ evento: 'retencao', apagados: n, em: new Date().toISOString() }));
+      })
+      .then(() => aplicarRetencaoComercial())
+      .then((n) => {
+        if (Object.keys(n).length) console.log(JSON.stringify({ evento: 'retencao_comercial', anonimizados: n, em: new Date().toISOString() }));
       })
       .catch((err) => console.error('[retenção] falhou', err.message));
   setTimeout(rodar, 60_000).unref();

@@ -10,6 +10,8 @@ const LIMIT_FIELDS = [
   ['messagesPerMonth', 'Mensagens por mês'],
   ['members', 'Pessoas na equipe'],
   ['knowledgeChars', 'Espaço de contexto (caracteres)'],
+  ['comercialRespostasMes', 'Comercial IA: respostas do agente por mês'],
+  ['comercialEnviosMes', 'Comercial IA: mensagens do agente por mês'],
 ];
 
 // Plano do PENN: base (sempre) + módulos por área + conselhos. Não é por número de gestores.

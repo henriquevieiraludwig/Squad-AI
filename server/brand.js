@@ -18,7 +18,9 @@ import { DEFAULT_MODULES } from '../shared/planos.js';
 
 // Plano do PENN: base + módulos por área + conselhos (shared/planos.js). Não há limite por número de
 // gestores: a unidade de venda é a empresa. Os números abaixo são limites técnicos de uso.
-export const DEFAULT_LIMITS = { members: 10, messagesPerMonth: 2000, knowledgeChars: 400_000, modules: DEFAULT_MODULES };
+// Comercial IA (fase 5.4): respostas do agente e mensagens enviadas pelo agente por mês. Valores provisórios até a
+// tabela comercial da EC11; o parceiro ajusta por cliente no console.
+export const DEFAULT_LIMITS = { members: 10, messagesPerMonth: 2000, knowledgeChars: 400_000, comercialRespostasMes: 2000, comercialEnviosMes: 3000, modules: DEFAULT_MODULES };
 // Cadastro aberto desligado: as empresas são criadas pela plataforma/parceiro e recebem o acesso por e-mail.
 export const DEFAULT_SETTINGS = { allowSignup: false, defaultLimits: DEFAULT_LIMITS };
 

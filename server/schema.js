@@ -1362,4 +1362,11 @@ export const MIGRATIONS = [
   CREATE POLICY com_followups_org ON com_followups USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_followups TO penn_app; GRANT USAGE ON SEQUENCE com_followups_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 5.2): %', SQLERRM; END $$;
   `,
+  `
+  -- Gestor Comercial IA, fase 5.4 (20/12/2026): retenção configurável pela empresa (dias sem atividade até anonimizar;
+  -- nulo = enquanto o contrato durar) e permissões da anonimização por contato. O registro do agente continua sem
+  -- UPDATE geral: só as colunas de conteúdo podem ser apagadas.
+  ALTER TABLE com_config ADD COLUMN IF NOT EXISTS retencao_dias INT;
+  DO $$ BEGIN GRANT UPDATE ON com_notas TO penn_app; GRANT UPDATE (bruto, saida, chamadas, validacao, falha, motivo) ON com_agente_execucoes TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 5.4): %', SQLERRM; END $$;
+  `,
 ];

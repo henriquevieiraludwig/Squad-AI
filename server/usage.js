@@ -27,7 +27,7 @@ export async function limitsFor(orgId, q = db) {
   );
   const defaults = mergeSettings(row?.settings).defaultLimits;
   const limits = { ...defaults, ...(row?.limits || {}) };
-  if (row?.platform_owner) return { ...limits, modules: DEFAULT_MODULES, members: UNLIMITED, messagesPerMonth: UNLIMITED, unlimited: true };
+  if (row?.platform_owner) return { ...limits, modules: DEFAULT_MODULES, members: UNLIMITED, messagesPerMonth: UNLIMITED, comercialRespostasMes: UNLIMITED, comercialEnviosMes: UNLIMITED, unlimited: true };
   return limits;
 }
 

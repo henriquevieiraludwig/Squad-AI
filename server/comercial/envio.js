@@ -4,7 +4,8 @@
 //   2. canal desligado no Comercial: nada sai;
 //   3. agente em modo sombra: nada sai;
 //   4. WhatsApp fora da janela de 24 horas: só modelo aprovado pela Meta, com as variáveis certas;
-//   5. limite de envios por hora da empresa.
+//   5. limite de envios por hora da empresa;
+//   6. cota do plano: mensagens do agente no mês (fase 5.4).
 // A mensagem é gravada antes de sair (pendente) e atualizada depois (enviada ou falhou). Bloqueio também fica gravado,
 // com o motivo, para a equipe ver na conversa.
 import { comOrg, configDe, registrarUso } from './banco.js';
@@ -12,6 +13,8 @@ import { credentialsFor, ConnectorError } from '../connectors/index.js';
 import * as whatsapp from '../connectors/whatsapp.js';
 import { g as graph } from '../connectors/microsoft.js';
 import { janelaWhatsApp, conferirTemplate } from '../../domain/comercial.js';
+import { cotaPermite } from '../../domain/privacidadeComercial.js';
+import { limitsFor } from '../usage.js';
 
 export class EnvioError extends Error {
   constructor(msg, status = 400) {
@@ -25,7 +28,7 @@ const MAX = { whatsapp: 4096, email: 20000 };
 // Decide se pode sair. Puro sobre os dados lidos (testado via enviarMensagem).
 // Exceção única ao opt-out: a frase do agente que confirma o pedido de parar, até 48 horas depois do pedido.
 const CONFIRMA_OPT_OUT_MS = 48 * 3600 * 1000;
-function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHora, agora, confirmaOptOut }) {
+function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHora, agora, confirmaOptOut, agenteNoMes = 0, limiteAgenteMes = null }) {
   if (contato.anonimizado_em) return 'Contato anonimizado: não recebe mensagens.';
   const confirmacao = confirmaOptOut && autor === 'agente' && !template && contato.opt_out_em && agora - new Date(contato.opt_out_em) < CONFIRMA_OPT_OUT_MS;
   if (contato.opt_out_em && !confirmacao) return 'O contato pediu para não receber mensagens (opt-out).';
@@ -43,6 +46,8 @@ function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHo
   if (!template && !texto) return 'Mensagem vazia.';
   if (texto.length > MAX[conversa.canal]) return `Mensagem longa demais para o canal (máximo de ${MAX[conversa.canal]} caracteres).`;
   if (enviadasNaHora >= cfg.limite_envios_hora) return `Limite de ${cfg.limite_envios_hora} envios por hora atingido.`;
+  // Cota do plano (fase 5.4): mensagens do agente no mês. A equipe continua respondendo; a confirmação de opt-out sai.
+  if (autor === 'agente' && !confirmacao && !cotaPermite(agenteNoMes, limiteAgenteMes)) return `Cota do plano atingida: ${limiteAgenteMes} mensagens do agente no mês. A equipe ainda pode responder.`;
   return null;
 }
 
@@ -52,6 +57,7 @@ function bloqueio({ contato, conversa, cfg, autor, texto, template, enviadasNaHo
 // Devolve { id, status: 'enviada' | 'bloqueada' | 'falhou', motivo }.
 export async function enviarMensagem(orgId, conversaId, { autor, autorUserId = null, texto = '', template = null, agora = new Date(), rascunhoId = null, confirmaOptOut = false, meta = {} }) {
   const limpo = String(texto ?? '').replace(/\r\n?/g, '\n').trim();
+  const limiteAgenteMes = autor === 'agente' ? (await limitsFor(orgId)).comercialEnviosMes : null;
   const fase1 = await comOrg(orgId, async (t) => {
     const conversa = await t.get('SELECT * FROM com_conversas WHERE id = $1', [conversaId]);
     if (!conversa) return null;
@@ -60,7 +66,10 @@ export async function enviarMensagem(orgId, conversaId, { autor, autorUserId = n
     const { n } = await t.get(
       "SELECT COUNT(*)::int AS n FROM com_mensagens WHERE direcao = 'saida' AND status IN ('pendente', 'enviada') AND criado_em > now() - interval '1 hour'",
     );
-    const motivo = bloqueio({ contato, conversa, cfg, autor, texto: limpo, template, enviadasNaHora: n, agora, confirmaOptOut });
+    const agenteNoMes = autor === 'agente'
+      ? (await t.get("SELECT count(*)::int AS n FROM com_mensagens WHERE direcao = 'saida' AND autor = 'agente' AND status IN ('pendente', 'enviada') AND criado_em >= date_trunc('month', now())")).n
+      : 0;
+    const motivo = bloqueio({ contato, conversa, cfg, autor, texto: limpo, template, enviadasNaHora: n, agora, confirmaOptOut, agenteNoMes, limiteAgenteMes });
     const tpl = template && conversa.canal === 'whatsapp' && !motivo ? conferirTemplate(cfg.templates, template.nome, template.parametros || []).template : null;
     const registro = tpl ? `[Modelo ${tpl.nome}] ${(template.parametros || []).join(' | ')}` : limpo;
     const metaFinal = JSON.stringify({ ...meta, ...(tpl ? { template: tpl.nome } : {}) });

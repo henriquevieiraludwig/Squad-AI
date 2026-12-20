@@ -232,7 +232,18 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   exportação CSV (leads com qualificação; conversas com custo) só para quem tem `leads_configurar`. Cada exportação
   gera auditoria `comercial.exportacao`, e célula com cara de fórmula é neutralizada. O custo da Meta por conversa
   não vem da API de envio: o painel mostra só a quantidade de mensagens e modelos enviados.
-- **Testes (fase 5):** `comercial-automatico`, `comercial-followup`, `comercial-metricas`.
+- **Consumo do plano e privacidade (F5.4):** dois limites novos por empresa, que o parceiro (EC11) ajusta no console:
+  `comercialRespostasMes` (padrão 2000) e `comercialEnviosMes` (padrão 3000). Os padrões são provisórios até a tabela
+  comercial da EC11. O código aplica os dois. Com as respostas esgotadas, o orquestrador não chama o modelo e a conversa
+  vai para uma pessoa (`comercial.cota_atingida`). Com as mensagens esgotadas, `envio.js` bloqueia o que o agente
+  envia, mas a equipe continua respondendo. Em Configurar ficam o consumo do mês (`/api/comercial/consumo`) e a
+  retenção (90, 180, 365, 730 ou 1825 dias sem atividade, ou nenhuma). O job diário de retenção anonimiza os contatos
+  vencidos. Na conversa, quem configura pode exportar os dados do contato em JSON
+  (`/api/comercial/contatos/:id/exportar`) e excluí-los (`.../anonimizar`, com confirmação): somem nome, endereço,
+  qualificação e o conteúdo de mensagens, notas, lacunas e registros do agente, e ficam as contagens. Tudo auditado,
+  sem o dado pessoal na auditoria. As regras estão em `domain/privacidadeComercial.js` e o motor em
+  `server/comercial/privacidade.js`.
+- **Testes (fase 5):** `comercial-automatico`, `comercial-followup`, `comercial-metricas`, `comercial-privacidade`.
 - **Testes (fase 4):** `comercial-agente-config`, `comercial-agente-turno`, `comercial-orquestrador`, `comercial-agenda`,
   `comercial-agente-avaliacao`. Os dados de exemplo trazem dois rascunhos (um com reunião) e um handoff.
 

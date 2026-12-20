@@ -8,6 +8,7 @@ import { requireArea } from '../escopo.js';
 // Responsável e colaborador: só quem tem acesso à área Comercial (dono e superior veem todas).
 const naArea = requireArea('comercial', 'registros');
 import { h } from './org.js';
+import { limparRetencao } from '../../domain/privacidadeComercial.js';
 import { audit } from '../audit.js';
 import { comOrg, configDe } from '../comercial/banco.js';
 import { enviarMensagem, EnvioError } from '../comercial/envio.js';
@@ -63,6 +64,7 @@ const configPublica = (c) => ({
   emailProvedor: c.email_provedor,
   templates: c.templates || [],
   limiteEnviosHora: c.limite_envios_hora,
+  retencaoDias: c.retencao_dias ?? null,
   atualizadoEm: c.atualizado_em,
 });
 
@@ -120,6 +122,11 @@ export function registerComercialCaixaRoutes(app) {
       const n = Number(b.limiteEnviosHora);
       if (!Number.isInteger(n) || n < 1 || n > 500) return res.status(400).json({ error: 'O limite de envios por hora vai de 1 a 500.' });
       mudar.limite_envios_hora = n;
+    }
+    if (b.retencaoDias !== undefined) {
+      const r0 = limparRetencao(b.retencaoDias);
+      if (!r0.ok) return res.status(400).json({ error: r0.erro });
+      mudar.retencao_dias = r0.dias;
     }
     if (!Object.keys(mudar).length) return res.status(400).json({ error: 'Nada para alterar.' });
     const r = await comOrg(orgId, async (t) => {
@@ -202,7 +209,7 @@ export function registerComercialCaixaRoutes(app) {
     const { c, k, lead, msgs, notas, cfg } = r;
     res.json({
       conversa: { id: c.id, canal: c.canal, estado: c.estado, responsavelId: c.responsavel_id, assunto: c.assunto, criadoEm: c.criado_em, handoff: c.handoff || null, agentePausado: c.agente_pausado, agenteCustoUsd: Number(c.agente_custo_usd) || 0 },
-      contato: { id: k.id, nome: k.nome, endereco: endereco(req, c.canal, k.endereco), optOut: Boolean(k.opt_out_em), optOutEm: k.opt_out_em, optInEm: k.opt_in_em },
+      contato: { id: k.id, nome: k.nome, endereco: endereco(req, c.canal, k.endereco), optOut: Boolean(k.opt_out_em), optOutEm: k.opt_out_em, optInEm: k.opt_in_em, anonimizado: Boolean(k.anonimizado_em) },
       lead: lead ? { id: lead.id, etapa: lead.etapa, origem: lead.origem } : null,
       janela: c.canal === 'whatsapp' ? janelaWhatsApp(c.ultima_entrada_em) : null,
       mensagens: msgs.map((m) => ({

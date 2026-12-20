@@ -271,7 +271,28 @@ function Conversa({ id, user, notify, onMudou }) {
             Registrar opt-out
           </button>
         )}
+        {can(user, 'leads_configurar') && !contato.anonimizado && (
+          <>
+            <a className="btn btn-ghost btn-sm" href={`/api/comercial/contatos/${contato.id}/exportar`} download>
+              Exportar dados do contato
+            </a>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={ocupado}
+              onClick={() => {
+                if (!window.confirm('Excluir os dados deste contato? Nome, telefone ou e-mail, qualificação e o conteúdo das mensagens e notas são apagados. Não tem volta.')) return;
+                const motivo = window.prompt('Motivo (fica na auditoria):', 'pedido do titular');
+                if (motivo === null) return;
+                acao(() => api(`/comercial/contatos/${contato.id}/anonimizar`, { method: 'POST', body: { confirmar: true, motivo } }), 'Dados do contato excluídos.');
+              }}
+            >
+              Excluir dados do contato
+            </button>
+          </>
+        )}
       </div>
+      {contato.anonimizado && <div className="alert alert-warn">Os dados deste contato foram excluídos. Ficaram só as contagens.</div>}
 
       {contato.optOut && <div className="alert alert-warn">Este contato pediu para não receber mensagens ({formatDate(contato.optOutEm, true)}). Nada é enviado a ele.</div>}
       {c.handoff && c.estado === 'com_pessoa' && (
@@ -557,10 +578,12 @@ export function ComercialConfig({ user, notify }) {
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  const [consumo, setConsumo] = useState(null);
   const carregar = useCallback(async () => {
     try {
       const r = await api('/comercial/config');
       setD(r);
+      api('/comercial/consumo').then(setConsumo).catch(() => setConsumo(null));
       setF({ ...r.config, templates: r.config.templates.map((t) => ({ ...t })) });
       setErro('');
     } catch (err) {
@@ -590,6 +613,7 @@ export function ComercialConfig({ user, notify }) {
           emailProvedor: f.emailProvedor || null,
           emailAtivo: f.emailAtivo,
           limiteEnviosHora: Number(f.limiteEnviosHora),
+          retencaoDias: f.retencaoDias === '' || f.retencaoDias === null ? null : Number(f.retencaoDias),
           templates: f.templates.map((t) => ({ ...t, variaveis: Number(t.variaveis) })),
         },
       });
@@ -725,6 +749,52 @@ export function ComercialConfig({ user, notify }) {
             Adicionar modelo
           </button>
         </fieldset>
+
+        <fieldset className="panel" disabled={!podeConfigurar}>
+          <legend>Privacidade dos contatos</legend>
+          <label className="com-limite">
+            <span>Excluir os dados de contatos sem atividade há</span>
+            <select className="input" id="com-retencao" value={f.retencaoDias ?? ''} onChange={(e) => set('retencaoDias', e.target.value)}>
+              <option value="">Não excluir (enquanto o contrato durar)</option>
+              {[90, 180, 365, 730, 1825].map((dd) => (
+                <option key={dd} value={dd}>
+                  {dd < 365 ? `${dd} dias` : `${dd / 365} ${dd === 365 ? 'ano' : 'anos'}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted">
+            A exclusão roda uma vez por dia e apaga nome, telefone ou e-mail, qualificação e o conteúdo das conversas; ficam só as contagens. O prazo certo para a sua
+            empresa é decisão com o seu jurídico. Pedidos de um contato (ver ou excluir os dados) ficam na conversa, para quem configura o Comercial.
+          </p>
+        </fieldset>
+
+        {consumo && (
+          <section className="panel com-consumo" aria-label="Consumo do plano">
+            <h2>Consumo do plano neste mês</h2>
+            {[
+              ['Respostas do agente', consumo.respostasDoAgente],
+              ['Mensagens enviadas pelo agente', consumo.mensagensDoAgente],
+            ].map(([rot, c]) => (
+              <div key={rot} className="com-consumo-linha">
+                <span>{rot}</span>
+                <span className="com-met-funil-barra" aria-hidden="true">
+                  <span className={`is-${c.estado}`} style={{ width: `${Math.min(100, c.percentual ?? 0)}%` }} />
+                </span>
+                <strong>
+                  {c.usado.toLocaleString('pt-BR')} {c.limite === null ? '(sem limite)' : `de ${c.limite.toLocaleString('pt-BR')}`}
+                </strong>
+                {c.estado === 'esgotado' && <Pill tone="danger">Esgotado</Pill>}
+                {c.estado === 'perto' && <Pill tone="warn">Perto do limite</Pill>}
+              </div>
+            ))}
+            <p className="muted">
+              Ao esgotar as respostas, as conversas novas vão para a equipe sem chamar o agente; ao esgotar as mensagens, os rascunhos do agente não saem, mas a equipe continua
+              respondendo. Também neste mês: {consumo.mensagensEnviadas.toLocaleString('pt-BR')} mensagens enviadas no total e US$ {consumo.custoModeloUsd.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} de custo do modelo. Para ampliar, fale com a EC11.
+            </p>
+            <p className="com-met-fonte">{consumo.fonte}</p>
+          </section>
+        )}
 
         {podeConfigurar && (
           <div className="com-salvar">

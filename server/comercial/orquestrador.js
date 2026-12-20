@@ -16,11 +16,14 @@ import { enqueue } from '../jobs.js';
 import { janelaWhatsApp } from '../../domain/comercial.js';
 import { configAgenteDe, faltandoConfig, variaveisDaConfig, motivoSemAgente, decidirResposta, resumoDaConversa, envioAutomatico } from '../../domain/agenteComercial.js';
 import { situacaoAvaliacao } from './avaliacaoLiberada.js';
+import { limitsFor } from '../usage.js';
+import { cotaPermite } from '../../domain/privacidadeComercial.js';
 import { enviarMensagem } from './envio.js';
 
 const TRAVA_MS = 3 * 60 * 1000;
 
 export async function processarMensagem(orgId, mensagemId) {
+  const limites = await limitsFor(orgId);
   // 1 e 2: reivindica e confere as regras numa transação só.
   const pre = await comOrg(orgId, async (t) => {
     const m = await t.get("SELECT id, conversa_id FROM com_mensagens WHERE id = $1 AND status = 'recebida' AND direcao = 'entrada'", [mensagemId]);
@@ -42,6 +45,16 @@ export async function processarMensagem(orgId, mensagemId) {
       await t.run("UPDATE com_mensagens SET status = 'processada', motivo = $2 WHERE id = $1", [mensagemId, motivo]);
       return { motivo };
     }
+    // Cota do plano (fase 5.4): respostas do agente no mês. Esgotada, o modelo não é chamado e a conversa vai para
+    // uma pessoa, com o motivo; nada sai para o lead.
+    const { n: execucoesMes } = await t.get("SELECT count(*)::int AS n FROM com_agente_execucoes WHERE criado_em >= date_trunc('month', now())");
+    if (!cotaPermite(execucoesMes, limites.comercialRespostasMes)) {
+      const handoff = { motivo: `Cota do plano atingida: ${limites.comercialRespostasMes} respostas do agente no mês.`, resumo: null, origem: 'sistema', em: new Date().toISOString() };
+      await t.run("UPDATE com_mensagens SET status = 'processada', motivo = 'cota do plano do Comercial atingida' WHERE id = $1", [mensagemId]);
+      await t.run("UPDATE com_conversas SET estado = 'com_pessoa', handoff = $2 WHERE id = $1", [conversa.id, JSON.stringify(handoff)]);
+      await t.run("UPDATE com_leads SET etapa = 'com_pessoa', atualizado_em = now() WHERE contato_id = $1 AND etapa NOT IN ('reuniao_agendada', 'descartado', 'encerrado')", [contato.id]);
+      return { motivo: 'cota do plano do Comercial atingida', cota: { conversaId: conversa.id, handoff, notificar: cfgAgente.handoffNotificar } };
+    }
     // 3: trava a conversa. Ocupada: a mensagem volta para a fila daqui a pouco.
     const trava = await t.get('UPDATE com_conversas SET processando_ate = $2 WHERE id = $1 AND (processando_ate IS NULL OR processando_ate < now()) RETURNING id', [conversa.id, new Date(Date.now() + TRAVA_MS)]);
     if (!trava) return { ocupada: true };
@@ -53,6 +66,10 @@ export async function processarMensagem(orgId, mensagemId) {
     return { cfg, cfgAgente, conversa, contato, lead, historico: historico.reverse() };
   });
   if (!pre) return { processada: false };
+  if (pre.cota) {
+    await audit({ orgId, actorType: 'sistema', actorLabel: 'PENN App', action: 'comercial.cota_atingida', entity: 'com_conversa', entityId: pre.cota.conversaId, after: { cota: 'comercialRespostasMes', limite: limites.comercialRespostasMes } });
+    await enqueue('comercial_aviso_handoff', { orgId, conversaId: pre.cota.conversaId, motivo: pre.cota.handoff.motivo, notificar: pre.cota.notificar });
+  }
   if (pre.motivo) return { processada: true, motivo: pre.motivo };
   if (pre.ocupada) {
     await enqueue('comercial_mensagem', { orgId, mensagemId }, { delayMs: 20000 });
