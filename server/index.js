@@ -25,6 +25,7 @@ import { registerSegurancaRoutes } from './routes/seguranca.js';
 import { registerConexoesRoutes } from './routes/conexoes.js';
 import { registerComercialRoutes } from './routes/comercial.js';
 import { registerComercialCaixaRoutes } from './routes/comercial-caixa.js';
+import { registerComercialConhecimentoRoutes } from './routes/comercial-conhecimento.js';
 import { registerPrivacidadeRoutes } from './routes/privacidade.js';
 import { startRetencao } from './retencao.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
@@ -58,6 +59,7 @@ export function createApp() {
     req.rawBody = buf;
   };
   app.use('/api/knowledge', express.json({ limit: '15mb' }));
+  app.use('/api/comercial/conhecimento', express.json({ limit: '15mb' }));
   // Mensagens com anexos (até 5 arquivos de 10 MB, em base64).
   app.use(/^\/api\/agents\/\d+\/chat$/, express.json({ limit: '70mb' }));
   app.use(express.json({ limit: '1mb', verify: keepRaw }));
@@ -105,6 +107,7 @@ export function createApp() {
   registerPrivacidadeRoutes(app);
   registerComercialRoutes(app);
   registerComercialCaixaRoutes(app);
+  registerComercialConhecimentoRoutes(app);
   registerEstudioRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);

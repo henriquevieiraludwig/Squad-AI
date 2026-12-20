@@ -43,7 +43,7 @@ export function limparTextoEntrada(texto, max = 8000) {
 // E-mail em HTML vira texto. Trechos escondidos (display:none, visibility:hidden, fonte zero, cor igual ao fundo
 // branco, opacity 0) saem do texto e são sinalizados: são a forma comum de esconder instruções para a IA.
 const OCULTO = /(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])|color\s*:\s*(#fff(fff)?|white|rgba?\(\s*255\s*,\s*255\s*,\s*255)\b)/i;
-export function htmlParaTexto(html) {
+export function htmlParaTexto(html, max = 8000) {
   let s = String(html ?? '');
   let oculto = false;
   s = s.replace(/<!--[\s\S]*?-->/g, () => {
@@ -76,8 +76,8 @@ export function htmlParaTexto(html) {
     .replace(/&amp;/g, '&')
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n');
-  const limpo = limparTextoEntrada(s);
-  if (limpo.length < String(s).replace(/\s+/g, ' ').trim().length - 50) oculto = true;
+  const limpo = limparTextoEntrada(s, max);
+  if (limpo.length < Math.min(max, String(s).replace(/\s+/g, ' ').trim().length) - 50) oculto = true;
   return { texto: limpo, oculto };
 }
 

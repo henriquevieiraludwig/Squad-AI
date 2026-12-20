@@ -1150,4 +1150,51 @@ export const MIGRATIONS = [
   CREATE UNIQUE INDEX IF NOT EXISTS telegram_vinculos_codigo ON telegram_vinculos (codigo_hash) WHERE codigo_hash IS NOT NULL;
   ALTER TABLE telegram_vinculos ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Comercial IA, fase 3: base de conhecimento (documentos, textos, perguntas frequentes e links), dividida em trechos.
+  -- Só o que está aprovado entra na busca do agente. Conteúdo da base é dado não confiável: alertas guardam sinais de
+  -- instrução escondida para quem aprova revisar. Isolamento por linha, como as demais tabelas com_*.
+  CREATE TABLE IF NOT EXISTS com_kb_documentos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('arquivo', 'texto', 'faq', 'link')),
+    titulo TEXT NOT NULL,
+    origem TEXT,
+    texto TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    chars INT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'aprovado')),
+    alertas JSONB NOT NULL DEFAULT '[]',
+    versao INT NOT NULL DEFAULT 1,
+    criado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    aprovado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    aprovado_em TIMESTAMPTZ,
+    indexado_em TIMESTAMPTZ,
+    UNIQUE (org_id, id)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS com_kb_documentos_hash ON com_kb_documentos (org_id, hash);
+  CREATE TABLE IF NOT EXISTS com_kb_trechos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    documento_id INT NOT NULL,
+    ordem INT NOT NULL,
+    secao TEXT,
+    texto TEXT NOT NULL,
+    texto_busca TEXT NOT NULL,
+    tsv tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', texto_busca)) STORED,
+    alertas JSONB NOT NULL DEFAULT '[]',
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (org_id, documento_id) REFERENCES com_kb_documentos (org_id, id) ON DELETE CASCADE,
+    UNIQUE (org_id, documento_id, ordem)
+  );
+  CREATE INDEX IF NOT EXISTS com_kb_trechos_tsv ON com_kb_trechos USING GIN (tsv);
+  CREATE INDEX IF NOT EXISTS com_kb_trechos_doc ON com_kb_trechos (org_id, documento_id);
+  ALTER TABLE com_kb_documentos ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE com_kb_trechos ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_kb_documentos_org ON com_kb_documentos USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  CREATE POLICY com_kb_trechos_org ON com_kb_trechos USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT SELECT, INSERT, UPDATE, DELETE ON com_kb_documentos, com_kb_trechos TO penn_app; GRANT USAGE ON SEQUENCE com_kb_documentos_id_seq, com_kb_trechos_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 3): %', SQLERRM; END $$;
+  `,
 ];

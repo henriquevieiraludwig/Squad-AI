@@ -115,7 +115,7 @@ describe('Comercial IA: isolamento entre empresas', () => {
     const { TABELAS_MODULO } = await import('../server/comercial/banco.js');
     assert.deepEqual([...TABELAS_MODULO].sort(), tabelas.map((t) => t.relname).sort());
     // Fora de server/comercial e da rota do módulo, nenhum arquivo do servidor toca nas tabelas com_*.
-    const ROTAS = ['server/routes/comercial.js', 'server/routes/comercial-caixa.js'];
+    const ROTAS = ['server/routes/comercial.js', 'server/routes/comercial-caixa.js', 'server/routes/comercial-conhecimento.js'];
     const permitidos = new Set(['server/schema.js', ...ROTAS]);
     const tabelaDoModulo = new RegExp(`\\b(${TABELAS_MODULO.join('|')})\\b`);
     const arquivos = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? arquivos(join(d, f)) : [join(d, f)]));
