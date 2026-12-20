@@ -42,3 +42,20 @@ export const CONFIG_AGENTE = {
   horario: { dias: [1, 2, 3, 4, 5], inicio: '09:00', fim: '18:00', fuso: 'America/Sao_Paulo' },
   regrasExtras: 'Não atendemos pessoa física.',
 };
+
+// Respostas do modelo falso: texto final (JSON do agente) ou chamada de ferramenta.
+export const saidaAgente = (o) => ({
+  content: [{ type: 'text', text: JSON.stringify({ acao: 'perguntar', mensagem: '', fontes: [], confianca: 'alta', motivo_handoff: '', opt_out: false, revisao_necessaria: false, ...o }) }],
+  stop_reason: 'end_turn',
+});
+let usoN = 0;
+export const chamarFerramenta = (nome, entrada) => ({ content: [{ type: 'tool_use', id: `tu_${++usoN}`, name: nome, input: entrada }], stop_reason: 'tool_use' });
+
+// Inclui e aprova uma pergunta frequente na base. Devolve o id do documento (texto).
+export async function faqAprovada(E, pergunta, resposta) {
+  const r = await E.c.post('/api/comercial/conhecimento', { tipo: 'faq', pergunta, resposta });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const id = r.body.documento.id;
+  assert.equal((await E.c.post(`/api/comercial/conhecimento/${id}/aprovar`, {})).status, 200);
+  return String(id);
+}

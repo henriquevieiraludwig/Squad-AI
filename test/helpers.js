@@ -24,7 +24,12 @@ export function startFakes() {
           return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `messages.${ruim}: role 'system' must follow a 'user' message` } }));
         }
         const next = claude.queue.shift() || { content: [{ type: 'text', text: 'Resposta do agente.' }], stop_reason: 'end_turn' };
-        return res.end(
+        // Item da fila com erro: a API recusa (400, sem nova tentativa do SDK). Com atraso: demora para responder.
+        if (next.erro) {
+          res.statusCode = next.erro;
+          return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'falha simulada' } }));
+        }
+        const enviar = () => res.end(
           JSON.stringify({
             id: `msg_${claude.requests.length}`,
             type: 'message',
@@ -33,9 +38,11 @@ export function startFakes() {
             content: next.content,
             stop_reason: next.stop_reason,
             stop_sequence: null,
-            usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+            usage: next.usage || { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
           }),
         );
+        if (next.atraso) return setTimeout(enviar, next.atraso);
+        return enviar();
       }
       if (req.url.startsWith('/graph/')) {
         const path = req.url.slice(6).split('?')[0];
