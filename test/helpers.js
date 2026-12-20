@@ -8,7 +8,9 @@ export function startFakes() {
   // WhatsApp falso (Cloud API): use apiBase = `${url}/wa` nas credenciais. falhar > 0 faz os próximos envios darem erro.
   const whatsapp = { sent: [], falhar: 0 };
   // Microsoft Graph falso (MS_GRAPH_URL = `${url}/graph`): caixa de entrada, respostas e envios.
-  const graph = { inbox: [], replies: [], sent: [], conta: 'vendas@empresa.test' };
+  const graph = { inbox: [], replies: [], sent: [], conta: 'vendas@empresa.test', eventos: [], criados: [], falharAgenda: 0 };
+  // Google Agenda falso (GOOGLE_CALENDAR_URL = `${url}/gcal`): eventos ocupados e eventos criados.
+  const gcal = { eventos: [], criados: [], consultas: 0 };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
@@ -23,7 +25,9 @@ export function startFakes() {
           res.statusCode = 400;
           return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `messages.${ruim}: role 'system' must follow a 'user' message` } }));
         }
-        const next = claude.queue.shift() || { content: [{ type: 'text', text: 'Resposta do agente.' }], stop_reason: 'end_turn' };
+        // Item da fila pode ser uma função do pedido (a resposta depende do que as ferramentas devolveram).
+        let next = claude.queue.shift() || { content: [{ type: 'text', text: 'Resposta do agente.' }], stop_reason: 'end_turn' };
+        if (typeof next === 'function') next = next(data);
         // Item da fila com erro: a API recusa (400, sem nova tentativa do SDK). Com atraso: demora para responder.
         if (next.erro) {
           res.statusCode = next.erro;
@@ -47,6 +51,23 @@ export function startFakes() {
       if (req.url.startsWith('/graph/')) {
         const path = req.url.slice(6).split('?')[0];
         if (path === '/me/mailFolders/inbox/messages') return res.end(JSON.stringify({ value: graph.inbox }));
+        if (path === '/me/calendarView') {
+          if (graph.falharAgenda > 0) {
+            graph.falharAgenda -= 1;
+            res.statusCode = 503;
+            return res.end(JSON.stringify({ error: { message: 'Agenda fora do ar (simulado)' } }));
+          }
+          const q = new URL(req.url, 'http://x').searchParams;
+          const de = Date.parse(q.get('startDateTime'));
+          const ate = Date.parse(q.get('endDateTime'));
+          const todos = [...graph.eventos, ...graph.criados.map((c) => ({ start: c.start, end: c.end, showAs: 'busy' }))];
+          const value = todos.filter((e) => Date.parse(`${e.start.dateTime}Z`) < ate && Date.parse(`${e.end.dateTime}Z`) > de);
+          return res.end(JSON.stringify({ value }));
+        }
+        if (path === '/me/events' && req.method === 'POST') {
+          graph.criados.push(data);
+          return res.end(JSON.stringify({ id: `evt${graph.criados.length}`, webLink: 'https://outlook.test/evt', onlineMeeting: { joinUrl: 'https://teams.test/reuniao' } }));
+        }
         const rep = path.match(/^\/me\/messages\/([^/]+)\/reply$/);
         if (rep) {
           graph.replies.push({ id: decodeURIComponent(rep[1]), ...data });
@@ -59,6 +80,19 @@ export function startFakes() {
           return res.end('');
         }
         if (path.startsWith('/me')) return res.end(JSON.stringify({ mail: graph.conta, displayName: 'Vendas' }));
+      }
+      if (req.url.startsWith('/gcal/calendars/primary/events')) {
+        if (req.method === 'POST') {
+          gcal.criados.push(data);
+          return res.end(JSON.stringify({ id: `g${gcal.criados.length}`, hangoutLink: 'https://meet.test/abc' }));
+        }
+        gcal.consultas += 1;
+        const q = new URL(req.url, 'http://x').searchParams;
+        const de = Date.parse(q.get('timeMin'));
+        const ate = Date.parse(q.get('timeMax'));
+        const todos = [...gcal.eventos, ...gcal.criados.map((c) => ({ start: c.start, end: c.end }))];
+        const items = todos.filter((e) => Date.parse(e.start.dateTime || `${e.start.date}T03:00:00Z`) < ate && Date.parse(e.end.dateTime || `${e.end.date}T03:00:00Z`) > de);
+        return res.end(JSON.stringify({ items }));
       }
       const wa = req.url.match(/^\/wa\/(\d+)\/messages$/);
       if (wa) {
@@ -80,7 +114,7 @@ export function startFakes() {
       res.end('{}');
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, claude, telegram, whatsapp, graph })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, claude, telegram, whatsapp, graph, gcal })));
 }
 
 export async function startPlatform() {
@@ -91,6 +125,7 @@ export async function startPlatform() {
   process.env.ANTHROPIC_BASE_URL = fakes.url;
   process.env.TELEGRAM_API_URL = fakes.url;
   process.env.MS_GRAPH_URL = `${fakes.url}/graph`;
+  process.env.GOOGLE_CALENDAR_URL = `${fakes.url}/gcal`;
   process.env.ENABLE_ALL_INTEGRATIONS = '1'; // os testes cobrem também as integrações em andamento
   process.env.PUBLIC_URL = 'http://plataforma.test';
   process.env.APP_URL = 'http://plataforma.test';

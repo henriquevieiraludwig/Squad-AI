@@ -11,6 +11,7 @@ import { h } from './org.js';
 import { audit } from '../audit.js';
 import { comOrg, configDe } from '../comercial/banco.js';
 import { enviarMensagem, EnvioError } from '../comercial/envio.js';
+import { confirmarReuniao, AgendaError } from '../comercial/agenda.js';
 import { getIntegration } from '../connectors/index.js';
 import { decrypt } from '../crypto.js';
 import { ETAPA_IDS, mascararEndereco } from '../../shared/comercial.js';
@@ -298,9 +299,27 @@ export function registerComercialCaixaRoutes(app) {
     if (!rasc) return res.status(404).json({ error: 'Rascunho não encontrado ou já tratado.' });
     const editado = typeof req.body?.texto === 'string' && req.body.texto.trim() !== rasc.texto.trim();
     const texto = editado ? String(req.body.texto) : rasc.texto;
+    // Rascunho que marca reunião: a agenda é conferida de novo e o evento criado antes de a mensagem sair. Horário que
+    // deixou de estar livre bloqueia a aprovação (409) e nada é enviado ao lead.
+    let reuniao = null;
+    if (rasc.meta?.agendamento?.horario) {
+      try {
+        const cfg = await comOrg(orgId, (t) => configDe(t, orgId));
+        const org = await db.get('SELECT name FROM organizations WHERE id = $1', [orgId]);
+        const r0 = await confirmarReuniao(orgId, { cfgAgente: configAgenteDe(cfg.agente), conversaId: id, mensagemId: mid, agendamento: rasc.meta.agendamento, aprovadoPor: req.user.id, empresaNome: org?.name });
+        reuniao = r0.reuniao;
+        if (!r0.repetida) await audit({ ...ator(req), action: 'comercial.reuniao_criada', entity: 'com_reuniao', entityId: reuniao.id, after: { conversa: id, rascunho: mid, inicio: reuniao.inicio, fim: reuniao.fim, provedor: reuniao.provedor } });
+      } catch (err) {
+        if (err instanceof AgendaError) {
+          await audit({ ...ator(req), action: 'comercial.reuniao_recusada', entity: 'com_mensagem', entityId: mid, after: { conversa: id, codigo: err.codigo, horario: rasc.meta.agendamento.horario } });
+          return res.status(err.status).json({ error: err.message, codigo: err.codigo });
+        }
+        throw err;
+      }
+    }
     let r;
     try {
-      r = await enviarMensagem(orgId, id, { autor: 'agente', autorUserId: req.user.id, texto, rascunhoId: mid, confirmaOptOut: Boolean(rasc.meta?.confirmaOptOut), meta: { aprovadoPor: req.user.id, editado } });
+      r = await enviarMensagem(orgId, id, { autor: 'agente', autorUserId: req.user.id, texto, rascunhoId: mid, confirmaOptOut: Boolean(rasc.meta?.confirmaOptOut), meta: { aprovadoPor: req.user.id, editado, ...(reuniao ? { reuniaoId: reuniao.id } : {}) } });
     } catch (err) {
       if (err instanceof EnvioError) return res.status(err.status).json({ error: err.message });
       throw err;
@@ -312,7 +331,8 @@ export function registerComercialCaixaRoutes(app) {
       });
     }
     await audit({ ...ator(req), action: 'comercial.rascunho_aprovado', entity: 'com_mensagem', entityId: mid, before: editado ? { texto: rasc.texto } : null, after: { conversa: id, status: r.status, editado, execucao: rasc.meta?.execucaoId || null, motivo: r.motivo || undefined } });
-    res.status(r.status === 'enviada' ? 200 : 422).json(r.status === 'enviada' ? r : { ...r, error: r.motivo });
+    const extra = reuniao ? { reuniao: { id: reuniao.id, inicio: reuniao.inicio, fim: reuniao.fim, link: reuniao.link } } : {};
+    res.status(r.status === 'enviada' ? 200 : 422).json(r.status === 'enviada' ? { ...r, ...extra } : { ...r, ...extra, error: reuniao ? `A reunião foi criada na agenda, mas a mensagem não saiu: ${r.motivo}` : r.motivo });
   }));
 
   app.post('/api/comercial/conversas/:id/rascunhos/:mid/descartar', requireOrg('atender'), naArea, h(async (req, res) => {

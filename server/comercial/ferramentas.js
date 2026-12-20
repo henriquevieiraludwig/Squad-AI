@@ -5,6 +5,7 @@
 import { comOrg } from './banco.js';
 import { buscarConhecimento } from './busca.js';
 import { consultarHorarios, reservarHorario } from './agenda.js';
+import { textoHorario } from '../../domain/agendaComercial.js';
 import { limparValorPrompt, CAMPOS_CONTATO } from '../../domain/agenteComercial.js';
 import { limparNome } from '../../shared/comercial.js';
 
@@ -63,7 +64,11 @@ export const EXECUTORES = {
   },
 
   async agendar_reuniao(ctx, { horario }) {
-    return JSON.stringify(await reservarHorario(ctx, horario));
+    const r = await reservarHorario(ctx, horario);
+    // O texto do horário escolhido entra na base desta resposta (o validador confere datas e horas da mensagem).
+    const texto = textoHorario(horario, ctx.cfgAgente.horario.fuso);
+    ctx.estado.textoBase.push(texto, `${ctx.cfgAgente.agenda.reuniaoMinutos} minutos`);
+    return JSON.stringify({ ...r, texto });
   },
 
   async solicitar_handoff(ctx, { motivo, resumo }) {

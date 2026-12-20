@@ -1311,4 +1311,34 @@ export const MIGRATIONS = [
   CREATE POLICY com_agente_execucoes_org ON com_agente_execucoes USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
   DO $$ BEGIN GRANT SELECT, INSERT ON com_agente_execucoes TO penn_app; GRANT USAGE ON SEQUENCE com_agente_execucoes_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 4.3): %', SQLERRM; END $$;
   `,
+  `
+  -- Gestor Comercial IA, fase 4.4 (20/12/2026): reuniões marcadas pelo agente. Uma linha por rascunho aprovado
+  -- (o reenvio da aprovação não cria outro evento) e no máximo uma reunião ativa por horário de início na empresa
+  -- (dois leads não ficam com o mesmo horário, mesmo antes de a agenda externa mostrar o evento).
+  CREATE TABLE IF NOT EXISTS com_reunioes (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    conversa_id INT NOT NULL,
+    contato_id INT NOT NULL,
+    mensagem_id INT NOT NULL,
+    inicio TIMESTAMPTZ NOT NULL,
+    fim TIMESTAMPTZ NOT NULL,
+    provedor TEXT NOT NULL CHECK (provedor IN ('microsoft', 'google')),
+    evento_id TEXT,
+    link TEXT,
+    status TEXT NOT NULL DEFAULT 'reservando' CHECK (status IN ('reservando', 'criada', 'falhou', 'cancelada')),
+    motivo TEXT,
+    aprovado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, mensagem_id),
+    FOREIGN KEY (org_id, conversa_id) REFERENCES com_conversas (org_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (org_id, contato_id) REFERENCES com_contatos (org_id, id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS com_reunioes_horario ON com_reunioes (org_id, inicio) WHERE status IN ('reservando', 'criada');
+  CREATE INDEX IF NOT EXISTS com_reunioes_periodo ON com_reunioes (org_id, inicio, fim);
+  ALTER TABLE com_reunioes ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY com_reunioes_org ON com_reunioes USING (org_id = NULLIF(current_setting('app.org_id', true), '')::int) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::int);
+  DO $$ BEGIN GRANT SELECT, INSERT, UPDATE ON com_reunioes TO penn_app; GRANT USAGE ON SEQUENCE com_reunioes_id_seq TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 4.4): %', SQLERRM; END $$;
+  `,
 ];
