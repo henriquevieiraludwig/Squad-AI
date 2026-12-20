@@ -128,7 +128,7 @@ O administrador de TI de cada cliente precisa aprovar `Team.ReadBasic.All`, `Cha
 - Exportação completa dos dados pelo proprietário e exclusão definitiva do cliente pelo parceiro.
 - Escopos restritos do Google desligados por padrão (exigem avaliação de segurança anual).
 
-## Gestor Comercial IA (em construção, fase 1)
+## Gestor Comercial IA (em construção, fases 1 e 2)
 
 Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gestor-comercial/proposta.md`.
 
@@ -138,14 +138,23 @@ Módulo que atende leads por WhatsApp e e-mail. Proposta e decisões: `docs/gest
   precisa de `CREATEROLE` (o `postgres` do Supabase tem). Se não tiver, o restante do sistema sobe normalmente e o
   módulo recusa o acesso (falha fechada).
 - **Papéis (matriz da EC11):** leitor = `leads_ver`, operador = `atender`, administrador = `leads_configurar`; o dono tem tudo.
+  Responsável e colaborador só veem o módulo com acesso à área Comercial.
 - **API (fase 1):** `GET/POST /api/comercial/contatos`, `GET /api/comercial/contatos/:id`, `PATCH /api/comercial/leads/:id`,
   `POST /api/comercial/contatos/:id/opt-out`, `GET /api/comercial/uso`.
+- **Canais (fase 2, modo sombra):** o WhatsApp da empresa (com a chave secreta do app, para recusar mensagem forjada)
+  e a caixa do Microsoft 365 (lida a cada 2 minutos) entram em `server/comercial/entrada.js`, sem duplicar em reenvio.
+  Toda resposta sai por `server/comercial/envio.js`, que aplica opt-out, janela de 24 horas (fora dela só modelo
+  aprovado), canal desligado e limite por hora. O agente ainda não responde: só a equipe, pela caixa.
+- **API (fase 2):** `GET/PUT /api/comercial/config`, `GET /api/comercial/conversas`, `GET/PATCH /api/comercial/conversas/:id`,
+  `POST /api/comercial/conversas/:id/mensagens`, `POST /api/comercial/conversas/:id/notas`, `GET /api/comercial/etapas`.
+- **Telas:** Comercial IA > Caixa (`/app/comercial`) e Configurar (`/app/comercial/configurar`). Gmail ainda não é
+  suportado (escopo restrito do Google).
 - **Auditoria e uso:** cada evento entra em `audit_log` (endereço mascarado) e o consumo por empresa em `com_usage_events`.
 - **Dados de exemplo (só local):** `EXEMPLO_SENHA=<senha> node scripts/exemplo-comercial.js` cria duas empresas fictícias
   (`dono@exemplo-a.test`, `dono@exemplo-b.test`). Sem `EXEMPLO_SENHA`, cria só os dados. O script recusa banco de produção.
-- **Testes:** `test/comercial-isolamento.test.js`. Para rodar contra um Postgres real (recomendado antes de publicar):
+- **Testes:** `test/comercial-isolamento.test.js`, `comercial-dominio`, `comercial-canais`, `comercial-caixa`. Para rodar contra um Postgres real (recomendado antes de publicar):
   `DATABASE_URL=postgres://...?sslmode=disable NODE_ENV=test PENN_FASE1=1 node --test test/comercial-isolamento.test.js`.
-- Nenhuma variável de ambiente nova nesta fase.
+- Nenhuma variável de ambiente nova nas fases 1 e 2.
 
 ## O que ainda não existe
 
