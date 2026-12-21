@@ -1369,4 +1369,9 @@ export const MIGRATIONS = [
   ALTER TABLE com_config ADD COLUMN IF NOT EXISTS retencao_dias INT;
   DO $$ BEGIN GRANT UPDATE ON com_notas TO penn_app; GRANT UPDATE (bruto, saida, chamadas, validacao, falha, motivo) ON com_agente_execucoes TO penn_app; EXCEPTION WHEN others THEN RAISE NOTICE 'penn_app sem permissoes (fase 5.4): %', SQLERRM; END $$;
   `,
+  `
+  -- ERP além do financeiro (21/12/2026): fotos de vendas (pedidos e orçamentos) e de estoque (produtos) lidas do VHSYS.
+  ALTER TABLE erp_snapshots DROP CONSTRAINT IF EXISTS erp_snapshots_kind_check;
+  ALTER TABLE erp_snapshots ADD CONSTRAINT erp_snapshots_kind_check CHECK (kind IN ('caixa', 'inadimplencia', 'comercial', 'estoque'));
+  `,
 ];

@@ -87,3 +87,16 @@ export async function lerSaldos(cred) {
   const r = await listarTudo(cred, '/saldo-bancos', { lixeira: 'Nao' });
   return r.itens;
 }
+
+// Vendas: pedidos e orçamentos fora da lixeira. Só os modificados no último ano e pouco (a foto cobre 12 meses).
+export async function lerVendas(cred, { desde } = {}) {
+  const q = { lixeira: 'Nao', ...(desde ? { data_modificacao: desde } : {}) };
+  const [ped, orc] = await Promise.all([listarTudo(cred, '/pedidos', q), listarTudo(cred, '/orcamentos', q)]);
+  return { pedidos: ped.itens, orcamentos: orc.itens, completo: ped.completo && orc.completo };
+}
+
+// Produtos fora da lixeira, com o saldo de estoque de cada um.
+export async function lerProdutos(cred) {
+  const r = await listarTudo(cred, '/produtos', { lixeira: 'Nao' });
+  return { produtos: r.itens, completo: r.completo };
+}

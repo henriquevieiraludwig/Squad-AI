@@ -76,7 +76,7 @@ async function gravarFotos(s, fotos) {
     return { erro: err.message };
   }
   const tiradas = {};
-  for (const kind of ['caixa', 'inadimplencia']) {
+  for (const kind of ['caixa', 'inadimplencia', 'comercial', 'estoque']) {
     if (!f[kind]) continue;
     await db.run('INSERT INTO erp_snapshots (org_id, source_id, kind, value, percent, detail) VALUES ($1, $2, $3, $4, $5, $6)', [
       s.org_id,
@@ -88,7 +88,7 @@ async function gravarFotos(s, fotos) {
     ]);
     tiradas[kind] = f[kind].valor;
   }
-  if (f.erroCaixa) tiradas.erroCaixa = String(f.erroCaixa).slice(0, 200);
+  for (const e of ['erroCaixa', 'erroComercial', 'erroEstoque']) if (f[e]) tiradas[e] = String(f[e]).slice(0, 200);
   return tiradas;
 }
 

@@ -203,3 +203,30 @@ export async function painelFinanceiro(orgId, { period = null, hoje = new Date(D
     avisos: leitura.avisos || [],
   };
 }
+
+// Foto mais nova do ERP de um tipo (caixa, inadimplencia, comercial, estoque), só de fonte aprovada e conectada.
+export async function fotoErp(orgId, kind) {
+  return db.get(
+    `SELECT f.value, f.percent, f.detail, f.taken_at, s.name AS source_name, s.system
+       FROM erp_snapshots f JOIN data_sources s ON s.id = f.source_id
+      WHERE f.org_id = $1 AND s.org_id = $1 AND f.kind = $2 AND s.status = 'aprovada' AND s.credentials_enc IS NOT NULL
+      ORDER BY f.taken_at DESC, f.id DESC LIMIT 1`,
+    [orgId, kind],
+  );
+}
+
+// CMV dos 12 meses até o período (cargas aprovadas, pelo de-para). null sem carga nenhuma na janela.
+export async function cmvDe12Meses(orgId, periodo) {
+  const janela = Array.from({ length: 12 }, (_, i) => somarMeses(periodo, i - 11));
+  const [rows, mapa] = await Promise.all([
+    db.all(
+      `SELECT e.* FROM entries e JOIN data_sources s ON s.id = e.source_id
+        WHERE e.org_id = $1 AND e.period = ANY($2) AND e.active AND s.status = 'aprovada'`,
+      [orgId, janela],
+    ),
+    dePara(orgId),
+  ]);
+  if (!rows.length) return null;
+  const cmv = somarPorCategoria(rows.map(toLanc), mapa).cmv || 0;
+  return cmv > 0 ? Math.round(cmv * 100) / 100 : null;
+}

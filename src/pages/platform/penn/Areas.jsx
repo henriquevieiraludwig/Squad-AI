@@ -34,13 +34,22 @@ function useAreas() {
   return { d, error };
 }
 
+// Valor do indicador na unidade do catálogo (brl, pct, qtd, vezes).
+export function valorKpi(k) {
+  const v = Number(k.valor);
+  if (k.unidade === 'pct') return `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  if (k.unidade === 'vezes') return `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}x`;
+  if (k.unidade === 'qtd') return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
 export function KpiCard({ k }) {
   const sem = k.estado !== 'ok';
   return (
-    <div className={`rkpi ${sem ? 'tone-none' : ''}`}>
+    <div className={`rkpi ${sem ? 'tone-none' : ''}`} title={k.formula || undefined}>
       <span>{k.label}</span>
-      <b>{sem ? '—' : Number(k.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b>
-      <small>{sem ? 'Aguardando fonte' : k.origem?.rotulo || 'Fonte registrada'}</small>
+      <b>{sem ? '—' : valorKpi(k)}</b>
+      <small>{sem ? k.texto || 'Aguardando fonte' : k.origem?.rotulo || 'Fonte registrada'}</small>
     </div>
   );
 }
@@ -137,6 +146,14 @@ function AbaBI({ area, user }) {
           </div>
         </section>
       )}
+      {d.erp &&
+        (d.erp.vazio ? (
+          <EmptyState title={`${d.erp.title}: sem registros`} text="O ERP foi lido, mas ainda não há registros para mostrar neste período." />
+        ) : (
+          <div className="area-bi-exec">
+            <DashboardView spec={d.erp} />
+          </div>
+        ))}
       {d.execucao &&
         (d.execucao.vazio ? (
           <EmptyState title="Ainda sem execução para medir" text="Os gráficos de execução aparecem quando a área tiver tarefas no plano de ação (criadas por pessoas, pelo Conselho ou pelos gestores)." />

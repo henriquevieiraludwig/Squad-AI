@@ -8,13 +8,15 @@ import { h } from './org.js';
 import { audit } from '../audit.js';
 import { limitsFor } from '../usage.js';
 import { escopoDe, veFinanceiro } from '../escopo.js';
-import { leituraFinanceira } from '../dados.js';
+import { leituraFinanceira, fotoErp, cmvDe12Meses } from '../dados.js';
 import { CATEGORIAS } from '../../domain/cargas.js';
 import { AREAS_PENN, AREA_BY_ID, areaIdDe, areaContratada, areasDoAgente } from '../../shared/catalogoAreas.js';
 import { pode, indicador } from '../../domain/acesso.js';
 import { normalizarPerfil } from '../../shared/permissoes.js';
 import { TRANSVERSAIS } from '../../shared/gestores.js';
 import { painelExecucaoArea } from '../../domain/biArea.js';
+import { kpisComercial, painelComercial, painelEstoque, giroEstoque } from '../../domain/erpVendas.js';
+import { indicadorFinanceiro } from '../../shared/catalogoAreas.js';
 
 const mesAtual = () => new Date().toISOString().slice(0, 7);
 
@@ -104,6 +106,37 @@ export function registerAreaRoutes(app) {
       kpis = leitura.kpis || {};
       avisos = leitura.avisos || [];
     }
+    // Comercial e Estoque: fotos do ERP (pedidos, orçamentos e produtos). Valor em reais só para quem vê o financeiro.
+    let erp = null;
+    let veFin = c.area.id === 'financeiro' ? veNumeros : null;
+    if (c.area.id === 'comercial' || c.area.id === 'estoque') {
+      veFin = await veFinanceiro(req.user, c.esc);
+      const f = await fotoErp(req.user.orgId, c.area.id);
+      if (f) {
+        const origem = { porta: 'api', rotulo: `${f.source_name} (API do ${f.system})`, fonte: f.source_name, sistema: f.system, em: f.taken_at, filtro: 'empresa toda' };
+        if (c.area.id === 'comercial') {
+          const k = kpisComercial(f.detail, periodo);
+          if (k) {
+            const o = { ...origem, periodo };
+            kpis = {
+              vendas: { valor: k.vendas, origem: o, formula: 'soma dos pedidos do mês (total da nota), sem cancelados' },
+              ticketMedio: k.ticketMedio === null ? null : { valor: k.ticketMedio, origem: o, formula: 'vendas do mês ÷ pedidos do mês' },
+              conversao: k.conversao === null ? null : { valor: k.conversao, origem: o, formula: 'orçamentos que viraram pedido ÷ orçamentos do mês' },
+            };
+          }
+          erp = painelComercial({ foto: f.detail, periodo, fonte: f.source_name, em: f.taken_at, comValores: veFin });
+        } else {
+          const cmv12 = await cmvDe12Meses(req.user.orgId, periodo);
+          const giro = giroEstoque(cmv12, Number(f.detail?.valorCusto));
+          const o = { ...origem, periodo: 'hoje' };
+          kpis = {
+            ruptura: f.detail?.ruptura === null || f.detail?.ruptura === undefined ? null : { valor: f.detail.ruptura, origem: o, formula: 'produtos ativos zerados ÷ produtos ativos' },
+            giro: giro === null ? null : { valor: giro, origem: { ...o, periodo: `12 meses até ${periodo}` }, formula: 'CMV de 12 meses (financeiro) ÷ estoque a custo hoje' },
+          };
+          erp = painelEstoque({ foto: f.detail, fonte: f.source_name, em: f.taken_at, giro, cmv12, comValores: veFin });
+        }
+      }
+    }
     // Indicador livre com fonte: soma da categoria nas cargas aprovadas do mês, com a mesma origem da leitura.
     const kpiLivre = (k) => {
       const v = k.fonte && leitura?.status === 'ok' ? leitura.categorias?.[k.fonte] : null;
@@ -135,7 +168,8 @@ export function registerAreaRoutes(app) {
       area: c.area.id,
       contratada: true,
       periodo,
-      indicadores: c.area.piso.map((p) => indicador({ id: p.id, label: p.label, kpi: kpis[p.id] })),
+      indicadores: c.area.piso.map((p) => indicador({ id: p.id, label: p.label, unidade: p.unidade, kpi: kpis[p.id], semAcesso: veFin === false && Boolean(kpis[p.id]) && indicadorFinanceiro(c.area.id, p.id) })),
+      erp,
       livres: limparConfig(cfg?.settings || {}).freeKpis.map((k, i) => indicador({ id: `livre-${i}`, label: k.label, kpi: kpiLivre(k) })),
       avisos,
       // Sem a capacidade 'financeiro' da matriz, o indicador fica sem número e a tela explica o porquê.

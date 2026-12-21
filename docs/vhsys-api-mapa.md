@@ -41,6 +41,12 @@ abaixo são os que a documentação promete; o que vem preenchido em cada empres
 | `/contas-pagar` | Despesas do mês |
 | `/saldo-bancos` | Caixa (campo `saldo`; `saldo_atual` só vem com Open Finance) |
 | `/contas-bancarias` | Só o teste de conexão |
+| `/pedidos` | Área Comercial: vendas do mês (total da nota, sem cancelados), ticket médio, vendas por mês e por vendedor, status |
+| `/orcamentos` | Área Comercial: conversão de orçamento em pedido (`pedido_emitido`) |
+| `/produtos` | Área Estoque: ruptura (ativos zerados), abaixo do mínimo, estoque a custo, giro (CMV de 12 meses ÷ estoque a custo) |
+
+Pedidos, orçamentos e produtos viram fotos agregadas a cada leitura (`domain/erpVendas.js`, tabela `erp_snapshots`),
+sem nome de cliente. Valor em reais só aparece para quem vê o financeiro.
 
 ## O que a API oferece e o PENN ainda não lê
 

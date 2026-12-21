@@ -76,7 +76,8 @@ export function descendentes(id, pessoas) {
 }
 
 // Indicador sem origem não é exibido como número: vira "Aguardando fonte" (zero número sem fonte).
-export function indicador({ id, label, kpi }) {
-  if (!kpi || kpi.valor === null || kpi.valor === undefined || !kpi.origem) return { id, label, valor: null, estado: 'aguardando_fonte', texto: 'Aguardando fonte' };
-  return { id, label, valor: kpi.valor, percentual: kpi.percentual ?? null, origem: kpi.origem, estado: 'ok' };
+export function indicador({ id, label, kpi, unidade = 'brl', semAcesso = false }) {
+  if (semAcesso) return { id, label, unidade, valor: null, estado: 'sem_acesso', texto: 'Só para quem vê o financeiro' };
+  if (!kpi || kpi.valor === null || kpi.valor === undefined || !kpi.origem) return { id, label, unidade, valor: null, estado: 'aguardando_fonte', texto: 'Aguardando fonte' };
+  return { id, label, unidade, valor: kpi.valor, percentual: kpi.percentual ?? null, origem: kpi.origem, formula: kpi.formula || null, estado: 'ok' };
 }
