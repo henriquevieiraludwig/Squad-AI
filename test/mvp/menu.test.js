@@ -59,7 +59,7 @@ describe('menu por perfil', () => {
     assert.equal(m[2].to, '/app/area/financeiro');
     assert.equal(m[2].sub, 'Financeiro');
     assert.deepEqual(m[3].match, ['/app/areas', '/app/area/comercial']);
-    assert.deepEqual(abas(m, 'Início'), ['Hoje', 'Aprovações', 'Meu ToDo', 'Plano de ação']);
+    assert.deepEqual(abas(m, 'Início'), ['Hoje', 'Aprovações', 'Meu ToDo', 'Plano de ação', 'Processos']);
   });
 
   it('Comercial IA: só com a função da matriz e acesso à área Comercial', () => {
@@ -78,7 +78,7 @@ describe('menu por perfil', () => {
   it('colaborador: só Início, PENN e a própria área', () => {
     const m = menuFor(COLAB, colabCom);
     assert.deepEqual(labels(m), ['Início', 'PENN', 'Minha área']);
-    assert.deepEqual(abas(m, 'Início'), ['Hoje', 'Meu ToDo']);
+    assert.deepEqual(abas(m, 'Início'), ['Hoje', 'Meu ToDo', 'Processos']);
   });
 
   it('a posição do servidor manda sobre o perfil: responsável que o servidor vê como superior ganha a visão ampla', () => {

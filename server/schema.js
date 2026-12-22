@@ -1529,4 +1529,43 @@ export const MIGRATIONS = [
   );
   ALTER TABLE consultivo_roteiro ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Processos da empresa (22/12/2026): os nove campos em "dados", falado ou confirmado pelo responsável, e as
+  -- rodadas geradas pela cadência (uma por período). Cada passo da rodada vira tarefa no ToDo, ligada ao passo.
+  CREATE TABLE IF NOT EXISTS processos_empresa (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    titulo TEXT NOT NULL,
+    area TEXT NOT NULL,
+    dados JSONB NOT NULL,
+    origem TEXT NOT NULL DEFAULT 'manual',
+    entrevista JSONB,
+    status TEXT NOT NULL DEFAULT 'falado' CHECK (status IN ('falado', 'confirmado')),
+    ativo BOOLEAN NOT NULL DEFAULT true,
+    versao INT NOT NULL DEFAULT 1,
+    confirmado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    confirmado_em TIMESTAMPTZ,
+    criado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS processos_empresa_org ON processos_empresa (org_id);
+  ALTER TABLE processos_empresa ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS processo_rodadas (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    processo_id INT NOT NULL REFERENCES processos_empresa(id) ON DELETE CASCADE,
+    codigo TEXT NOT NULL,
+    rotulo TEXT NOT NULL,
+    prazo DATE NOT NULL,
+    versao INT NOT NULL,
+    manual BOOLEAN NOT NULL DEFAULT false,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (processo_id, codigo)
+  );
+  ALTER TABLE processo_rodadas ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS processo_id INT REFERENCES processos_empresa(id) ON DELETE SET NULL;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS rodada_id INT REFERENCES processo_rodadas(id) ON DELETE SET NULL;
+  ALTER TABLE tasks ADD COLUMN IF NOT EXISTS passo INT;
+  `,
 ];

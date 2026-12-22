@@ -44,6 +44,7 @@ import PreDiagnosticos from './platform/metodo/PreDiagnosticos.jsx';
 import RoteiroPenn from './platform/metodo/RoteiroPenn.jsx';
 import DiagnosticoPenn from './platform/penn/DiagnosticoPenn.jsx';
 import Consultivo from './platform/penn/Consultivo.jsx';
+import ProcessosEmpresa from './platform/penn/ProcessosEmpresa.jsx';
 import RoteiroConsultivo from './platform/metodo/RoteiroConsultivo.jsx';
 import Assinatura from './platform/conta/Assinatura.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
@@ -365,6 +366,7 @@ export default function Platform() {
           <Route path="metodo/penn-roteiro" element={guarda('/app/metodo/penn-roteiro', <RoteiroPenn {...shared} />)} />
           <Route path="penn-diagnostico" element={guarda('/app/penn-diagnostico', <DiagnosticoPenn {...shared} />)} />
           <Route path="consultivo" element={guarda('/app/consultivo', <Consultivo {...shared} />)} />
+          <Route path="processos-empresa" element={guarda('/app/processos-empresa', <ProcessosEmpresa {...shared} />)} />
           <Route path="metodo/consultivo-roteiro" element={guarda('/app/metodo/consultivo-roteiro', <RoteiroConsultivo {...shared} />)} />
           <Route path="conversas" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           <Route path="conversas/:id" element={guarda('/app/conversas', <Conversations {...shared} />)} />

@@ -19,6 +19,8 @@ export const MENU = [
       { to: '/app/aprovacoes', label: 'Aprovações', perm: 'aprovar' },
       { to: '/app/todo', label: 'Meu ToDo' },
       { to: '/app/plano', label: 'Plano de ação', amplo: true, ouPerm: 'tarefas' },
+      // Processos: quem planeja vê todos; os demais veem os processos de que são responsáveis (regra no servidor).
+      { to: '/app/processos-empresa', label: 'Processos' },
     ],
   },
   // PENN, o interlocutor de IA: a um clique para todo perfil.
