@@ -4,6 +4,7 @@
 // Marcas de cada aba (valem para o menu e para a guarda das rotas):
 //   perm = capacidade da matriz · amplo = só dono e superior (ou quem tiver ouPerm)
 //   proprietario = manutenção da plataforma (só os proprietários da EC11) · dono = só o perfil 'owner'
+//   semPlano = some para a empresa com esse plano de assinatura (o Consultivo não faz parte do plano 'penn')
 //   soProprietarioNaEc11 = no portal da EC11 só o proprietário (ex.: curadoria da base compartilhada)
 import { areaIdDe, AREA_BY_ID } from '../../../shared/catalogoAreas.js';
 import { ATUA, amplo, can, ehDono, ehProprietario } from './perfil.js';
@@ -40,6 +41,7 @@ export const MENU = [
     icon: 'list',
     tabs: [
       { to: '/app/penn-diagnostico', label: 'Diagnóstico PENN', perm: 'planejamento' },
+      { to: '/app/consultivo', label: 'Diagnóstico Consultivo', perm: 'planejamento', semPlano: 'penn' },
       { to: '/app/planejamento', label: 'Diagnóstico', end: true, perm: 'planejamento' },
       { to: '/app/planejamento/estrategia', label: 'Estratégia', perm: 'planejamento' },
       { to: '/app/planejamento/plano-geral', label: 'Plano geral', perm: 'planejamento' },
@@ -98,6 +100,7 @@ export const MENU = [
       { to: '/app/metodo/criticas', label: 'Banco de críticas', proprietario: true },
       { to: '/app/metodo/pre-diagnosticos', label: 'Pré-diagnósticos', proprietario: true },
       { to: '/app/metodo/penn-roteiro', label: 'Roteiro do PENN', proprietario: true },
+      { to: '/app/metodo/consultivo-roteiro', label: 'Roteiro do Consultivo', proprietario: true },
     ],
   },
   {
@@ -130,6 +133,7 @@ export function podeVer(user, t, ctx) {
   if (t.soProprietarioNaEc11 && user?.isStudio && !ehProprietario(user)) return false;
   if (t.amplo && !amplo(user, ctx) && !(t.ouPerm && can(user, t.ouPerm))) return false;
   if (t.perm && !can(user, t.perm)) return false;
+  if (t.semPlano && user?.assinatura?.plano === t.semPlano) return false;
   if (t.algumPerm && !t.algumPerm.some((p) => can(user, p))) return false;
   if (t.areaMin && !temArea(user, ctx, t.areaMin)) return false;
   return true;

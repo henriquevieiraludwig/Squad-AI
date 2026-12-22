@@ -27,7 +27,7 @@ describe('menu por perfil', () => {
   it('proprietário: Sala do Dono, Clientes e a manutenção da plataforma', () => {
     const m = menuFor(PROP, tudo);
     assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Comercial IA', 'Conselhos', 'Empresa', 'Clientes', 'Método EC11', 'Configurações']);
-    assert.deepEqual(abas(m, 'Método EC11'), ['Banco de críticas', 'Pré-diagnósticos', 'Roteiro do PENN']);
+    assert.deepEqual(abas(m, 'Método EC11'), ['Banco de críticas', 'Pré-diagnósticos', 'Roteiro do PENN', 'Roteiro do Consultivo']);
     assert.ok(abas(m, 'Empresa').includes('Contexto da empresa'));
     assert.ok(abas(m, 'Configurações').includes('Processos'));
     assert.ok(abas(m, 'Configurações').includes('Base compartilhada'));
@@ -130,5 +130,11 @@ describe('menu por perfil', () => {
     assert.equal(podeAbrir(COLAB, '/app/conselho-consultivo'), false);
     assert.equal(podeAbrir(COLAB, '/app/conselho-menor'), false, 'Consultivo Menor segue a permissão conselho');
     for (const p of ['/app', '/app/todo', '/app/penn-ia', '/app/area/comercial/bi', '/app/conta', '/app/qualquer', '', undefined]) assert.equal(podeAbrir(COLAB, p), true, String(p));
+  });
+  it('Diagnóstico Consultivo some para a empresa do plano PENN (outra assinatura)', () => {
+    assert.ok(abas(menuFor(DONO, tudo), 'Planejamento').includes('Diagnóstico Consultivo'));
+    const soPenn = { ...DONO, assinatura: { plano: 'penn' } };
+    assert.ok(!abas(menuFor(soPenn, tudo), 'Planejamento').includes('Diagnóstico Consultivo'));
+    assert.ok(abas(menuFor(soPenn, tudo), 'Planejamento').includes('Diagnóstico PENN'));
   });
 });

@@ -1480,4 +1480,53 @@ export const MIGRATIONS = [
   );
   ALTER TABLE penn_roteiro ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Diagnóstico Consultivo (22/12/2026): um por empresa, 7 etapas. Reunião com o dono, coleta, reunião em pé,
+  -- entrevistas SPIN por setor; as dores da Matriz ficam em consultivo_dores, cada uma revisada pelo dono.
+  CREATE TABLE IF NOT EXISTS consultivos (
+    org_id INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    reuniao JSONB NOT NULL DEFAULT '{}'::jsonb,
+    coleta_concluida BOOLEAN NOT NULL DEFAULT false,
+    coleta_notas TEXT NOT NULL DEFAULT '',
+    em_pe JSONB,
+    setores JSONB NOT NULL DEFAULT '{}'::jsonb,
+    criticas_em TIMESTAMPTZ,
+    atualizado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE consultivos ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS consultivo_dores (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    origem TEXT NOT NULL CHECK (origem IN ('banco', 'dono')),
+    codigo_critica TEXT,
+    setor TEXT NOT NULL,
+    dor TEXT NOT NULL,
+    implicacao TEXT NOT NULL DEFAULT '',
+    urgencia INT NOT NULL DEFAULT 3 CHECK (urgencia BETWEEN 1 AND 5),
+    solucao TEXT NOT NULL DEFAULT '',
+    gerente TEXT NOT NULL DEFAULT 'dono',
+    responsavel TEXT NOT NULL DEFAULT '',
+    prazo DATE,
+    ancora_trecho TEXT,
+    ancora_sobre TEXT,
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'confirmada', 'descartada')),
+    revisado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    revisado_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS consultivo_dores_org ON consultivo_dores (org_id);
+  ALTER TABLE consultivo_dores ENABLE ROW LEVEL SECURITY;
+  -- Roteiro das entrevistas mantido pela EC11 (perguntas SPIN por setor), na empresa da EC11.
+  CREATE TABLE IF NOT EXISTS consultivo_roteiro (
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    setor TEXT NOT NULL,
+    blocos JSONB NOT NULL,
+    versao INT NOT NULL DEFAULT 1,
+    atualizado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, setor)
+  );
+  ALTER TABLE consultivo_roteiro ENABLE ROW LEVEL SECURITY;
+  `,
 ];

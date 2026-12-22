@@ -71,7 +71,7 @@ const FONTES = [
 
 // Trecho da resposta em volta da palavra (para a âncora), sem cortar no meio da palavra.
 const mesmoTamanho = (t) => String(t).toLowerCase().normalize('NFC').replace(/[áàâãä]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[íìîï]/g, 'i').replace(/[óòôõö]/g, 'o').replace(/[úùûü]/g, 'u').replace(/ç/g, 'c');
-function trecho(texto, raiz) {
+export function trecho(texto, raiz) {
   texto = String(texto).normalize('NFC');
   const base = mesmoTamanho(texto);
   const i = base.search(new RegExp(`\\b${raiz}`));
@@ -149,7 +149,7 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
   return saida;
 }
 
-function primeiraLinha(t) {
+export function primeiraLinha(t) {
   const l = String(t || '')
     .split(/\n|(?<=[.?!])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/)
     .map((s) => s.replace(/^[-•\d.)\s]+/, '').trim())

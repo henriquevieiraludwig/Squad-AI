@@ -103,7 +103,8 @@ export function raizes(texto) {
         .replace(/[^a-z0-9 ]/g, ' ')
         .split(' ')
         .filter((w) => w.length >= 4 && !VAZIAS.has(w))
-        .map((w) => w.slice(0, 5)),
+        // Plural fora antes da raiz: "metas" e "meta", "vendas" e "venda" batem.
+        .map((w) => (w.length >= 5 && w.endsWith('s') ? w.slice(0, -1) : w).slice(0, 5)),
     ),
   ];
 }
