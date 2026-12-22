@@ -40,6 +40,8 @@ import Marca from './platform/Marca.jsx';
 import { logoDoPortal } from './platform/logo.js';
 import Clientes from './platform/Clientes.jsx';
 import BancoCriticas from './platform/metodo/BancoCriticas.jsx';
+import PreDiagnosticos from './platform/metodo/PreDiagnosticos.jsx';
+import Assinatura from './platform/conta/Assinatura.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
 import { useTema } from '../theme.js';
@@ -304,8 +306,11 @@ export default function Platform() {
             ))}
           </nav>
         )}
+        {/* Empresa que entrou pelo site sem assinatura ativa: só a tela de assinatura. */}
+        {user.assinatura?.bloqueada && location.pathname !== '/app/conta/assinatura' && <Navigate to="/app/conta/assinatura" replace />}
         <Routes>
           <Route index element={<Inicio {...shared} />} />
+          <Route path="conta/assinatura" element={<Assinatura {...shared} />} />
           <Route path="penn-ia" element={<PennConversa {...shared} />} />
           <Route path="chat" element={<ChatAntigo {...shared} />} />
           <Route path="testar" element={<ChatAntigo {...shared} />} />
@@ -352,6 +357,7 @@ export default function Platform() {
           {proprietario && user.isPlatformAdmin && <Route path="clientes" element={<Clientes {...shared} />} />}
           {proprietario && user.isPlatformAdmin && <Route path="pessoas" element={<Pessoas {...shared} />} />}
           <Route path="metodo/criticas" element={guarda('/app/metodo/criticas', <BancoCriticas {...shared} />)} />
+          <Route path="metodo/pre-diagnosticos" element={guarda('/app/metodo/pre-diagnosticos', <PreDiagnosticos {...shared} />)} />
           <Route path="conversas" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           <Route path="conversas/:id" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           {/* Painéis montados pelos gestores (o link vem da conversa); cada empresa só lê os seus. */}

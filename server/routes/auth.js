@@ -25,6 +25,8 @@ import { enqueue } from '../jobs.js';
 import { decrypt } from '../crypto.js';
 import { eventoSeguranca, hashCurto } from '../security.js';
 import { audit } from '../audit.js';
+import { vincularPreDiagnostico } from './preDiagnostico.js';
+import { planoNoCadastro } from './assinatura.js';
 import { registrarAceite } from '../legal.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -96,6 +98,9 @@ export function registerAuthRoutes(app) {
         [req.partner.id, org.id, name, email, passwordHash],
       );
       await registrarAceite(t, req, { userId: u.id, orgId: org.id, partnerId: req.partner.id, email, contexto: 'cadastro' });
+      // Veio do pré-diagnóstico do site: liga o lead à conta (o resultado continua na EC11).
+      await vincularPreDiagnostico(t, typeof req.body.preDiagnostico === 'string' ? req.body.preDiagnostico.slice(0, 64) : null, org.id);
+      await planoNoCadastro(t, org.id, req.body.plano);
       return u;
     });
     await createSession(res, user.id);

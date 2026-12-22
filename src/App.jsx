@@ -7,6 +7,7 @@ import ComoFunciona from './pages/site/ComoFunciona.jsx';
 import Seguranca from './pages/site/Seguranca.jsx';
 import Duvidas from './pages/site/Duvidas.jsx';
 import Contato from './pages/site/Contato.jsx';
+import PreDiagnostico from './pages/site/PreDiagnostico.jsx';
 import { Privacidade, Termos, PoliticaCookies, TransparenciaIA, Suboperadores, Cancelamento } from './pages/site/Legal.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
 import { useBrand } from './brand.jsx';
@@ -48,6 +49,7 @@ export default function App() {
           ['/seguranca', <Seguranca />],
           ['/duvidas', <Duvidas />],
           ['/contato', <Contato />],
+          ['/pre-diagnostico', <PreDiagnostico />],
         ].map(([path, page]) => (
           <Route key={path} path={path} element={brand.isPlatform ? page : <Navigate to="/entrar" replace />} />
         ))}

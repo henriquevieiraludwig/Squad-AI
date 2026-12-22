@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import AceiteTermos from '../components/AceiteTermos.jsx';
@@ -22,7 +22,12 @@ export default function Signup() {
   const { signup } = useAuth();
   const brand = useBrand();
   const navigate = useNavigate();
-  const [values, setValues] = useState({ name: '', company: '', email: '', password: '', acceptTerms: false });
+  // Vindo do pré-diagnóstico do site: o token liga o lead à conta e o plano escolhido segue para a assinatura.
+  const [params] = useSearchParams();
+  const vindo = useLocation().state || {};
+  const preDiagnostico = params.get('pd') || '';
+  const plano = ['penn', 'consultivo'].includes(params.get('plano')) ? params.get('plano') : '';
+  const [values, setValues] = useState({ name: vindo.nome || '', company: vindo.empresa || '', email: vindo.email || '', password: '', acceptTerms: false });
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -43,8 +48,8 @@ export default function Signup() {
     }
     setSubmitting(true);
     try {
-      await signup(values);
-      navigate('/app', { replace: true, state: { welcome: true } });
+      await signup({ ...values, ...(preDiagnostico ? { preDiagnostico } : {}), ...(plano ? { plano } : {}) });
+      navigate(plano ? `/app/conta/assinatura?plano=${plano}` : '/app', { replace: true, state: { welcome: true } });
     } catch (err) {
       setError(err.message);
       setFields(err.fields || {});

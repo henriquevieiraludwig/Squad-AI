@@ -123,3 +123,20 @@
     grid-template-columns: 1fr;
   }
 }
+.metodo-metricas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+}
+.metodo-metricas div {
+  display: grid;
+  gap: 2px;
+}
+.metodo-metricas b {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.metodo-metricas span {
+  color: var(--ink-faint);
+  font-size: var(--step--1);
+}

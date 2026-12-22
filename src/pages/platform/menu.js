@@ -93,7 +93,10 @@ export const MENU = [
     // Método EC11: só no portal da EC11 e só para os proprietários (sócios). Conteúdo da EC11, mantido pelo sistema.
     label: 'Método EC11',
     icon: 'check',
-    tabs: [{ to: '/app/metodo/criticas', label: 'Banco de críticas', proprietario: true }],
+    tabs: [
+      { to: '/app/metodo/criticas', label: 'Banco de críticas', proprietario: true },
+      { to: '/app/metodo/pre-diagnosticos', label: 'Pré-diagnósticos', proprietario: true },
+    ],
   },
   {
     label: 'Configurações',

@@ -1405,4 +1405,47 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS metodo_criticas_setor ON metodo_criticas (org_id, ativa, setor);
   ALTER TABLE metodo_criticas ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Pré-diagnóstico do site (22/12/2026): o lead responde 7 perguntas, recebe 3 pontos cegos e escolhe entre o PENN
+  -- e o Diagnóstico Consultivo. Fica na empresa da EC11 (org estúdio); se virar cliente, aponta para a conta criada.
+  CREATE TABLE IF NOT EXISTS pre_diagnosticos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    nome TEXT NOT NULL,
+    email TEXT NOT NULL,
+    empresa TEXT NOT NULL,
+    telefone TEXT NOT NULL DEFAULT '',
+    respostas JSONB NOT NULL,
+    resultado JSONB NOT NULL,
+    versao TEXT NOT NULL,
+    recomendado TEXT NOT NULL CHECK (recomendado IN ('penn', 'consultivo')),
+    escolha TEXT CHECK (escolha IN ('penn', 'consultivo')),
+    escolha_em TIMESTAMPTZ,
+    cliente_org_id INT REFERENCES organizations(id) ON DELETE SET NULL,
+    convertido_em TIMESTAMPTZ,
+    aceite_em TIMESTAMPTZ NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS pre_diagnosticos_org ON pre_diagnosticos (org_id, criado_em DESC);
+  ALTER TABLE pre_diagnosticos ENABLE ROW LEVEL SECURITY;
+  `,
+  `
+  -- Assinatura pelo site (22/12/2026): plano escolhido no pré-diagnóstico, teste grátis com cartão no Stripe.
+  -- assinatura_exigida só vale para quem entrou pelo site com plano; as empresas antigas não mudam.
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS plano TEXT CHECK (plano IN ('penn', 'consultivo'));
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS assinatura_exigida BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS assinatura_status TEXT;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS assinatura_teste_ate TIMESTAMPTZ;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS assinatura_em TIMESTAMPTZ;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS stripe_customer_id TEXT;
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT;
+  CREATE TABLE IF NOT EXISTS stripe_eventos (
+    id TEXT PRIMARY KEY,
+    org_id INT REFERENCES organizations(id) ON DELETE SET NULL,
+    tipo TEXT NOT NULL,
+    recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE stripe_eventos ENABLE ROW LEVEL SECURITY;
+  `,
 ];

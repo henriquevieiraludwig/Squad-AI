@@ -13,8 +13,8 @@ const NAV = [
   ['Dúvidas', '/duvidas'],
 ];
 
-// Chamada principal do site: criar a conta da empresa (cliente). O Pré-Diagnóstico volta na Fase 1.
-export const PRE_DIAGNOSTICO = '/criar-conta';
+// Chamada principal do site: o Pré-Diagnóstico de 7 perguntas, que termina na escolha entre PENN e Consultivo.
+export const PRE_DIAGNOSTICO = '/pre-diagnostico';
 export const CONTATO = '/contato';
 export const VER_APP = '/#dia-a-dia';
 

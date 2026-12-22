@@ -146,3 +146,9 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 - T-003: provedor de leitura de PDF/OCR (porta "dado extraído").
 - Conteúdo EC11: lista GF-01..26, triagem de 17 perguntas, modelos de planilha por família, 9 campos do PDCA, trilhas de onboarding.
 - Bot do Telegram: token no cofre do Render.
+
+## Método EC11 e assinatura pelo site (22/12/2026)
+- Banco de Críticas (`metodo_criticas`, `server/routes/metodo.js`, `domain/bancoCriticas.js`): só proprietários da EC11; importação da planilha .xlsx, edição com versão, desativação. O conteúdo entra pelo console, nunca pelo código (repositório público).
+- Pré-diagnóstico do site (`/pre-diagnostico`, `server/routes/preDiagnostico.js`, `domain/preDiagnostico.js`): 7 perguntas SPIN, 3 pontos cegos com âncora obrigatória, gravidade, recomendação entre PENN e Diagnóstico Consultivo. Console: Método EC11 > Pré-diagnósticos.
+- Assinatura (`server/routes/assinatura.js`, `server/billing/stripe.js`): Checkout do Stripe com cartão obrigatório e teste grátis (PENN 7 dias), portal do Stripe e webhook assinado em `/api/webhooks/stripe`. Só bloqueia empresas que entraram pelo site com plano e com o Stripe ligado.
+- Variáveis (Render): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PENN`, `STRIPE_PRICE_CONSULTIVO`, opcionais `STRIPE_TRIAL_DIAS_PENN` (7) e `STRIPE_TRIAL_DIAS_CONSULTIVO` (0). Eventos do webhook: checkout.session.completed, customer.subscription.created/updated/deleted.

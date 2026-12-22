@@ -92,7 +92,7 @@ export function lerPlanilha(rows = []) {
 // Palavras de uma crítica para o motor: as que o dono escreveu (palavras-chave) valem mais; as demais saem do
 // problema, do assunto e dos sintomas. Raiz de 5 letras, sem acento e sem palavra vazia.
 const VAZIAS = new Set(
-  'para pela pelo pelos pelas como com sem mais menos entre sobre quando onde qual quais que dos das nos nas uma uns umas por ate apos falta falta de ausencia baixa baixo alto alta muito pouco cada outro outra outros outras ainda apenas tambem empresa empresas equipe exemplo processo processos nivel geral gerais tipico tipicos'.split(
+  'para pela pelo pelos pelas como com sem mais menos entre sobre quando onde qual quais que dos das nos nas uma uns umas por ate apos falta falta de ausencia baixa baixo alto alta muito pouco cada outro outra outros outras ainda apenas tambem empresa empresas equipe exemplo processo processos nivel geral gerais tipico tipicos cliente clientes loja lojas negocio negocios dono donos coisa coisas tudo nada sempre nunca hoje'.split(
     ' ',
   ),
 );

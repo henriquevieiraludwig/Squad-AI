@@ -165,6 +165,16 @@ function shapeUser(row) {
       required: Boolean((row.org_id && ['owner', 'superior'].includes(row.role)) || adminWhiteLabel || ec11 || implantacao),
     },
     permissions: row.org_id ? permissionsFor(row.role, row.org_permissions, studio) : [],
+    // Assinatura pelo site: sem teste ou pagamento em dia, a empresa só vê a tela de assinatura.
+    assinatura: row.org_id
+      ? {
+          plano: row.org_plano || null,
+          status: row.org_assinatura_status || null,
+          testeAte: row.org_assinatura_teste_ate || null,
+          exigida: Boolean(row.org_assinatura_exigida),
+          bloqueada: Boolean(row.org_assinatura_exigida && !['trialing', 'active'].includes(row.org_assinatura_status)),
+        }
+      : null,
   };
 }
 
@@ -175,7 +185,7 @@ export async function loadUser(req, _res, next) {
   try {
     // EC11 é só a marca explícita organizations.is_studio (nunca deduzida de quem está na empresa).
     const row = await db.get(
-      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, o.permissions AS org_permissions, o.logo_em AS org_logo_em, p.is_default AS partner_is_default, s.expires_at,
+      `SELECT u.*, o.name AS org_name, o.slug AS org_slug, o.status AS org_status, o.permissions AS org_permissions, o.logo_em AS org_logo_em, o.plano AS org_plano, o.assinatura_exigida AS org_assinatura_exigida, o.assinatura_status AS org_assinatura_status, o.assinatura_teste_ate AS org_assinatura_teste_ate, p.is_default AS partner_is_default, s.expires_at,
               COALESCE(o.is_studio, false) AS org_is_studio,
               EXISTS (SELECT 1 FROM organizations so WHERE so.is_studio) AS studio_exists
          FROM sessions s
@@ -214,6 +224,7 @@ export function requireOrg(perm) {
     if (!req.user) return res.status(401).json({ error: 'Sua sessão expirou. Entre novamente.' });
     if (!req.user.orgId) return res.status(403).json({ error: 'Esta área é das empresas clientes. Use o painel do parceiro.' });
     if (req.user.orgStatus === 'suspensa') return res.status(403).json({ error: 'O acesso desta empresa está suspenso. Fale com o suporte.' });
+    if (req.user.assinatura?.bloqueada) return res.status(402).json({ error: 'Para usar o PENN, ative a assinatura da empresa.', code: 'assinatura' });
     // RNF-04: com EXIGIR_2FA=1, dono e administrador só configuram ou aprovam depois de ativar as duas etapas.
     if (perm && process.env.EXIGIR_2FA === '1' && req.user.twoFactor?.required && !req.user.twoFactor.enabled && perm !== 'conversar') {
       return res.status(403).json({ error: 'Ative a verificação em duas etapas em Minha conta para continuar.', code: '2fa_obrigatorio' });

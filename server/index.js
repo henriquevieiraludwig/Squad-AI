@@ -34,6 +34,8 @@ import { startRetencao } from './retencao.js';
 import { startFollowup } from './comercial/followup.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
 import { registerMetodoRoutes } from './routes/metodo.js';
+import { registerPreDiagnosticoRoutes } from './routes/preDiagnostico.js';
+import { registerAssinaturaRoutes } from './routes/assinatura.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
@@ -119,6 +121,8 @@ export function createApp() {
   registerMarcaRoutes(app);
   registerEstudioRoutes(app);
   registerMetodoRoutes(app);
+  registerPreDiagnosticoRoutes(app);
+  registerAssinaturaRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);
   registerIntegrationRoutes(app);
