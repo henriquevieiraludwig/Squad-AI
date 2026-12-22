@@ -361,15 +361,30 @@ export default function Home() {
             <span className="ss-eyebrow-gold a-up">Gestão executada</span>
             <h1 className="a-up d1">Sua empresa com gestores. Você com a decisão.</h1>
             <p className="a-up d2">Gestores de IA acompanham o caixa, organizam despesas, cobram tarefas e preparam o conselho. Nada sai sem a sua aprovação.</p>
-            <div className="ss-hero-ctas a-up d3">
-              <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-                Criar conta
-              </Link>
-              <Link to={VER_APP} className="ss-btn ss-btn-outline-light btn">
-                Ver o app funcionando
-              </Link>
+            <div className="ss-diag a-up d3">
+              <span className="ss-diag-tag">Pré-diagnóstico gratuito</span>
+              <strong className="ss-diag-title">Descubra onde a sua empresa está perdendo dinheiro.</strong>
+              <ul className="ss-diag-list">
+                <li>
+                  <Ico name="checklist" size={16} />7 perguntas
+                </li>
+                <li>
+                  <Ico name="flag" size={16} />3 pontos cegos
+                </li>
+                <li>
+                  <Ico name="scale" size={16} />Recomendação na hora
+                </li>
+              </ul>
+              <div className="ss-diag-acao">
+                <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
+                  Fazer o pré-diagnóstico grátis <Arrow />
+                </Link>
+                <small className="ss-hero-note">5 a 10 minutos · sem cartão · sem compromisso</small>
+              </div>
             </div>
-            <small className="ss-hero-note a-up d3">5 a 10 minutos · sem compromisso</small>
+            <Link to={VER_APP} className="ss-diag-ver a-up d3">
+              Ou veja o app funcionando <Arrow />
+            </Link>
           </div>
           <div className="a-up d4">
             <HeroLaptop />

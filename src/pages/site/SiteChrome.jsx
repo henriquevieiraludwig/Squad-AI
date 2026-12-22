@@ -50,8 +50,8 @@ export function SiteHeader() {
           <Link to="/entrar" className="ss-link-quiet">
             Entrar
           </Link>
-          <Link to="/criar-conta" className="ss-btn ss-btn-ink ss-btn-sm btn">
-            Criar conta
+          <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-ink ss-btn-sm btn">
+            Diagnóstico grátis
           </Link>
         </div>
       </div>
@@ -64,9 +64,9 @@ export function SiteCta() {
     <section className="ss-cta">
       <div className="ss-wrap ss-cta-inner rv">
         <h2>Descubra o que a sua gestão ainda não está vendo.</h2>
-        <p>Crie a conta da empresa e comece pela Fundação.</p>
+        <p>Responda 7 perguntas e receba os 3 pontos cegos da sua empresa, de graça.</p>
         <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
-          Criar conta
+          Fazer o pré-diagnóstico grátis
         </Link>
       </div>
     </section>
