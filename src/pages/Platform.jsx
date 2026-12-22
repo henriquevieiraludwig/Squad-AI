@@ -46,6 +46,7 @@ import DiagnosticoPenn from './platform/penn/DiagnosticoPenn.jsx';
 import Consultivo from './platform/penn/Consultivo.jsx';
 import ProcessosEmpresa from './platform/penn/ProcessosEmpresa.jsx';
 import RoteiroConsultivo from './platform/metodo/RoteiroConsultivo.jsx';
+import ConsultivosEc11 from './platform/metodo/ConsultivosEc11.jsx';
 import Assinatura from './platform/conta/Assinatura.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
@@ -368,6 +369,8 @@ export default function Platform() {
           <Route path="consultivo" element={guarda('/app/consultivo', <Consultivo {...shared} />)} />
           <Route path="processos-empresa" element={guarda('/app/processos-empresa', <ProcessosEmpresa {...shared} />)} />
           <Route path="metodo/consultivo-roteiro" element={guarda('/app/metodo/consultivo-roteiro', <RoteiroConsultivo {...shared} />)} />
+          <Route path="metodo/consultivos" element={guarda('/app/metodo/consultivos', <ConsultivosEc11 {...shared} />)} />
+          <Route path="metodo/consultivos/:orgId" element={guarda('/app/metodo/consultivos', <ConsultivosEc11 {...shared} />)} />
           <Route path="conversas" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           <Route path="conversas/:id" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           {/* Painéis montados pelos gestores (o link vem da conversa); cada empresa só lê os seus. */}

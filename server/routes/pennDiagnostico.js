@@ -7,6 +7,7 @@ import { audit } from '../audit.js';
 import { studioOrgIds } from '../estudio.js';
 import { chamarModelo, ModeloError } from '../comercial/modelo.js';
 import { soProprietario } from './metodo.js';
+import { assertCanRunAgent, recordUsage, LimitError } from '../usage.js';
 import {
   CAPITULOS,
   CICLO,
@@ -35,6 +36,7 @@ const hp = (fn) =>
       await fn(req, res);
     } catch (err) {
       if (err instanceof PennError) return res.status(err.status).json({ error: err.message });
+      if (err instanceof LimitError) return res.status(402).json({ error: err.message });
       if (err instanceof ModeloError) return res.status(502).json({ error: 'A IA não respondeu agora. Suas respostas estão salvas; tente de novo em instantes.' });
       throw err;
     }
@@ -124,7 +126,9 @@ export function registerPennDiagnosticoRoutes(app) {
     const empresa = (await db.get('SELECT name FROM organizations WHERE id = $1', [req.user.orgId]))?.name;
     const anteriores = linhas.filter((x) => x.status === 'confirmado' && x.capitulo < n).map((x) => ({ n: x.capitulo, sintese: x.sintese }));
     const pedido = pedidoDeAnalise({ capitulo: cap, perguntas: cap.perguntas, respostas, empresa, anteriores });
+    await assertCanRunAgent(req.user.orgId); // a análise conta no limite de uso do plano
     const r = await chamarModelo({ ...pedido, maxTokens: 2500 });
+    await recordUsage({ orgId: req.user.orgId, agentId: null, conversationId: null, channel: 'penn_diagnostico', model: r.modelo, totals: { input: r.uso.entrada, output: r.uso.saida, cacheRead: r.uso.cacheLeitura || 0, cacheWrite: r.uso.cacheEscrita || 0 } });
     const analise = lerAnalise(r.conteudo.filter((b) => b.tipo === 'texto').map((b) => b.texto).join('\n'), cap.perguntas.length);
     const fontes = [...Object.values(respostas), ...anteriores.map((a) => a.sintese)];
     analise.numerosSemFonte = numerosSemFonte(analise.sintese, fontes);

@@ -68,7 +68,7 @@ function view(r, user, escopoDaPessoa = null) {
     situation: sit,
     escalation: esc,
     canConfirm: t.state < 5 && t.state > 1 && t.responsibleId === user.id,
-    canValidate: t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id && podeValidar(processoDe(r), user) && (!escopoDaPessoa || tarefaAgivel(escopoDaPessoa, user.id, r)),
+    canValidate: conferenteDoGerente(r, user) || (t.state === 5 && can(user, 'tarefas') && t.confirmedBy !== user.id && podeValidar(processoDe(r), user) && (!escopoDaPessoa || tarefaAgivel(escopoDaPessoa, user.id, r))),
     canSchedule: t.state === 1 && can(user, 'tarefas') && podeAgendar(processoDe(r), user) && (!escopoDaPessoa || tarefaAgivel(escopoDaPessoa, user.id, r) || t.responsibleId === user.id),
     goalId: r.goal_id || null,
     processId: r.process_id || null,
@@ -78,11 +78,15 @@ function view(r, user, escopoDaPessoa = null) {
   };
 }
 
-const TASK_SELECT = `SELECT t.*, r.name AS responsible_name, r.area AS responsible_area, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
+const TASK_SELECT = `SELECT t.*, pe.dados->>'responsavelId' AS pe_responsavel, r.name AS responsible_name, r.area AS responsible_area, c.name AS confirmed_name, v.name AS validated_name, a.name AS agent_name,
     p.title AS process_title, p.executor_ids AS process_executor_ids, p.decisor_id AS process_decisor_id, p.owner_approval AS process_owner_approval
   FROM tasks t JOIN users r ON r.id = t.responsible_id
   LEFT JOIN users c ON c.id = t.confirmed_by LEFT JOIN users v ON v.id = t.validated_by LEFT JOIN agents a ON a.id = t.agent_id
-  LEFT JOIN processes p ON p.id = t.process_id AND p.org_id = t.org_id`;
+  LEFT JOIN processes p ON p.id = t.process_id AND p.org_id = t.org_id
+  LEFT JOIN processos_empresa pe ON pe.id = t.processo_id AND pe.org_id = t.org_id`;
+// Passo de processo feito por um gerente de IA: quem confere é o responsável pelo processo (ele não executou,
+// então "quem executa não valida" continua de pé). Vale só enquanto nenhuma pessoa confirmou a tarefa.
+const conferenteDoGerente = (r, user) => Boolean(r.processo_id && r.agent_id && r.state === 5 && !r.confirmed_by && Number(r.pe_responsavel) === user.id);
 
 // Processo ligado à tarefa (responsabilidades: domain/raci.js).
 const processoDe = (r) => (r.process_id && r.process_title != null
@@ -326,10 +330,14 @@ export function registerPennRoutes(app) {
     }
   }));
 
-  app.post('/api/tasks/:id/validate', requireOrg('tarefas'), h(async (req, res) => {
+  app.post('/api/tasks/:id/validate', requireOrg(), h(async (req, res) => {
     try {
-      const r = await loadTask(req, 'validar');
-      if (!podeValidar(processoDe(r), req.user)) return res.status(403).json({ error: motivo(processoDe(r), 'validar esta tarefa') });
+      let r = await loadTask(req);
+      if (!conferenteDoGerente(r, req.user)) {
+        if (!can(req.user, 'tarefas')) return res.status(403).json({ error: 'Você não tem permissão para validar tarefas.' });
+        r = await loadTask(req, 'validar');
+        if (!podeValidar(processoDe(r), req.user)) return res.status(403).json({ error: motivo(processoDe(r), 'validar esta tarefa') });
+      }
       const approved = req.body?.approved !== false;
       if (!approved && !clean(req.body?.note)) return res.status(400).json({ error: 'Diga o que falta na evidência para a pessoa ajustar.' });
       const next = validate(toDomain(r), { actorId: req.user.id, approved, note: req.body?.note });

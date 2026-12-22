@@ -30,6 +30,15 @@ describe('Processos: domínio', () => {
     const m = rodadaDeHoje({ tipo: 'mensal', diaMes: 5, prazoDias: 2 }, em('2026-12-07'));
     assert.equal(m.codigo, '2026-12', 'dia 5 caiu no sábado: roda na segunda');
     assert.equal(m.prazo, '2026-12-09');
+    // Quinzenal: a primeira quinzena é a da semana em que foi gravada; depois, semana sim, semana não.
+    const q = limparProcesso({ titulo: 'Quinzena', area: 'financeiro', objetivo: 'Conferir a quinzena', responsavelId: 1, passos: [{ titulo: 'Conferir extratos', executor: { tipo: 'pessoa', id: 1 } }], cadencia: { tipo: 'quinzenal', diaSemana: 2 } }, { equipeIds: [1], agora: em('2026-12-22') }).cadencia;
+    assert.equal(q.tipo, 'quinzenal');
+    assert.ok(rodadaDeHoje(q, em('2026-12-22')), 'roda na terça da semana em que foi gravada');
+    assert.equal(rodadaDeHoje(q, em('2026-12-29')), null, 'semana seguinte não roda');
+    assert.ok(rodadaDeHoje(q, em('2027-01-05')), 'duas semanas depois roda');
+    assert.notEqual(rodadaDeHoje(q, em('2026-12-22')).codigo, rodadaDeHoje(q, em('2027-01-05')).codigo);
+    const tarde = limparProcesso({ titulo: 'Quinzena', area: 'financeiro', objetivo: 'Conferir a quinzena', responsavelId: 1, passos: [{ titulo: 'Conferir extratos', executor: { tipo: 'pessoa', id: 1 } }], cadencia: { tipo: 'quinzenal', diaSemana: 1 } }, { equipeIds: [1], agora: em('2026-12-22') }).cadencia;
+    assert.ok(rodadaDeHoje(tarde, em('2026-12-28')), 'segunda já passou nesta semana: começa na próxima');
   });
   it('passo do gerente fica com o responsável do processo para conferir; caso real vira passos', () => {
     const proc = { titulo: 'Caixa', objetivo: 'x', responsavelId: 7, passos: [{ titulo: 'Levantar', executor: { tipo: 'gerente', gerente: 'financeiro' }, nivel: 'rotina', autonomia: 'A', prova: 'p' }, { titulo: 'Decidir', executor: { tipo: 'pessoa', id: 3 }, nivel: 'critico', autonomia: 'C', prova: 'p' }] };
@@ -117,8 +126,13 @@ describe('Processos: fluxo na empresa', () => {
     const pedido = JSON.stringify(P.fakes.claude.requests.at(-2) || {});
     assert.ok(pedido.includes('Autonomia A'));
     assert.ok(pedido.includes('não medido'));
-    const v = await dono.post(`/api/tasks/${tasks[0].id}/validate`, { approved: true });
+    // Quem confere o que o gerente fez é o responsável pelo processo (ele não executou o passo).
+    const lista = (await leo.get('/api/tasks')).body;
+    const vista = (lista.tasks || lista).find((t) => t.id === tasks[0].id);
+    assert.equal(vista?.canValidate, true, 'o responsável vê o botão de validar');
+    const v = await leo.post(`/api/tasks/${tasks[0].id}/validate`, { approved: true });
     assert.equal(v.status, 200, JSON.stringify(v.body));
+    assert.equal((await P.db.get('SELECT validated_by FROM tasks WHERE id = $1', [tasks[0].id])).validated_by, leoId);
     const reg = (await dono.get(`/api/processos-empresa/${procId}`)).body;
     assert.equal(reg.rodadas.length, 1);
     assert.equal(reg.rodadas[0].tarefas[0].fechada, true);

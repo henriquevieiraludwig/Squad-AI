@@ -1,28 +1,41 @@
 // Diagnóstico Consultivo: 7 etapas para achar as dores da operação e apresentar cada uma com a solução.
 // Etapas 1 a 4 em qualquer ordem (reunião, coleta, reunião em pé, entrevistas SPIN por setor); a 5 cruza as
 // respostas com o Banco de Críticas da EC11; a 6 é a Matriz de Dores revisada pelo dono; a 7, a proposta.
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { PageHead, ErrorState, LoadingRows } from '../common.jsx';
 import { Pill } from './ui.jsx';
 import '../metodo/metodo.css';
 
+// Endereço do diagnóstico: o da própria empresa, ou o do cliente quando o consultor da EC11 conduz.
+const Base = createContext('/consultivo');
+const rota = (base, path) => path.replace(/^\/consultivo/, base);
+
 const GERENTES = { financeiro: 'Gerente Financeiro', comercial: 'Gerente Comercial', marketing: 'Gerente de Marketing', dono: 'Dono' };
 const ST_DOR = { pendente: ['Para revisar', 'warn'], confirmada: ['Confirmada', 'ok'], descartada: ['Descartada', 'neutral'] };
 
-export default function Consultivo({ notify }) {
+export default function Consultivo({ notify, base = '/consultivo', titulo }) {
+  return (
+    <Base.Provider value={base}>
+      <ConsultivoTela notify={notify} titulo={titulo} />
+    </Base.Provider>
+  );
+}
+
+function ConsultivoTela({ notify, titulo }) {
+  const base = useContext(Base);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [etapa, setEtapa] = useState(1);
   const load = useCallback(async () => {
     setError('');
     try {
-      setD(await api('/consultivo'));
+      setD(await api(base));
     } catch (err) {
       setError(err.message);
     }
-  }, []);
+  }, [base]);
   useEffect(() => {
     load();
   }, [load]);
@@ -31,7 +44,8 @@ export default function Consultivo({ notify }) {
   const props = { d, notify, reload: load, ir: setEtapa };
   return (
     <>
-      <PageHead title="Diagnóstico Consultivo" lede="A EC11 não vem elogiar: vem achar onde a empresa perde dinheiro e mostrar como resolver. Sete etapas; cada dor aparece com a frase de onde saiu, e só entra no plano o que você confirmar." />
+      <PageHead title={titulo || 'Diagnóstico Consultivo'} lede="A EC11 não vem elogiar: vem achar onde a empresa perde dinheiro e mostrar como resolver. Sete etapas; cada dor aparece com a frase de onde saiu, e só entra no plano o que você confirmar." />
+      <Conducao d={d} notify={notify} reload={load} />
       <section className="panel">
         <p style={{ margin: '0 0 10px' }}>
           <b>{d.concluidas} de 7 etapas</b>
@@ -61,12 +75,47 @@ export default function Consultivo({ notify }) {
   );
 }
 
+// Quem conduz: o consultor da EC11 conduz depois que o dono libera; o dono pode tirar a qualquer hora.
+function Conducao({ d, notify, reload }) {
+  const [busy, setBusy] = useState(false);
+  const c = d.consultor || {};
+  if (c.conduzindo) {
+    return (
+      <p className="panel" style={{ borderLeft: "3px solid var(--accent)" }}>
+        Você está conduzindo o diagnóstico na conta do cliente, como consultor da EC11. Tudo fica no registro de auditoria dele. Confirmar ou descartar cada dor é com o dono da empresa.
+      </p>
+    );
+  }
+  async function alternar() {
+    setBusy(true);
+    try {
+      await api('/consultivo/consultor', { method: 'POST', body: { liberar: !c.liberado } });
+      notify(c.liberado ? 'A EC11 não conduz mais o diagnóstico.' : 'Pronto: o consultor da EC11 pode conduzir o diagnóstico com você.');
+      await reload();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+    setBusy(false);
+  }
+  return (
+    <section className="panel penn-dx-cab" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <span>{c.liberado ? 'O consultor da EC11 conduz este diagnóstico com você. Você continua vendo tudo e é quem confirma cada dor.' : 'O consultor da EC11 conduz as entrevistas e monta a Matriz de Dores com você. Para isso, libere o acesso dele a este diagnóstico.'}</span>
+      {d.podeRevisar && (
+        <button className={c.liberado ? 'btn btn-ghost' : 'btn btn-primary'} disabled={busy} onClick={alternar}>
+          {c.liberado ? 'Tirar o acesso da EC11' : 'Liberar a EC11 para conduzir'}
+        </button>
+      )}
+    </section>
+  );
+}
+
 function useSalvar(notify, reload) {
+  const base = useContext(Base);
   const [busy, setBusy] = useState(false);
   const salvar = async (path, body, msg, method = 'PUT') => {
     setBusy(true);
     try {
-      const r = await api(path, { method, body });
+      const r = await api(rota(base, path), { method, body });
       if (msg) notify(msg);
       await reload();
       return r;
@@ -423,12 +472,13 @@ function DorItem({ dor, setores, podeRevisar, novo, notify, reload, onFim }) {
 }
 
 function Proposta({ notify }) {
+  const base = useContext(Base);
   const [p, setP] = useState(null);
   useEffect(() => {
-    api('/consultivo/proposta')
+    api(`${base}/proposta`)
       .then(setP)
       .catch((err) => notify(err.message, 'error'));
-  }, [notify]);
+  }, [base, notify]);
   if (!p) return <LoadingRows rows={3} />;
   function baixar() {
     const url = URL.createObjectURL(new Blob([p.markdown], { type: 'text/markdown;charset=utf-8' }));

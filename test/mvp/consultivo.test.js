@@ -1,6 +1,7 @@
 // Diagnóstico Consultivo: 7 etapas, entrevistas SPIN por setor (Executivo, Financeiro, Comercial e Marketing
 // exigidos), críticas à operação com âncora na resposta, Matriz de Dores revisada pelo dono item a item,
-// dor revisada não é substituída (RN-08), proposta com sigilo e LGPD, plano PENN sem acesso, isolamento.
+// dor revisada não é substituída (RN-08), proposta com sigilo e LGPD, só o plano Consultivo entra, consultor da
+// EC11 conduz depois que o dono libera, isolamento.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
@@ -80,6 +81,12 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
     penn = P.client();
     await penn.post('/api/auth/signup', { name: 'Bia', company: 'Só PENN', email: 'bia@cons.com', password: 'senhaforte1', acceptTerms: true });
     await P.db.run("UPDATE organizations SET plano = 'penn' WHERE name = 'Só PENN'");
+    // A EC11 define a assinatura no console (Clientes).
+    for (const nome of ['Loja Consultiva', 'Outra Cons']) {
+      const o = await P.db.get('SELECT id FROM organizations WHERE name = $1', [nome]);
+      const r = await ec11.put(`/api/platform/orgs/${o.id}/plano`, { plano: 'consultivo' });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+    }
   });
   after(async () => {
     await P.stop();
@@ -91,6 +98,7 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
     assert.equal(r.body.etapas.length, 7);
     assert.equal(r.body.etapas[4].aberta, false);
     assert.equal((await penn.get('/api/consultivo')).status, 403);
+    assert.equal((await dono.put('/api/platform/orgs/1/plano', { plano: 'consultivo' })).status, 403, 'cliente não define o próprio plano');
     assert.equal((await colab.get('/api/consultivo')).status, 403);
     assert.equal((await dono.post('/api/consultivo/criticas')).status, 409, 'sem entrevistas, sem críticas');
   });
@@ -155,5 +163,52 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
     const s = (await dono.get('/api/consultivo')).body.setores.find((x) => x.id === 'financeiro');
     assert.deepEqual(s.perguntas.filter((q) => q.bloco === 'desafios').map((q) => q.texto), ['Qual conta mais atrasa?', 'Quem aprova os pagamentos?']);
     assert.equal((await ec11.del('/api/metodo/consultivo-roteiro/financeiro')).status, 200);
+  });
+
+  it('sem plano Consultivo não entra; a EC11 libera e a troca fica no log', async () => {
+    const sem = P.client();
+    await sem.post('/api/auth/signup', { name: 'Edu', company: 'Sem Plano', email: 'edu@cons.com', password: 'senhaforte1', acceptTerms: true });
+    const r = await sem.get('/api/consultivo');
+    assert.equal(r.status, 403);
+    assert.equal(r.body.code, 'plano');
+    const o = await P.db.get("SELECT id FROM organizations WHERE name = 'Sem Plano'");
+    assert.equal((await ec11.put(`/api/platform/orgs/${o.id}/plano`, { plano: 'outro' })).status, 400);
+    await ec11.put(`/api/platform/orgs/${o.id}/plano`, { plano: 'consultivo' });
+    assert.equal((await sem.get('/api/consultivo')).status, 200);
+    const log = await P.db.get("SELECT after FROM audit_log WHERE org_id = $1 AND action = 'definiu o plano da empresa'", [o.id]);
+    assert.equal(log.after.plano, 'consultivo');
+    assert.ok((await ec11.get('/api/platform/clientes')).body.clientes.some((c) => c.id === o.id && c.plano === 'consultivo'));
+  });
+
+  it('consultor da EC11 conduz só depois que o dono libera; o dono confirma as dores', async () => {
+    const o = await P.db.get("SELECT id FROM organizations WHERE name = 'Loja Consultiva'");
+    const base = `/api/metodo/consultivos/${o.id}`;
+    assert.equal((await ec11.get(base)).status, 404, 'sem liberação, a EC11 não entra');
+    assert.equal((await dono.get(base)).status, 403, 'cliente não usa a rota do consultor');
+    assert.equal((await colab.post('/api/consultivo/consultor', { liberar: true })).status, 403);
+    assert.equal((await dono.post('/api/consultivo/consultor', { liberar: true })).status, 200);
+    let lista = (await ec11.get('/api/metodo/consultivos')).body.clientes;
+    assert.ok(lista.find((c) => c.id === o.id).liberado);
+    assert.ok(!lista.some((c) => c.nome === 'Só PENN'), 'plano PENN fora da lista');
+    assert.equal((await dono.get('/api/metodo/consultivos')).status, 403);
+
+    const v = await ec11.get(base);
+    assert.equal(v.status, 200, JSON.stringify(v.body));
+    assert.equal(v.body.consultor.conduzindo, true);
+    assert.equal(v.body.podeRevisar, false);
+    assert.equal((await ec11.put(`${base}/reuniao`, { objetivo: 'Dobrar a margem', dores: 'Caixa' })).status, 200);
+    assert.equal((await dono.get('/api/consultivo')).body.reuniao.objetivo, 'Dobrar a margem');
+    const nova = await ec11.post(`${base}/dores`, { setor: 'financeiro', dor: 'Sem fluxo de caixa projetado', urgencia: 4 });
+    assert.equal(nova.status, 201, JSON.stringify(nova.body));
+    assert.equal((await ec11.post(`${base}/dores/${nova.body.id}/revisar`, { status: 'confirmada' })).status, 403, 'quem confirma é o dono');
+    const log = await P.db.get("SELECT actor_label FROM audit_log WHERE org_id = $1 AND action LIKE '%dor%' AND actor_label LIKE '%consultor da EC11%' LIMIT 1", [o.id]);
+    assert.ok(log, 'ação do consultor fica no log do cliente');
+
+    // A outra empresa não liberou: a EC11 não entra nela, mesmo trocando o número no endereço.
+    const outra = await P.db.get("SELECT id FROM organizations WHERE name = 'Outra Cons'");
+    assert.equal((await ec11.get(`/api/metodo/consultivos/${outra.id}`)).status, 404);
+    // O dono tira o acesso.
+    assert.equal((await dono.post('/api/consultivo/consultor', { liberar: false })).status, 200);
+    assert.equal((await ec11.get(base)).status, 404);
   });
 });

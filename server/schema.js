@@ -1568,4 +1568,9 @@ export const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS rodada_id INT REFERENCES processo_rodadas(id) ON DELETE SET NULL;
   ALTER TABLE tasks ADD COLUMN IF NOT EXISTS passo INT;
   `,
+  `
+  -- Consultivo conduzido pelo consultor da EC11 (22/12/2026): só depois que o dono do cliente libera.
+  ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS consultor_liberado_em TIMESTAMPTZ;
+  ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS consultor_liberado_por INT REFERENCES users(id) ON DELETE SET NULL;
+  `,
 ];

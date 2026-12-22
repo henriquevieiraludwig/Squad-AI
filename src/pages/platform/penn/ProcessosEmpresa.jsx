@@ -240,7 +240,7 @@ function Editor({ d, inicial, id, notify, onFim }) {
             ))}
           </select>
         </div>
-        {cad.tipo === 'semanal' && (
+        {(cad.tipo === 'semanal' || cad.tipo === 'quinzenal') && (
           <div className="field">
             <label htmlFor="pr-dow">Dia da semana</label>
             <select id="pr-dow" className="input" value={cad.diaSemana || 1} onChange={(e) => set('cadencia', { ...cad, diaSemana: Number(e.target.value) })}>

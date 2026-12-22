@@ -34,6 +34,7 @@ export const GERENTES = { financeiro: 'Gerente Financeiro', comercial: 'Gerente 
 export const CADENCIAS = {
   diaria: 'Todo dia útil',
   semanal: 'Toda semana',
+  quinzenal: 'A cada duas semanas',
   mensal: 'Todo mês',
 };
 export const DIAS_SEMANA = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'];
@@ -61,13 +62,23 @@ export function passosDoCaso(texto) {
   return linhas.slice(0, 12).map((l) => ({ titulo: l.slice(0, 200) }));
 }
 
-export function limparCadencia(c = {}) {
+// Semanas desde a segunda-feira 05/01/1970; a quinzena roda nas semanas com a paridade escolhida.
+const semanaAbs = (d) => Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(1970, 0, 5)) / (7 * 86_400_000));
+
+export function limparCadencia(c = {}, agora = new Date()) {
   const tipo = CADENCIAS[c.tipo] ? c.tipo : null;
-  if (!tipo) throw new ProcessoError('Escolha a frequência do processo (todo dia útil, toda semana ou todo mês).');
+  if (!tipo) throw new ProcessoError('Escolha a frequência do processo (todo dia útil, toda semana, a cada duas semanas ou todo mês).');
   const out = { tipo };
-  if (tipo === 'semanal') {
+  if (tipo === 'semanal' || tipo === 'quinzenal') {
     const d = Number(c.diaSemana);
     out.diaSemana = Number.isInteger(d) && d >= 1 && d <= 5 ? d : 1;
+  }
+  if (tipo === 'quinzenal') {
+    // Sem paridade gravada, a primeira quinzena é a desta semana; se o dia já passou nesta semana, a da próxima.
+    const p = Number(c.paridade);
+    const br = new Date(agora.getTime() - 3 * 3600_000);
+    const passou = (br.getUTCDay() || 7) > out.diaSemana;
+    out.paridade = p === 0 || p === 1 ? p : (semanaAbs(br) + (passou ? 1 : 0)) % 2;
   }
   if (tipo === 'mensal') {
     const d = Number(c.diaMes);
@@ -82,6 +93,7 @@ export function descreverCadencia(c) {
   if (!c) return 'sem frequência';
   const prazo = c.prazoDias ? `, prazo de ${c.prazoDias} dia(s)` : ', prazo no mesmo dia';
   if (c.tipo === 'semanal') return `Toda ${DIAS_SEMANA[c.diaSemana]}${prazo}`;
+  if (c.tipo === 'quinzenal') return `A cada duas semanas, na ${DIAS_SEMANA[c.diaSemana]}${prazo}`;
   if (c.tipo === 'mensal') return `Todo dia ${c.diaMes} do mês${prazo}`;
   return `Todo dia útil${prazo}`;
 }
@@ -112,7 +124,7 @@ export function limparKpi(k = {}) {
 }
 
 // O processo com os nove campos. Sem passos, sem responsável ou sem cadência, não existe.
-export function limparProcesso(e = {}, { equipeIds = [] } = {}) {
+export function limparProcesso(e = {}, { equipeIds = [], agora = new Date() } = {}) {
   const titulo = limpa(e.titulo, 120);
   if (titulo.length < 3) throw new ProcessoError('Dê um nome ao processo.');
   const area = AREA_IDS.includes(e.area) ? e.area : null;
@@ -132,7 +144,7 @@ export function limparProcesso(e = {}, { equipeIds = [] } = {}) {
     passos,
     kpis: (Array.isArray(e.kpis) ? e.kpis : []).map(limparKpi).filter(Boolean).slice(0, 6),
     gatilhos: limpa(e.gatilhos, 600),
-    cadencia: limparCadencia(e.cadencia),
+    cadencia: limparCadencia(e.cadencia, agora),
     correcoes: limpa(e.correcoes, 3000),
     aprendizados: limpa(e.aprendizados, 3000),
   };
@@ -168,6 +180,10 @@ export function rodadaDeHoje(cadencia, agora = new Date()) {
   const prazo = (base) => iso(maisDiasUteis(base, cadencia.prazoDias || 0));
   if (cadencia.tipo === 'diaria') return util ? { codigo: iso(d), rotulo: `Dia ${iso(d).split('-').reverse().join('/')}`, prazo: prazo(d) } : null;
   if (cadencia.tipo === 'semanal') return dow === cadencia.diaSemana ? { codigo: semanaIso(d), rotulo: `Semana ${semanaIso(d).split('-S')[1]}`, prazo: prazo(d) } : null;
+  if (cadencia.tipo === 'quinzenal') {
+    const w = semanaAbs(d);
+    return dow === cadencia.diaSemana && w % 2 === cadencia.paridade ? { codigo: `Q${Math.floor(w / 2)}`, rotulo: `Quinzena de ${iso(d).split('-').reverse().join('/')}`, prazo: prazo(d) } : null;
+  }
   if (cadencia.tipo === 'mensal') {
     // Dia do mês caindo no fim de semana: roda no dia útil seguinte (até 2 dias depois).
     const alvo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), cadencia.diaMes));
@@ -180,7 +196,7 @@ export function rodadaDeHoje(cadencia, agora = new Date()) {
 // Rodada manual ("rodar agora"): o período de hoje, mesmo fora do dia da cadência.
 export function rodadaManual(cadencia, agora = new Date()) {
   const d = brasil(agora);
-  const codigo = cadencia.tipo === 'semanal' ? semanaIso(d) : cadencia.tipo === 'mensal' ? iso(d).slice(0, 7) : iso(d);
+  const codigo = cadencia.tipo === 'quinzenal' ? `Q${Math.floor(semanaAbs(d) / 2)}` : cadencia.tipo === 'semanal' ? semanaIso(d) : cadencia.tipo === 'mensal' ? iso(d).slice(0, 7) : iso(d);
   return { codigo, rotulo: `Rodada de ${iso(d).split('-').reverse().join('/')}`, prazo: iso(maisDiasUteis(d, cadencia.prazoDias || 0)) };
 }
 

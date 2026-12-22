@@ -35,6 +35,17 @@ export default function Clientes({ notify }) {
     return (lista || []).filter((c) => !t || `${c.name} ${c.ownerName} ${c.ownerEmail}`.toLowerCase().includes(t));
   }, [lista, q]);
 
+  // O Diagnóstico Consultivo só aparece para a empresa com o plano Consultivo.
+  async function mudarPlano(c, plano) {
+    try {
+      await api(`/platform/orgs/${c.id}/plano`, { method: 'PUT', body: { plano: plano || null } });
+      notify(`${c.name}: ${plano === 'consultivo' ? 'Diagnóstico Consultivo' : plano === 'penn' ? 'PENN' : 'sem plano'}.`);
+      load();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
   const done = (msg) => {
     setAcessos(null);
     setDialog(null);
@@ -74,6 +85,7 @@ export default function Clientes({ notify }) {
                 <tr>
                   <th scope="col">Empresa</th>
                   <th scope="col">Dono</th>
+                  <th scope="col">Assinatura</th>
                   <th scope="col">Gestores liberados</th>
                   <th scope="col">Permissões</th>
                   <th scope="col">Status</th>
@@ -95,6 +107,13 @@ export default function Clientes({ notify }) {
                       {c.ownerName && <strong>{c.ownerName}</strong>}
                       <span className={c.ownerName ? 'muted cell-sub' : ''}>{c.ownerEmail || '—'}</span>
                       {c.ownerPending && <span className="muted cell-sub">Convite pendente</span>}
+                    </td>
+                    <td>
+                      <select className="input" style={{ minWidth: 170 }} aria-label={`Assinatura de ${c.name}`} value={c.plano || ''} onChange={(e) => mudarPlano(c, e.target.value)}>
+                        <option value="">Sem plano</option>
+                        <option value="penn">PENN</option>
+                        <option value="consultivo">Diagnóstico Consultivo</option>
+                      </select>
                     </td>
                     <td>{c.gestores || <span className="muted">Nenhum</span>}</td>
                     <td>{c.personalizada ? <span className="pill pill-warn">Personalizadas</span> : <span className="pill pill-neutral">Padrão</span>}</td>

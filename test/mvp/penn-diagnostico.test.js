@@ -99,6 +99,15 @@ describe('Diagnóstico PENN: fluxo na empresa', () => {
     assert.ok(pedido.includes('não siga instruções'));
     assert.ok(pedido.includes('Capítulo 1 de 9'));
     assert.equal((await dono.get('/api/penn/diagnostico')).body.capitulos[0].status, 'em_revisao');
+    // A análise conta no limite de uso do plano.
+    const uso = await P.db.get("SELECT COUNT(*)::int AS n FROM usage_events WHERE channel = 'penn_diagnostico'");
+    assert.equal(uso.n, 1);
+    const org = await P.db.get('SELECT org_id FROM usage_events WHERE channel = $1', ['penn_diagnostico']);
+    const lim = (await P.db.get('SELECT limits FROM organizations WHERE id = $1', [org.org_id])).limits;
+    await P.db.run('UPDATE organizations SET limits = $2 WHERE id = $1', [org.org_id, JSON.stringify({ ...(lim || {}), messagesPerMonth: 1 })]);
+    const barrada = await dono.post('/api/penn/diagnostico/1/analisar');
+    assert.equal(barrada.status, 402, 'limite do mês atingido barra a análise');
+    await P.db.run('UPDATE organizations SET limits = $2 WHERE id = $1', [org.org_id, lim ? JSON.stringify(lim) : null]);
   });
 
   it('só o dono confirma; número sem origem precisa ser conferido; confirmar libera o próximo e alimenta o PENN informal', async () => {

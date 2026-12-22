@@ -189,11 +189,23 @@ export function registerEstudioRoutes(app) {
     res.json({ matriz: matrizEfetiva(nova), personalizada: Boolean(nova) });
   }));
 
+  // ---------- Plano do cliente (PENN ou Diagnóstico Consultivo) ----------
+  // A assinatura pelo site grava o plano sozinha; aqui a EC11 define à mão (venda direta, troca de plano).
+  app.put('/api/platform/orgs/:orgId/plano', requirePlatform, h(async (req, res) => {
+    const org = await db.get('SELECT id, plano FROM organizations WHERE id = $1 AND partner_id = $2', [Number(req.params.orgId), req.user.partnerId]);
+    if (!org || (await isStudioOrg(org.id))) return res.status(404).json({ error: 'Empresa não encontrada.' });
+    const plano = req.body?.plano === null || req.body?.plano === '' ? null : req.body?.plano;
+    if (plano !== null && !['penn', 'consultivo'].includes(plano)) return res.status(400).json({ error: 'Escolha PENN ou Diagnóstico Consultivo.' });
+    await db.run('UPDATE organizations SET plano = $2 WHERE id = $1', [org.id, plano]);
+    await audit({ orgId: org.id, actorType: 'pessoa', actorId: null, actorLabel: 'EC11', action: 'definiu o plano da empresa', entity: 'organizacao', entityId: org.id, before: { plano: org.plano }, after: { plano } });
+    res.json({ plano });
+  }));
+
   // ---------- Gestão de clientes (menu Clientes no app da EC11) ----------
   app.get('/api/platform/clientes', requirePlatform, h(async (req, res) => {
     const st = await studioOrgIds();
     const rows = await db.all(
-      `SELECT o.id, o.name, o.status, o.created_at, o.permissions IS NOT NULL AS personalizada,
+      `SELECT o.id, o.name, o.status, o.plano, o.created_at, o.permissions IS NOT NULL AS personalizada,
               (SELECT u.name FROM users u WHERE u.org_id = o.id AND u.role = 'owner' ORDER BY u.id LIMIT 1) AS adm_nome,
               (SELECT u.email FROM users u WHERE u.org_id = o.id AND u.role = 'owner' ORDER BY u.id LIMIT 1) AS adm_email,
               (SELECT t.email FROM tokens t WHERE t.org_id = o.id AND t.kind = 'convite' AND t.role = 'owner' AND t.used_at IS NULL LIMIT 1) AS adm_convite,
@@ -205,7 +217,7 @@ export function registerEstudioRoutes(app) {
     res.json({
       clientes: rows
         .filter((r) => !st.includes(r.id))
-        .map((r) => ({ id: r.id, name: r.name, status: r.status, createdAt: r.created_at, personalizada: r.personalizada, ownerName: r.adm_nome || '', ownerEmail: r.adm_email || r.adm_convite || '', ownerPending: !r.adm_email && Boolean(r.adm_convite), pessoas: r.pessoas, gestores: r.gestores || '' })),
+        .map((r) => ({ id: r.id, name: r.name, status: r.status, plano: r.plano || null, createdAt: r.created_at, personalizada: r.personalizada, ownerName: r.adm_nome || '', ownerEmail: r.adm_email || r.adm_convite || '', ownerPending: !r.adm_email && Boolean(r.adm_convite), pessoas: r.pessoas, gestores: r.gestores || '' })),
     });
   }));
 

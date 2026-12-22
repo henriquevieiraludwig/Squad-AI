@@ -27,7 +27,7 @@ import {
 } from '../../domain/consultivo.js';
 
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
-const soDono = (req, res, next) => (req.user.role === 'owner' ? next() : res.status(403).json({ error: 'Só o dono revisa a Matriz de Dores e fecha a proposta.' }));
+const soDono = (req, res, next) => (req.cx.dono ? next() : res.status(403).json({ error: 'Só o dono da empresa confirma ou descarta cada dor da Matriz.' }));
 const hc = (fn) =>
   h(async (req, res) => {
     try {
@@ -38,12 +38,27 @@ const hc = (fn) =>
     }
   });
 
-async function doPlano(req, res, next) {
+// O Consultivo é uma assinatura à parte: só a empresa com o plano 'consultivo' (a EC11 define em Clientes).
+const PLANO_MSG = 'O Diagnóstico Consultivo é uma assinatura à parte. Fale com a EC11 para contratar.';
+async function daEmpresa(req, res, next) {
   const o = await db.get('SELECT plano FROM organizations WHERE id = $1', [req.user.orgId]);
-  if (o?.plano === 'penn') return res.status(403).json({ error: 'O Diagnóstico Consultivo é outra assinatura. Fale com a EC11 para contratar.', code: 'plano' });
+  if (o?.plano !== 'consultivo') return res.status(403).json({ error: PLANO_MSG, code: 'plano' });
+  req.cx = { orgId: req.user.orgId, userId: req.user.id, dono: req.user.role === 'owner', consultor: false, actor: actor(req) };
   next();
 }
-const acesso = [requireOrg('planejamento'), doPlano];
+// Consultor da EC11 (pessoa da empresa da EC11) conduz na conta do cliente, só se o dono liberou. A empresa vem
+// do endereço, mas só vale a do mesmo parceiro, com o plano e com a liberação gravada pelo dono (o servidor confere).
+async function doConsultor(req, res, next) {
+  if (!req.user.isStudio) return res.status(403).json({ error: 'Só a equipe da EC11 conduz o Diagnóstico Consultivo de um cliente.' });
+  const o = await db.get(
+    `SELECT o.id, o.name FROM organizations o JOIN consultivos c ON c.org_id = o.id
+      WHERE o.id = $1 AND o.partner_id = $2 AND o.plano = 'consultivo' AND COALESCE(o.is_studio, false) = false AND c.consultor_liberado_em IS NOT NULL`,
+    [Number(req.params.orgId), req.user.partnerId],
+  );
+  if (!o) return res.status(404).json({ error: 'Este cliente não liberou a EC11 para conduzir o diagnóstico.' });
+  req.cx = { orgId: o.id, userId: null, dono: false, consultor: true, actor: { orgId: o.id, actorType: 'pessoa', actorId: null, actorLabel: `${req.user.name} (consultor da EC11)` } };
+  next();
+}
 
 async function roteiroEfetivo() {
   const ids = await studioOrgIds();
@@ -79,10 +94,12 @@ const dorView = (d) => ({
   revisadoEm: d.revisado_em,
 });
 
-export function registerConsultivoRoutes(app) {
-  app.get('/api/consultivo', ...acesso, hc(async (req, res) => {
-    const { c, dores, rot, est } = await carregar(req.user.orgId);
-    const cargas = await db.get("SELECT COUNT(*)::int AS n, MAX(period) AS ultimo FROM data_loads WHERE org_id = $1 AND status = 'aprovada'", [req.user.orgId]);
+// As rotas do diagnóstico, montadas duas vezes: para a empresa (/api/consultivo) e para o consultor da EC11
+// (/api/metodo/consultivos/:orgId), com a empresa e quem age em req.cx.
+function rotas(app, base, acesso) {
+  app.get(`${base}`, ...acesso, hc(async (req, res) => {
+    const { c, dores, rot, est } = await carregar(req.cx.orgId);
+    const cargas = await db.get("SELECT COUNT(*)::int AS n, MAX(period) AS ultimo FROM data_loads WHERE org_id = $1 AND status = 'aprovada'", [req.cx.orgId]);
     res.json({
       etapas: est.etapas,
       concluidas: est.concluidas,
@@ -93,55 +110,56 @@ export function registerConsultivoRoutes(app) {
       emPe: c.em_pe,
       setores: rot.map((s) => ({ id: s.id, titulo: s.titulo, mvp: s.mvp, perguntas: perguntasDo(s), entrevistado: c.setores?.[s.id]?.entrevistado || '', respostas: c.setores?.[s.id]?.respostas || {}, feito: setorEntrevistado(s, c.setores?.[s.id]?.respostas || {}) })),
       dores: dores.map(dorView),
-      podeRevisar: req.user.role === 'owner',
+      podeRevisar: req.cx.dono,
+      consultor: { liberado: Boolean(c.consultor_liberado_em), em: c.consultor_liberado_em || null, conduzindo: req.cx.consultor },
     });
   }));
 
   // Etapa 1: reunião com o dono.
-  app.put('/api/consultivo/reuniao', ...acesso, hc(async (req, res) => {
+  app.put(`${base}/reuniao`, ...acesso, hc(async (req, res) => {
     const r = limparReuniao(req.body);
-    await garantir(req.user.orgId);
-    await db.run('UPDATE consultivos SET reuniao = $2, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1', [req.user.orgId, json(r), req.user.id]);
+    await garantir(req.cx.orgId);
+    await db.run('UPDATE consultivos SET reuniao = $2, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1', [req.cx.orgId, json(r), req.cx.userId]);
     res.json({ ok: true });
   }));
 
   // Etapa 2: coleta de dados (o que já está na Fundação aparece sozinho; o dono marca a etapa feita).
-  app.put('/api/consultivo/coleta', ...acesso, hc(async (req, res) => {
-    await garantir(req.user.orgId);
-    await db.run('UPDATE consultivos SET coleta_concluida = $2, coleta_notas = $3, atualizado_por = $4, atualizado_em = now() WHERE org_id = $1', [req.user.orgId, req.body?.concluida === true, String(req.body?.notas ?? '').trim().slice(0, 3000), req.user.id]);
+  app.put(`${base}/coleta`, ...acesso, hc(async (req, res) => {
+    await garantir(req.cx.orgId);
+    await db.run('UPDATE consultivos SET coleta_concluida = $2, coleta_notas = $3, atualizado_por = $4, atualizado_em = now() WHERE org_id = $1', [req.cx.orgId, req.body?.concluida === true, String(req.body?.notas ?? '').trim().slice(0, 3000), req.cx.userId]);
     res.json({ ok: true });
   }));
 
   // Etapa 3: reunião em pé (notas ou pulada com motivo).
-  app.put('/api/consultivo/em-pe', ...acesso, hc(async (req, res) => {
+  app.put(`${base}/em-pe`, ...acesso, hc(async (req, res) => {
     const notas = String(req.body?.notas ?? '').trim().slice(0, 3000);
     const pulada = req.body?.pulada === true;
     if (pulada && String(req.body?.motivo ?? '').trim().length < 5) throw new ConsultivoError('Diga por que a reunião em pé não vai acontecer.');
-    await garantir(req.user.orgId);
-    await db.run('UPDATE consultivos SET em_pe = $2, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1', [req.user.orgId, json({ notas, pulada, motivo: pulada ? String(req.body.motivo).trim().slice(0, 500) : '' }), req.user.id]);
+    await garantir(req.cx.orgId);
+    await db.run('UPDATE consultivos SET em_pe = $2, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1', [req.cx.orgId, json({ notas, pulada, motivo: pulada ? String(req.body.motivo).trim().slice(0, 500) : '' }), req.cx.userId]);
     res.json({ ok: true });
   }));
 
   // Etapa 4: entrevista de um setor.
-  app.put('/api/consultivo/setores/:setor', ...acesso, hc(async (req, res) => {
+  app.put(`${base}/setores/:setor`, ...acesso, hc(async (req, res) => {
     const id = req.params.setor;
     if (!SETOR_IDS.includes(id)) throw new ConsultivoError('Setor não encontrado.', 404);
     const rot = await roteiroEfetivo();
     const s = rot.find((x) => x.id === id);
-    await garantir(req.user.orgId);
-    const atual = (await db.get('SELECT setores FROM consultivos WHERE org_id = $1', [req.user.orgId])).setores || {};
+    await garantir(req.cx.orgId);
+    const atual = (await db.get('SELECT setores FROM consultivos WHERE org_id = $1', [req.cx.orgId])).setores || {};
     const respostas = { ...(atual[id]?.respostas || {}), ...limparRespostasSetor(req.body?.respostas, s) };
     for (const [k, v] of Object.entries(req.body?.respostas || {})) if (String(v ?? '').trim() === '') delete respostas[k];
     const entrevistado = req.body?.entrevistado !== undefined ? String(req.body.entrevistado).trim().slice(0, 120) : atual[id]?.entrevistado || '';
     const novo = { ...atual, [id]: { entrevistado, respostas } };
-    await db.run('UPDATE consultivos SET setores = $2, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1', [req.user.orgId, json(novo), req.user.id]);
+    await db.run('UPDATE consultivos SET setores = $2, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1', [req.cx.orgId, json(novo), req.cx.userId]);
     res.json({ ok: true, feito: setorEntrevistado(s, respostas) });
   }));
 
   // Etapa 5: as respostas cruzadas com o Banco de Críticas da EC11 viram dores pendentes. Dor já revisada pelo dono
   // não é substituída (RN-08); só as pendentes vindas do banco são refeitas.
-  app.post('/api/consultivo/criticas', ...acesso, hc(async (req, res) => {
-    const { c, setores, rot, est, dores } = await carregar(req.user.orgId);
+  app.post(`${base}/criticas`, ...acesso, hc(async (req, res) => {
+    const { c, setores, rot, est, dores } = await carregar(req.cx.orgId);
     exigirEtapa(est, 5);
     const ids = await studioOrgIds();
     const banco = ids.length ? await db.all('SELECT * FROM metodo_criticas WHERE org_id = $1 AND ativa = true', [ids[0]]) : [];
@@ -150,60 +168,88 @@ export function registerConsultivoRoutes(app) {
     const revisadas = new Set(dores.filter((d) => d.status !== 'pendente' && d.codigo_critica).map((d) => d.codigo_critica));
     const novas = achadas.filter((a) => !revisadas.has(a.codigo));
     await db.tx(async (t) => {
-      await t.run("DELETE FROM consultivo_dores WHERE org_id = $1 AND origem = 'banco' AND status = 'pendente'", [req.user.orgId]);
+      await t.run("DELETE FROM consultivo_dores WHERE org_id = $1 AND origem = 'banco' AND status = 'pendente'", [req.cx.orgId]);
       for (const a of novas) {
         await t.run(
           `INSERT INTO consultivo_dores (org_id, origem, codigo_critica, setor, dor, implicacao, urgencia, solucao, gerente, ancora_trecho, ancora_sobre)
            VALUES ($1, 'banco', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [req.user.orgId, a.codigo, a.setor, a.dor.slice(0, 600), (a.implicacao || '').slice(0, 1000), a.urgencia, (a.solucao || '').slice(0, 1000), a.gerente, a.ancora.trecho.slice(0, 400), a.ancora.sobre.slice(0, 300)],
+          [req.cx.orgId, a.codigo, a.setor, a.dor.slice(0, 600), (a.implicacao || '').slice(0, 1000), a.urgencia, (a.solucao || '').slice(0, 1000), a.gerente, a.ancora.trecho.slice(0, 400), a.ancora.sobre.slice(0, 300)],
         );
       }
-      await t.run('UPDATE consultivos SET criticas_em = now() WHERE org_id = $1', [req.user.orgId]);
+      await t.run('UPDATE consultivos SET criticas_em = now() WHERE org_id = $1', [req.cx.orgId]);
     });
-    await audit({ ...actor(req), action: 'cruzou as entrevistas com o Banco de Críticas', entity: 'consultivo', after: { dores: novas.length, mantidas: revisadas.size } });
+    await audit({ ...req.cx.actor, action: 'cruzou as entrevistas com o Banco de Críticas', entity: 'consultivo', after: { dores: novas.length, mantidas: revisadas.size } });
     res.json({ dores: novas.length, mantidas: revisadas.size });
   }));
 
   // Dor acrescentada pelo dono (sem crítica do banco).
-  app.post('/api/consultivo/dores', ...acesso, hc(async (req, res) => {
-    const { est } = await carregar(req.user.orgId);
+  app.post(`${base}/dores`, ...acesso, hc(async (req, res) => {
+    const { est } = await carregar(req.cx.orgId);
     exigirEtapa(est, 5);
     const d = limparDor(req.body);
     const r = await db.get(
       `INSERT INTO consultivo_dores (org_id, origem, setor, dor, implicacao, urgencia, solucao, gerente, responsavel, prazo)
        VALUES ($1, 'dono', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [req.user.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, d.responsavel, d.prazo],
+      [req.cx.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, d.responsavel, d.prazo],
     );
-    await audit({ ...actor(req), action: 'acrescentou uma dor à Matriz de Dores', entity: 'consultivo_dor', entityId: r.id });
+    await audit({ ...req.cx.actor, action: 'acrescentou uma dor à Matriz de Dores', entity: 'consultivo_dor', entityId: r.id });
     res.status(201).json({ id: r.id });
   }));
 
   // Etapa 6: o dono edita e revisa cada dor (confirma ou descarta). Dor confirmada não muda sem voltar a pendente.
-  app.put('/api/consultivo/dores/:id', ...acesso, hc(async (req, res) => {
-    const atual = await db.get('SELECT * FROM consultivo_dores WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
+  app.put(`${base}/dores/:id`, ...acesso, hc(async (req, res) => {
+    const atual = await db.get('SELECT * FROM consultivo_dores WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.cx.orgId]);
     if (!atual) throw new ConsultivoError('Dor não encontrada.', 404);
     const d = limparDor({ ...dorView(atual), ...req.body });
-    await db.run('UPDATE consultivo_dores SET setor = $3, dor = $4, implicacao = $5, urgencia = $6, solucao = $7, gerente = $8, responsavel = $9, prazo = $10 WHERE id = $1 AND org_id = $2', [atual.id, req.user.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, d.responsavel, d.prazo]);
+    await db.run('UPDATE consultivo_dores SET setor = $3, dor = $4, implicacao = $5, urgencia = $6, solucao = $7, gerente = $8, responsavel = $9, prazo = $10 WHERE id = $1 AND org_id = $2', [atual.id, req.cx.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, d.responsavel, d.prazo]);
     res.json({ ok: true });
   }));
 
-  app.post('/api/consultivo/dores/:id/revisar', ...acesso, soDono, hc(async (req, res) => {
+  app.post(`${base}/dores/:id/revisar`, ...acesso, soDono, hc(async (req, res) => {
     const status = req.body?.status;
     if (!['confirmada', 'descartada', 'pendente'].includes(status)) throw new ConsultivoError('Escolha confirmar ou descartar.');
-    const r = await db.get('UPDATE consultivo_dores SET status = $3, revisado_por = $4, revisado_em = now() WHERE id = $1 AND org_id = $2 RETURNING id, dor', [Number(req.params.id), req.user.orgId, status, req.user.id]);
+    const r = await db.get('UPDATE consultivo_dores SET status = $3, revisado_por = $4, revisado_em = now() WHERE id = $1 AND org_id = $2 RETURNING id, dor', [Number(req.params.id), req.cx.orgId, status, req.cx.userId]);
     if (!r) throw new ConsultivoError('Dor não encontrada.', 404);
-    await audit({ ...actor(req), action: `${status === 'confirmada' ? 'confirmou' : status === 'descartada' ? 'descartou' : 'voltou para revisão'} uma dor da Matriz`, entity: 'consultivo_dor', entityId: r.id, after: { status } });
+    await audit({ ...req.cx.actor, action: `${status === 'confirmada' ? 'confirmou' : status === 'descartada' ? 'descartou' : 'voltou para revisão'} uma dor da Matriz`, entity: 'consultivo_dor', entityId: r.id, after: { status } });
     res.json({ ok: true });
   }));
 
   // Etapa 7: proposta e plano de ação (só dores confirmadas).
-  app.get('/api/consultivo/proposta', ...acesso, hc(async (req, res) => {
-    const { c, dores, est } = await carregar(req.user.orgId);
+  app.get(`${base}/proposta`, ...acesso, hc(async (req, res) => {
+    const { c, dores, est } = await carregar(req.cx.orgId);
     exigirEtapa(est, 7);
-    const empresa = (await db.get('SELECT name FROM organizations WHERE id = $1', [req.user.orgId]))?.name || 'Empresa';
+    const empresa = (await db.get('SELECT name FROM organizations WHERE id = $1', [req.cx.orgId]))?.name || 'Empresa';
     const md = proposta({ empresa, reuniao: c.reuniao, dores: dores.map((d) => ({ ...dorView(d), ancoraTrecho: d.ancora_trecho, ancoraSobre: d.ancora_sobre })), geradoEm: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) });
     const pronta = est.etapas[6].feita;
     res.json({ markdown: md, pronta, falta: pronta ? null : 'Defina responsável e prazo de cada dor confirmada para fechar o plano de ação.' });
+  }));
+}
+
+export function registerConsultivoRoutes(app) {
+  rotas(app, '/api/consultivo', [requireOrg('planejamento'), daEmpresa]);
+  rotas(app, '/api/metodo/consultivos/:orgId', [requireOrg(), doConsultor]);
+
+  // O dono libera (ou tira) a condução pelo consultor da EC11.
+  app.post('/api/consultivo/consultor', requireOrg('planejamento'), daEmpresa, (req, res, next) => (req.cx.dono ? next() : res.status(403).json({ error: 'Só o dono libera a EC11 para conduzir.' })), hc(async (req, res) => {
+    const liberar = req.body?.liberar === true;
+    await garantir(req.cx.orgId);
+    await db.run('UPDATE consultivos SET consultor_liberado_em = $2, consultor_liberado_por = $3 WHERE org_id = $1', [req.cx.orgId, liberar ? new Date() : null, liberar ? req.user.id : null]);
+    await audit({ ...req.cx.actor, action: liberar ? 'liberou a EC11 para conduzir o Diagnóstico Consultivo' : 'tirou da EC11 a condução do Diagnóstico Consultivo', entity: 'consultivo' });
+    res.json({ ok: true, liberado: liberar });
+  }));
+
+  // Console da EC11: os clientes do Consultivo, e quais liberaram a condução.
+  app.get('/api/metodo/consultivos', requireOrg(), hc(async (req, res) => {
+    if (!req.user.isStudio) return res.status(403).json({ error: 'Só a equipe da EC11.' });
+    const rows = await db.all(
+      `SELECT o.id, o.name, c.consultor_liberado_em, c.atualizado_em,
+              (SELECT COUNT(*)::int FROM consultivo_dores d WHERE d.org_id = o.id AND d.status = 'confirmada') AS confirmadas,
+              (SELECT COUNT(*)::int FROM consultivo_dores d WHERE d.org_id = o.id AND d.status = 'pendente') AS pendentes
+         FROM organizations o LEFT JOIN consultivos c ON c.org_id = o.id
+        WHERE o.partner_id = $1 AND o.plano = 'consultivo' AND COALESCE(o.is_studio, false) = false ORDER BY o.name`,
+      [req.user.partnerId],
+    );
+    res.json({ clientes: rows.map((r) => ({ id: r.id, nome: r.name, liberado: Boolean(r.consultor_liberado_em), atualizadoEm: r.atualizado_em, confirmadas: r.confirmadas, pendentes: r.pendentes })) });
   }));
 
   // ---------- Roteiro das entrevistas (EC11) ----------
