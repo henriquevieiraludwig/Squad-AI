@@ -39,6 +39,7 @@ import ComercialMetricas from './platform/penn/ComercialMetricas.jsx';
 import Marca from './platform/Marca.jsx';
 import { logoDoPortal } from './platform/logo.js';
 import Clientes from './platform/Clientes.jsx';
+import BancoCriticas from './platform/metodo/BancoCriticas.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
 import { useTema } from '../theme.js';
@@ -350,6 +351,7 @@ export default function Platform() {
           <Route path="equipe" element={guarda('/app/equipe', <Team {...shared} />)} />
           {proprietario && user.isPlatformAdmin && <Route path="clientes" element={<Clientes {...shared} />} />}
           {proprietario && user.isPlatformAdmin && <Route path="pessoas" element={<Pessoas {...shared} />} />}
+          <Route path="metodo/criticas" element={guarda('/app/metodo/criticas', <BancoCriticas {...shared} />)} />
           <Route path="conversas" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           <Route path="conversas/:id" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           {/* Painéis montados pelos gestores (o link vem da conversa); cada empresa só lê os seus. */}

@@ -26,7 +26,8 @@ const colabCom = areas('colaborador', { comercial: 'registros' });
 describe('menu por perfil', () => {
   it('proprietário: Sala do Dono, Clientes e a manutenção da plataforma', () => {
     const m = menuFor(PROP, tudo);
-    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Comercial IA', 'Conselhos', 'Empresa', 'Clientes', 'Configurações']);
+    assert.deepEqual(labels(m), ['Início', 'PENN', 'Sala do Dono', 'Planejamento', 'Áreas', 'Comercial IA', 'Conselhos', 'Empresa', 'Clientes', 'Método EC11', 'Configurações']);
+    assert.deepEqual(abas(m, 'Método EC11'), ['Banco de críticas']);
     assert.ok(abas(m, 'Empresa').includes('Contexto da empresa'));
     assert.ok(abas(m, 'Configurações').includes('Processos'));
     assert.ok(abas(m, 'Configurações').includes('Base compartilhada'));

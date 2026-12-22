@@ -33,6 +33,7 @@ import { registerPrivacidadeRoutes } from './routes/privacidade.js';
 import { startRetencao } from './retencao.js';
 import { startFollowup } from './comercial/followup.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
+import { registerMetodoRoutes } from './routes/metodo.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
@@ -63,6 +64,7 @@ export function createApp() {
     req.rawBody = buf;
   };
   app.use('/api/knowledge', express.json({ limit: '15mb' }));
+  app.use('/api/metodo/criticas/importar', express.json({ limit: '15mb' }));
   app.use('/api/comercial/conhecimento', express.json({ limit: '15mb' }));
   // Mensagens com anexos (até 5 arquivos de 10 MB, em base64).
   app.use(/^\/api\/agents\/\d+\/chat$/, express.json({ limit: '70mb' }));
@@ -116,6 +118,7 @@ export function createApp() {
   registerComercialMetricasRoutes(app);
   registerMarcaRoutes(app);
   registerEstudioRoutes(app);
+  registerMetodoRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);
   registerIntegrationRoutes(app);

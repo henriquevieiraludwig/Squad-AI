@@ -1374,4 +1374,35 @@ export const MIGRATIONS = [
   ALTER TABLE erp_snapshots DROP CONSTRAINT IF EXISTS erp_snapshots_kind_check;
   ALTER TABLE erp_snapshots ADD CONSTRAINT erp_snapshots_kind_check CHECK (kind IN ('caixa', 'inadimplencia', 'comercial', 'estoque'));
   `,
+  `
+  -- Método EC11 (22/12/2026): Banco de Críticas mantido pelos proprietários da EC11 no portal dela (org estúdio).
+  -- O conteúdo é da EC11 e entra pelo sistema (importação da planilha ou edição), nunca pelo código.
+  CREATE TABLE IF NOT EXISTS metodo_criticas (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    codigo TEXT NOT NULL,
+    setor TEXT NOT NULL,
+    assunto TEXT NOT NULL DEFAULT '',
+    critica TEXT NOT NULL,
+    sintomas TEXT NOT NULL DEFAULT '',
+    perguntas_problema TEXT NOT NULL DEFAULT '',
+    implicacoes TEXT NOT NULL DEFAULT '',
+    perguntas_implicacao TEXT NOT NULL DEFAULT '',
+    beneficios TEXT NOT NULL DEFAULT '',
+    perguntas_necessidade TEXT NOT NULL DEFAULT '',
+    metricas TEXT NOT NULL DEFAULT '',
+    solucoes TEXT NOT NULL DEFAULT '',
+    estrutural BOOLEAN NOT NULL DEFAULT false,
+    palavras_chave TEXT NOT NULL DEFAULT '',
+    ativa BOOLEAN NOT NULL DEFAULT true,
+    versao INT NOT NULL DEFAULT 1,
+    criado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    atualizado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, codigo)
+  );
+  CREATE INDEX IF NOT EXISTS metodo_criticas_setor ON metodo_criticas (org_id, ativa, setor);
+  ALTER TABLE metodo_criticas ENABLE ROW LEVEL SECURITY;
+  `,
 ];
