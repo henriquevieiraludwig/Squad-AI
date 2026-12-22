@@ -39,6 +39,7 @@ export const MENU = [
     label: 'Planejamento',
     icon: 'list',
     tabs: [
+      { to: '/app/penn-diagnostico', label: 'Diagnóstico PENN', perm: 'planejamento' },
       { to: '/app/planejamento', label: 'Diagnóstico', end: true, perm: 'planejamento' },
       { to: '/app/planejamento/estrategia', label: 'Estratégia', perm: 'planejamento' },
       { to: '/app/planejamento/plano-geral', label: 'Plano geral', perm: 'planejamento' },
@@ -96,6 +97,7 @@ export const MENU = [
     tabs: [
       { to: '/app/metodo/criticas', label: 'Banco de críticas', proprietario: true },
       { to: '/app/metodo/pre-diagnosticos', label: 'Pré-diagnósticos', proprietario: true },
+      { to: '/app/metodo/penn-roteiro', label: 'Roteiro do PENN', proprietario: true },
     ],
   },
   {

@@ -41,6 +41,8 @@ import { logoDoPortal } from './platform/logo.js';
 import Clientes from './platform/Clientes.jsx';
 import BancoCriticas from './platform/metodo/BancoCriticas.jsx';
 import PreDiagnosticos from './platform/metodo/PreDiagnosticos.jsx';
+import RoteiroPenn from './platform/metodo/RoteiroPenn.jsx';
+import DiagnosticoPenn from './platform/penn/DiagnosticoPenn.jsx';
 import Assinatura from './platform/conta/Assinatura.jsx';
 import { Pessoas } from './partner/EstudioViews.jsx';
 import './platform.css';
@@ -358,6 +360,8 @@ export default function Platform() {
           {proprietario && user.isPlatformAdmin && <Route path="pessoas" element={<Pessoas {...shared} />} />}
           <Route path="metodo/criticas" element={guarda('/app/metodo/criticas', <BancoCriticas {...shared} />)} />
           <Route path="metodo/pre-diagnosticos" element={guarda('/app/metodo/pre-diagnosticos', <PreDiagnosticos {...shared} />)} />
+          <Route path="metodo/penn-roteiro" element={guarda('/app/metodo/penn-roteiro', <RoteiroPenn {...shared} />)} />
+          <Route path="penn-diagnostico" element={guarda('/app/penn-diagnostico', <DiagnosticoPenn {...shared} />)} />
           <Route path="conversas" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           <Route path="conversas/:id" element={guarda('/app/conversas', <Conversations {...shared} />)} />
           {/* Painéis montados pelos gestores (o link vem da conversa); cada empresa só lê os seus. */}

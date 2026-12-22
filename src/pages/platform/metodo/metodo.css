@@ -140,3 +140,139 @@
   color: var(--ink-faint);
   font-size: var(--step--1);
 }
+/* Diagnóstico PENN */
+.penn-dx-topo {
+  display: grid;
+  gap: 12px;
+}
+.penn-dx-progresso {
+  margin: 0;
+}
+.penn-dx-caps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;
+}
+.penn-dx-cap {
+  width: 100%;
+  min-height: 72px;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.penn-dx-cap span {
+  font-weight: 700;
+}
+.penn-dx-cap small {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--ink-faint);
+}
+.penn-dx-cap.s-confirmado {
+  border-color: var(--ok-solid);
+  background: var(--ok-wash);
+}
+.penn-dx-cap.s-em_andamento,
+.penn-dx-cap.s-em_revisao {
+  border-color: var(--warn-solid);
+}
+.penn-dx-cap.sel {
+  box-shadow: inset 0 -3px 0 var(--accent);
+  border-color: var(--ink);
+}
+.penn-dx-cap:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.penn-dx {
+  display: grid;
+  gap: 16px;
+}
+.penn-dx-cab {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.penn-dx-conceito {
+  border-left: 2px solid var(--accent);
+  padding-left: 14px;
+}
+.penn-dx-conceito p {
+  margin: 0 0 6px;
+  color: var(--ink-soft);
+}
+.penn-dx-pergunta {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.penn-dx-q {
+  font-weight: 600;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.penn-dx-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.penn-dx-bolinhas {
+  display: flex;
+  gap: 6px;
+}
+.penn-dx-bolinhas button {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.penn-dx-bolinhas button.feita {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.penn-dx-bolinhas button.atual {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.penn-dx-sintese {
+  white-space: pre-line;
+}
+.penn-dx-confronto {
+  display: grid;
+  gap: 6px;
+}
+.penn-dx-ciclo summary {
+  cursor: pointer;
+  color: var(--ink-faint);
+}
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+@media (max-width: 900px) {
+  .penn-dx-caps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

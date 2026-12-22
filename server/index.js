@@ -36,6 +36,7 @@ import { registerEstudioRoutes } from './routes/estudio.js';
 import { registerMetodoRoutes } from './routes/metodo.js';
 import { registerPreDiagnosticoRoutes } from './routes/preDiagnostico.js';
 import { registerAssinaturaRoutes } from './routes/assinatura.js';
+import { registerPennDiagnosticoRoutes } from './routes/pennDiagnostico.js';
 import { registerPartnerRoutes } from './routes/partner.js';
 import { registerJobHandlers } from './job-handlers.js';
 import { startWorker } from './jobs.js';
@@ -124,6 +125,7 @@ export function createApp() {
   registerMetodoRoutes(app);
   registerPreDiagnosticoRoutes(app);
   registerAssinaturaRoutes(app);
+  registerPennDiagnosticoRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);
   registerIntegrationRoutes(app);

@@ -1448,4 +1448,36 @@ export const MIGRATIONS = [
   );
   ALTER TABLE stripe_eventos ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- Diagnóstico PENN (22/12/2026): 9 capítulos em sequência, por empresa. Respostas do dono, análise da IA
+  -- (insights, confronto, lacunas, síntese proposta) e a síntese confirmada pelo dono.
+  CREATE TABLE IF NOT EXISTS penn_capitulos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    capitulo INT NOT NULL CHECK (capitulo BETWEEN 1 AND 9),
+    status TEXT NOT NULL DEFAULT 'em_andamento' CHECK (status IN ('em_andamento', 'em_revisao', 'confirmado')),
+    respostas JSONB NOT NULL DEFAULT '{}'::jsonb,
+    analise JSONB,
+    sintese TEXT NOT NULL DEFAULT '',
+    versao INT NOT NULL DEFAULT 1,
+    confirmado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    confirmado_em TIMESTAMPTZ,
+    atualizado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (org_id, capitulo)
+  );
+  ALTER TABLE penn_capitulos ENABLE ROW LEVEL SECURITY;
+  -- Roteiro do PENN mantido pela EC11 (perguntas-guia e contexto por capítulo), na empresa da EC11.
+  CREATE TABLE IF NOT EXISTS penn_roteiro (
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    capitulo INT NOT NULL CHECK (capitulo BETWEEN 1 AND 9),
+    contexto TEXT NOT NULL DEFAULT '',
+    perguntas JSONB NOT NULL,
+    versao INT NOT NULL DEFAULT 1,
+    atualizado_por INT REFERENCES users(id) ON DELETE SET NULL,
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (org_id, capitulo)
+  );
+  ALTER TABLE penn_roteiro ENABLE ROW LEVEL SECURITY;
+  `,
 ];
