@@ -209,6 +209,21 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     assert.equal((await P.client().post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'consultivo' })).status, 404);
   });
 
+  it('console da EC11 mostra o que está ligado no Stripe, sem nenhum valor de chave', async () => {
+    const r = await dono.get('/api/platform/stripe');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.modo, 'teste');
+    assert.deepEqual(r.body.ligado, { penn: true, consultivo: true });
+    assert.deepEqual(r.body.diasDeTeste, { penn: 7, consultivo: 0 });
+    assert.match(r.body.webhookUrl, /\/api\/webhooks\/stripe$/);
+    assert.ok(r.body.eventos > 0, 'os webhooks do teste foram contados');
+    const corpo = JSON.stringify(r.body);
+    for (const v of Object.values(ENV)) assert.ok(!corpo.includes(v), 'nenhum segredo nem id de preço na resposta');
+    const cliente = P.client();
+    await cliente.post('/api/auth/signup', { name: 'Zé', company: 'Cliente Curioso', email: 'ze@curioso.com', password: 'senhaforte1', acceptTerms: true });
+    assert.equal((await cliente.get('/api/platform/stripe')).status, 403);
+  });
+
   it('verificarWebhook: sem segredo, nada passa', () => {
     const s = process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.STRIPE_WEBHOOK_SECRET;

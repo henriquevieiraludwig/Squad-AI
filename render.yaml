@@ -29,6 +29,18 @@ services:
         sync: false
       - key: ANTHROPIC_WORKSPACE_ID
         sync: false # só para chave de usuário (sk-ant-usr): ID do workspace (wrkspc_...)
+      - key: STRIPE_SECRET_KEY
+        sync: false # Stripe > Developers > API keys > Secret key (sk_test_ para testar, sk_live_ para vender)
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false # Stripe > Developers > Webhooks > o endpoint /api/webhooks/stripe > Signing secret (whsec_)
+      - key: STRIPE_PRICE_PENN
+        sync: false # id do preço mensal do PENN (price_...)
+      - key: STRIPE_PRICE_CONSULTIVO
+        sync: false # id do preço do Diagnóstico Consultivo (price_...)
+      - key: STRIPE_TRIAL_DIAS_PENN
+        value: 7
+      - key: STRIPE_TRIAL_DIAS_CONSULTIVO
+        value: 0
       - key: RESEND_API_KEY
         sync: false
       - key: VOYAGE_API_KEY

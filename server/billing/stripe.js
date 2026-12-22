@@ -13,6 +13,19 @@ export function diasDeTeste(plano) {
 }
 export const stripeConfigurado = (plano) => Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET && (!plano || precoDe(plano)));
 
+// O que está ligado, sem nenhum valor de chave: só sim/não, o modo (teste ou produção) e os dias de teste.
+export function estadoDaConfiguracao() {
+  const chave = process.env.STRIPE_SECRET_KEY || '';
+  return {
+    chave: Boolean(chave),
+    modo: chave.startsWith('sk_live_') || chave.startsWith('rk_live_') ? 'producao' : chave ? 'teste' : null,
+    webhook: Boolean(process.env.STRIPE_WEBHOOK_SECRET),
+    precos: { penn: Boolean(precoDe('penn')), consultivo: Boolean(precoDe('consultivo')) },
+    diasDeTeste: { penn: diasDeTeste('penn'), consultivo: diasDeTeste('consultivo') },
+    ligado: { penn: stripeConfigurado('penn'), consultivo: stripeConfigurado('consultivo') },
+  };
+}
+
 export class StripeError extends Error {}
 
 function form(obj, prefix = '', out = new URLSearchParams()) {

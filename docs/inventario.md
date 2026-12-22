@@ -171,3 +171,7 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 - `tarefaDaDor` em `domain/consultivo.js`: o que = a dor, por quê = a implicação, como = a solução (com o gerente de apoio); nível pela urgência (5 crítico, 4 importante, resto rotina); prazo da dor.
 - Responsável da dor escolhido na equipe (`consultivo_dores.responsavel_id`, só pessoa da própria empresa); `task_id` liga a dor à tarefa.
 - `POST /api/consultivo/tarefas` (só o dono): cria a tarefa (estado Agenda, origem `consultivo`) de cada dor confirmada sem tarefa; devolve o que falta (responsável ou prazo). Não duplica e não mexe na tarefa se a dor for editada depois. Botão na etapa 7.
+
+## Stripe: painel de configuração (22/12/2026)
+- `GET /api/platform/stripe` (EC11): chave, modo (teste/produção), webhook, preços, dias de teste, eventos recebidos e o endereço do webhook. Nunca devolve valor de chave ou id de preço (`estadoDaConfiguracao` em `server/billing/stripe.js`).
+- Quadro "Assinatura pelo Stripe" em Clientes; variáveis STRIPE_* no `render.yaml`; passo a passo em `docs/stripe.md`.

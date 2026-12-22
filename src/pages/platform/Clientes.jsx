@@ -61,6 +61,8 @@ export default function Clientes({ notify }) {
         </button>
       </PageHead>
 
+      <StripePainel notify={notify} />
+
       {error ? (
         <ErrorState message={error} onRetry={load} />
       ) : !lista ? (
@@ -143,5 +145,62 @@ export default function Clientes({ notify }) {
       {acessos && <AcessosDialog client={acessos} onClose={() => setAcessos(null)} onDone={done} />}
       {dialog && <ClientDialog pid="me" defaults={defaults} dialog={dialog} onClose={() => setDialog(null)} onDone={done} />}
     </>
+  );
+}
+
+// Assinatura pelo Stripe: o que está ligado. Nenhum valor de chave chega aqui, só sim ou não.
+function StripePainel({ notify }) {
+  const [s, setS] = useState(null);
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => {
+    api('/platform/stripe')
+      .then(setS)
+      .catch(() => setS(null));
+  }, []);
+  if (!s) return null;
+  const item = (ok, texto) => (
+    <li>
+      <span className={`pill ${ok ? 'pill-ok' : 'pill-warn'}`}>{ok ? 'Ok' : 'Falta'}</span> {texto}
+    </li>
+  );
+  const tudo = s.ligado.penn && s.ligado.consultivo;
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(s.webhookUrl);
+      notify('Endereço do webhook copiado.');
+    } catch {
+      notify(s.webhookUrl);
+    }
+  }
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span>
+          <strong>Assinatura pelo Stripe: </strong>
+          {tudo ? (s.modo === 'producao' ? 'ligada, cobrando de verdade.' : 'ligada em modo de teste (nenhum cartão é cobrado).') : 'ainda não está toda ligada. Sem ela, o cadastro pelo site entra sem cartão.'}
+        </span>
+        <button className="btn btn-ghost btn-sm" onClick={() => setAberto((x) => !x)}>
+          {aberto ? 'Fechar' : 'Ver o que falta'}
+        </button>
+      </div>
+      {aberto && (
+        <>
+          <ul style={{ margin: '12px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+            {item(s.chave, `Chave secreta (STRIPE_SECRET_KEY)${s.modo ? `: modo ${s.modo === 'producao' ? 'produção' : 'teste'}` : ''}`)}
+            {item(s.webhook, 'Segredo do webhook (STRIPE_WEBHOOK_SECRET)')}
+            {item(s.precos.penn, `Preço do PENN (STRIPE_PRICE_PENN), ${s.diasDeTeste.penn} dias de teste`)}
+            {item(s.precos.consultivo, `Preço do Diagnóstico Consultivo (STRIPE_PRICE_CONSULTIVO), ${s.diasDeTeste.consultivo ? `${s.diasDeTeste.consultivo} dias de teste` : 'cobrado na hora'}`)}
+            {item(s.eventos > 0, s.eventos ? `Webhook recebendo: ${s.eventos} evento(s), o último em ${formatDate(s.ultimoEvento)}` : 'Nenhum evento do Stripe recebido ainda')}
+          </ul>
+          <p className="muted small" style={{ margin: '12px 0 0' }}>
+            As chaves vão nas variáveis do Render (Environment), nunca aqui. No Stripe, o webhook aponta para{' '}
+            <button className="btn btn-ghost btn-sm" onClick={copiar}>
+              {s.webhookUrl}
+            </button>{' '}
+            com os eventos checkout.session.completed e customer.subscription.created, updated e deleted. Passo a passo em docs/stripe.md.
+          </p>
+        </>
+      )}
+    </section>
   );
 }

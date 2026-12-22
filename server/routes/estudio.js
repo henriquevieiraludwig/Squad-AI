@@ -7,6 +7,8 @@ import { audit } from '../audit.js';
 import { requireStudio, modelos, liberados, definirLiberados, isStudioOrg, studioOrgIds } from '../estudio.js';
 import { separarSkills, gerentesDe, DESTINOS } from '../../domain/importarSkills.js';
 import { garantirGestores } from '../agent/gestoresProntos.js';
+import { partnerBaseUrl } from '../brand.js';
+import { estadoDaConfiguracao } from '../billing/stripe.js';
 import { CAPACIDADES, PERFIS_CLIENTE, matrizEfetiva, limparMatriz, normalizarPerfil } from '../../shared/permissoes.js';
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -187,6 +189,12 @@ export function registerEstudioRoutes(app) {
     await db.run('UPDATE organizations SET permissions = $2 WHERE id = $1', [org.id, nova ? JSON.stringify(nova) : null]);
     await audit({ orgId: org.id, actorType: 'pessoa', actorId: null, actorLabel: 'EC11', action: nova ? 'ajustou as permissões dos perfis' : 'voltou as permissões ao padrão', entity: 'organizacao', entityId: org.id, before: { matriz: matrizEfetiva(org.permissions) }, after: { matriz: matrizEfetiva(nova) } });
     res.json({ matriz: matrizEfetiva(nova), personalizada: Boolean(nova) });
+  }));
+
+  // ---------- Stripe: o que está ligado (nunca o valor das chaves) ----------
+  app.get('/api/platform/stripe', requirePlatform, h(async (req, res) => {
+    const eventos = await db.get('SELECT COUNT(*)::int AS n, MAX(recebido_em) AS ultimo FROM stripe_eventos');
+    res.json({ ...estadoDaConfiguracao(), webhookUrl: `${await partnerBaseUrl(req.partner)}/api/webhooks/stripe`, eventos: eventos.n, ultimoEvento: eventos.ultimo });
   }));
 
   // ---------- Plano do cliente (PENN ou Diagnóstico Consultivo) ----------
