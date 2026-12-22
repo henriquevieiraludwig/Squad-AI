@@ -286,6 +286,24 @@ export function limparDor(d = {}) {
   return out;
 }
 
+// Dor confirmada vira tarefa do ToDo: o que (a dor), por quê (a implicação), como (a solução). A urgência dá o
+// nível (5 crítico, 4 importante, o resto rotina) e o prazo é o da dor. Sem responsável da equipe ou sem prazo, não vira.
+export function tarefaDaDor(d) {
+  if (d.status !== 'confirmada') return { falta: 'A dor ainda não foi confirmada.' };
+  if (!d.responsavelId) return { falta: 'Escolha uma pessoa da equipe como responsável.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.prazo || ''))) return { falta: 'Defina o prazo.' };
+  const quem = NOME_GERENTE[d.gerente] && d.gerente !== 'dono' ? ` Apoio: ${NOME_GERENTE[d.gerente]}.` : '';
+  return {
+    what: limpa(`Resolver: ${d.dor}`, 300),
+    why: limpa(d.implicacao || 'Dor confirmada no Diagnóstico Consultivo.', 1000),
+    how: limpa(`${d.solucao || 'Definir o plano com o responsável.'}${quem}`, 1000),
+    level: d.urgencia >= 5 ? 'critico' : d.urgencia === 4 ? 'importante' : 'rotina',
+    dueDate: d.prazo,
+    responsibleId: d.responsavelId,
+    area: ['financeiro', 'comercial', 'marketing'].includes(d.setor) ? d.setor : null,
+  };
+}
+
 export const DECLARACAO =
   'Documento confidencial, de uso restrito da empresa e da EC11. Contém informações estratégicas e pode conter dados pessoais, tratados conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018), apenas para a finalidade deste diagnóstico.';
 

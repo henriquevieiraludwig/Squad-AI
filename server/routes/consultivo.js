@@ -23,6 +23,7 @@ import {
   criticasDaOperacao,
   limparDor,
   proposta,
+  tarefaDaDor,
   DECLARACAO,
 } from '../../domain/consultivo.js';
 
@@ -76,6 +77,14 @@ async function carregar(orgId) {
   const est = estado({ reuniao: base.reuniao, coletaConcluida: base.coleta_concluida, emPe: base.em_pe, setores, dores, roteiroEfetivo: rot });
   return { c: base, dores, rot, setores, est };
 }
+// Responsável escolhido na equipe da própria empresa: grava o id e o nome. Fora da equipe, não vale.
+async function responsavelDa(orgId, body, d) {
+  if (body?.responsavelId === undefined) return null;
+  if (body.responsavelId === null || body.responsavelId === '') return { id: null, nome: d.responsavel };
+  const u = await db.get('SELECT id, name FROM users WHERE id = $1 AND org_id = $2', [Number(body.responsavelId), orgId]);
+  if (!u) throw new ConsultivoError('Escolha uma pessoa da equipe da empresa.');
+  return { id: u.id, nome: u.name };
+}
 const garantir = (orgId) => db.run('INSERT INTO consultivos (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING', [orgId]);
 const dorView = (d) => ({
   id: d.id,
@@ -88,6 +97,8 @@ const dorView = (d) => ({
   solucao: d.solucao,
   gerente: d.gerente,
   responsavel: d.responsavel,
+  responsavelId: d.responsavel_id || null,
+  tarefaId: d.task_id || null,
   prazo: d.prazo ? String(d.prazo instanceof Date ? d.prazo.toISOString() : d.prazo).slice(0, 10) : null,
   ancora: d.ancora_trecho ? { trecho: d.ancora_trecho, sobre: d.ancora_sobre } : null,
   status: d.status,
@@ -111,6 +122,7 @@ function rotas(app, base, acesso) {
       setores: rot.map((s) => ({ id: s.id, titulo: s.titulo, mvp: s.mvp, perguntas: perguntasDo(s), entrevistado: c.setores?.[s.id]?.entrevistado || '', respostas: c.setores?.[s.id]?.respostas || {}, feito: setorEntrevistado(s, c.setores?.[s.id]?.respostas || {}) })),
       dores: dores.map(dorView),
       podeRevisar: req.cx.dono,
+      equipe: await db.all("SELECT id, name FROM users WHERE org_id = $1 ORDER BY name", [req.cx.orgId]),
       consultor: { liberado: Boolean(c.consultor_liberado_em), em: c.consultor_liberado_em || null, conduzindo: req.cx.consultor },
     });
   }));
@@ -187,10 +199,11 @@ function rotas(app, base, acesso) {
     const { est } = await carregar(req.cx.orgId);
     exigirEtapa(est, 5);
     const d = limparDor(req.body);
+    const resp = await responsavelDa(req.cx.orgId, req.body, d);
     const r = await db.get(
-      `INSERT INTO consultivo_dores (org_id, origem, setor, dor, implicacao, urgencia, solucao, gerente, responsavel, prazo)
-       VALUES ($1, 'dono', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [req.cx.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, d.responsavel, d.prazo],
+      `INSERT INTO consultivo_dores (org_id, origem, setor, dor, implicacao, urgencia, solucao, gerente, responsavel, prazo, responsavel_id)
+       VALUES ($1, 'dono', $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+      [req.cx.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, resp ? resp.nome : d.responsavel, d.prazo, resp?.id ?? null],
     );
     await audit({ ...req.cx.actor, action: 'acrescentou uma dor à Matriz de Dores', entity: 'consultivo_dor', entityId: r.id });
     res.status(201).json({ id: r.id });
@@ -201,7 +214,11 @@ function rotas(app, base, acesso) {
     const atual = await db.get('SELECT * FROM consultivo_dores WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.cx.orgId]);
     if (!atual) throw new ConsultivoError('Dor não encontrada.', 404);
     const d = limparDor({ ...dorView(atual), ...req.body });
-    await db.run('UPDATE consultivo_dores SET setor = $3, dor = $4, implicacao = $5, urgencia = $6, solucao = $7, gerente = $8, responsavel = $9, prazo = $10 WHERE id = $1 AND org_id = $2', [atual.id, req.cx.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, d.responsavel, d.prazo]);
+    const resp = await responsavelDa(req.cx.orgId, req.body, d);
+    await db.run(
+      'UPDATE consultivo_dores SET setor = $3, dor = $4, implicacao = $5, urgencia = $6, solucao = $7, gerente = $8, responsavel = $9, prazo = $10, responsavel_id = $11 WHERE id = $1 AND org_id = $2',
+      [atual.id, req.cx.orgId, d.setor, d.dor, d.implicacao, d.urgencia, d.solucao, d.gerente, resp ? resp.nome : d.responsavel, d.prazo, resp ? resp.id : atual.responsavel_id],
+    );
     res.json({ ok: true });
   }));
 
@@ -212,6 +229,37 @@ function rotas(app, base, acesso) {
     if (!r) throw new ConsultivoError('Dor não encontrada.', 404);
     await audit({ ...req.cx.actor, action: `${status === 'confirmada' ? 'confirmou' : status === 'descartada' ? 'descartou' : 'voltou para revisão'} uma dor da Matriz`, entity: 'consultivo_dor', entityId: r.id, after: { status } });
     res.json({ ok: true });
+  }));
+
+  // Dores confirmadas viram tarefas do ToDo (agenda, com o prazo da dor). Só o dono leva ao ToDo; a dor que já tem
+  // tarefa não gera outra, e a tarefa não muda se a dor for editada depois (RN-08: o ToDo é a fonte do que foi feito).
+  app.post(`${base}/tarefas`, ...acesso, soDono, hc(async (req, res) => {
+    const dores = await db.all("SELECT * FROM consultivo_dores WHERE org_id = $1 AND status = 'confirmada' AND task_id IS NULL ORDER BY urgencia DESC, id", [req.cx.orgId]);
+    const faltam = [];
+    const criadas = [];
+    await db.tx(async (t) => {
+      for (const row of dores) {
+        const tf = tarefaDaDor(dorView(row));
+        if (tf.falta) {
+          faltam.push({ id: row.id, dor: row.dor, motivo: tf.falta });
+          continue;
+        }
+        const ok = await t.get("SELECT id FROM users WHERE id = $1 AND org_id = $2", [tf.responsibleId, req.cx.orgId]);
+        if (!ok) {
+          faltam.push({ id: row.id, dor: row.dor, motivo: 'O responsável não está mais na equipe.' });
+          continue;
+        }
+        const task = await t.get(
+          `INSERT INTO tasks (org_id, what, why, how, responsible_id, level, state, due_date, origin, created_by, area)
+           VALUES ($1, $2, $3, $4, $5, $6, 2, $7, 'consultivo', $8, $9) RETURNING id`,
+          [req.cx.orgId, tf.what, tf.why, tf.how, tf.responsibleId, tf.level, tf.dueDate, req.cx.userId, tf.area],
+        );
+        await t.run('UPDATE consultivo_dores SET task_id = $3 WHERE id = $1 AND org_id = $2', [row.id, req.cx.orgId, task.id]);
+        criadas.push({ dorId: row.id, taskId: task.id });
+      }
+    });
+    if (criadas.length) await audit({ ...req.cx.actor, action: 'levou as dores confirmadas ao ToDo', entity: 'consultivo', after: { tarefas: criadas.map((c) => c.taskId) } });
+    res.json({ criadas: criadas.length, faltam });
   }));
 
   // Etapa 7: proposta e plano de ação (só dores confirmadas).

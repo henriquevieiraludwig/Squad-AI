@@ -335,10 +335,10 @@ function Matriz({ d, notify, reload, ir }) {
         {!d.podeRevisar && ' Só o dono confirma ou descarta.'}
       </p>
       {d.dores.map((x) => (
-        <DorItem key={`${x.id}-${x.status}`} dor={x} setores={d.setores} podeRevisar={d.podeRevisar} notify={notify} reload={reload} />
+        <DorItem key={`${x.id}-${x.status}`} dor={x} setores={d.setores} equipe={d.equipe || []} podeRevisar={d.podeRevisar} notify={notify} reload={reload} />
       ))}
       {novo ? (
-        <DorItem dor={{ setor: 'executivo', dor: '', implicacao: '', urgencia: 3, solucao: '', gerente: 'dono', responsavel: '', prazo: null, status: 'pendente' }} setores={d.setores} novo notify={notify} reload={reload} onFim={() => setNovo(false)} />
+        <DorItem dor={{ setor: 'executivo', dor: '', implicacao: '', urgencia: 3, solucao: '', gerente: 'dono', responsavel: '', responsavelId: null, prazo: null, status: 'pendente' }} setores={d.setores} equipe={d.equipe || []} novo notify={notify} reload={reload} onFim={() => setNovo(false)} />
       ) : (
         <div>
           <button className="btn btn-ghost" onClick={() => setNovo(true)}>
@@ -357,18 +357,19 @@ function Matriz({ d, notify, reload, ir }) {
   );
 }
 
-function DorItem({ dor, setores, podeRevisar, novo, notify, reload, onFim }) {
+function DorItem({ dor, setores, equipe, podeRevisar, novo, notify, reload, onFim }) {
   const [f, setF] = useState(dor);
   const [busy, salvar] = useSalvar(notify, reload);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const [st, tom] = ST_DOR[dor.status];
-  const corpo = { setor: f.setor, dor: f.dor, implicacao: f.implicacao, urgencia: Number(f.urgencia), solucao: f.solucao, gerente: f.gerente, responsavel: f.responsavel, prazo: f.prazo || null };
+  const corpo = { setor: f.setor, dor: f.dor, implicacao: f.implicacao, urgencia: Number(f.urgencia), solucao: f.solucao, gerente: f.gerente, responsavelId: f.responsavelId ? Number(f.responsavelId) : null, prazo: f.prazo || null };
   const id = dor.id || 'novo';
   return (
     <article className={`cons-dor s-${dor.status}`}>
       <div className="penn-dx-cab">
         {!novo && <Pill tone={tom}>{st}</Pill>}
         {dor.codigo && <span className="muted small">Crítica {dor.codigo}</span>}
+        {dor.tarefaId && <Pill tone="ok">No ToDo</Pill>}
       </div>
       {dor.ancora && (
         <p className="muted small" style={{ margin: 0 }}>
@@ -421,7 +422,14 @@ function DorItem({ dor, setores, podeRevisar, novo, notify, reload, onFim }) {
         </div>
         <div className="field">
           <label htmlFor={`d-res-${id}`}>Responsável</label>
-          <input id={`d-res-${id}`} className="input" value={f.responsavel} onChange={set('responsavel')} maxLength={120} />
+          <select id={`d-res-${id}`} className="input" value={f.responsavelId || ''} onChange={set('responsavelId')}>
+            <option value="">{f.responsavel && !f.responsavelId ? `${f.responsavel} (fora da equipe)` : 'Escolha na equipe'}</option>
+            {equipe.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="field">
           <label htmlFor={`d-pra-${id}`}>Prazo</label>
@@ -471,9 +479,24 @@ function DorItem({ dor, setores, podeRevisar, novo, notify, reload, onFim }) {
   );
 }
 
-function Proposta({ notify }) {
+function Proposta({ d, notify, reload }) {
   const base = useContext(Base);
   const [p, setP] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [faltam, setFaltam] = useState([]);
+  const semTarefa = d.dores.filter((x) => x.status === 'confirmada' && !x.tarefaId).length;
+  async function levar() {
+    setBusy(true);
+    try {
+      const r = await api(`${base}/tarefas`, { method: 'POST', body: {} });
+      setFaltam(r.faltam);
+      notify(r.criadas ? `${r.criadas} tarefa(s) criada(s) no ToDo.` : 'Nenhuma tarefa criada: veja o que falta.', r.criadas ? undefined : 'error');
+      await reload();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+    setBusy(false);
+  }
   useEffect(() => {
     api(`${base}/proposta`)
       .then(setP)
@@ -494,10 +517,25 @@ function Proposta({ notify }) {
       {p.falta && <p className="form-alert">{p.falta}</p>}
       <pre className="doc-preview">{p.markdown}</pre>
       <div className="penn-dx-nav">
-        <button className="btn btn-primary" onClick={baixar}>
+        <button className="btn btn-secondary" onClick={baixar}>
           Baixar (.md)
         </button>
+        {d.podeRevisar && semTarefa > 0 && (
+          <button className="btn btn-primary" disabled={busy} onClick={levar}>
+            Levar {semTarefa} dor(es) confirmada(s) ao ToDo
+          </button>
+        )}
       </div>
+      {d.podeRevisar && semTarefa === 0 && d.dores.some((x) => x.tarefaId) && <p className="muted small">Todas as dores confirmadas já estão no ToDo, com o responsável e o prazo de cada uma.</p>}
+      {faltam.length > 0 && (
+        <ul className="form-alert">
+          {faltam.map((x) => (
+            <li key={x.id}>
+              {x.dor}: {x.motivo}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

@@ -5,7 +5,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
-import { estado, criticasDaOperacao, roteiro, perguntasDo, setorEntrevistado, limparDor, proposta, DECLARACAO, ConsultivoError, SETORES_MVP } from '../../domain/consultivo.js';
+import { estado, criticasDaOperacao, roteiro, perguntasDo, setorEntrevistado, limparDor, proposta, tarefaDaDor, DECLARACAO, ConsultivoError, SETORES_MVP } from '../../domain/consultivo.js';
 
 const CRITICAS = [
   { codigo: 'FIN-01', setor: 'Financeiro', assunto: 'Precificação', critica: 'Preço definido sem conhecer a margem de contribuição', implicacoes: 'Vende muito e não sobra caixa.', solucoes: 'Planilha de formação de preço por produto.', palavras_chave: ['margem', 'preço'], estrutural: true, ativa: true },
@@ -52,6 +52,22 @@ describe('Diagnóstico Consultivo: domínio', () => {
     assert.ok(md.includes(DECLARACAO));
     assert.ok(md.includes('Caixa / negativo'), 'barra vertical não quebra a tabela');
     assert.ok(!md.includes('Descartada'));
+  });
+});
+
+describe('Dor confirmada vira tarefa', () => {
+  it('nível pela urgência, prazo da dor, exige confirmação, responsável e prazo', () => {
+    const base = { status: 'confirmada', dor: 'Preço sem margem', implicacao: 'Vende e não sobra', solucao: 'Planilha de preço', urgencia: 5, gerente: 'financeiro', setor: 'financeiro', responsavelId: 3, prazo: '2027-02-28' };
+    const t = tarefaDaDor(base);
+    assert.equal(t.level, 'critico');
+    assert.equal(t.dueDate, '2027-02-28');
+    assert.equal(t.area, 'financeiro');
+    assert.match(t.how, /Gerente Financeiro/);
+    assert.equal(tarefaDaDor({ ...base, urgencia: 4 }).level, 'importante');
+    assert.equal(tarefaDaDor({ ...base, urgencia: 2, setor: 'executivo' }).area, null);
+    assert.ok(tarefaDaDor({ ...base, status: 'pendente' }).falta);
+    assert.ok(tarefaDaDor({ ...base, responsavelId: null }).falta);
+    assert.ok(tarefaDaDor({ ...base, prazo: null }).falta);
   });
 });
 
@@ -148,6 +164,33 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
     assert.ok(p.body.markdown.includes('margem, o preço'), 'a proposta mostra de onde saiu a dor');
     const acoes = (await P.db.all("SELECT action FROM audit_log WHERE entity IN ('consultivo','consultivo_dor')")).map((x) => x.action);
     assert.ok(acoes.includes('confirmou uma dor da Matriz'));
+  });
+
+  it('dores confirmadas vão ao ToDo com responsável da equipe; não duplica; só o dono leva', async () => {
+    const fin = (await dono.get('/api/consultivo')).body.dores.find((x) => x.codigo === 'FIN-01');
+    let r = await dono.post('/api/consultivo/tarefas');
+    assert.equal(r.body.criadas, 0);
+    assert.match(r.body.faltam[0].motivo, /equipe/, 'nome solto não basta: precisa de pessoa da equipe');
+    const estranho = await P.db.get("SELECT id FROM users WHERE email = 'rui@cons.com'");
+    assert.equal((await dono.put(`/api/consultivo/dores/${fin.id}`, { responsavelId: estranho.id })).status, 400, 'pessoa de outra empresa não vale');
+    const leo = await P.db.get("SELECT id FROM users WHERE email = 'leo@cons.com'");
+    assert.equal((await dono.put(`/api/consultivo/dores/${fin.id}`, { responsavelId: leo.id })).status, 200);
+    const v = (await dono.get('/api/consultivo')).body;
+    assert.equal(v.dores.find((x) => x.id === fin.id).responsavel, 'Leo');
+    assert.ok(v.equipe.some((p) => p.id === leo.id) && !v.equipe.some((p) => p.id === estranho.id));
+    assert.equal((await colab.post('/api/consultivo/tarefas')).status, 403);
+    r = await dono.post('/api/consultivo/tarefas');
+    assert.equal(r.body.criadas, 1, JSON.stringify(r.body));
+    const task = await P.db.get("SELECT * FROM tasks WHERE origin = 'consultivo'");
+    assert.equal(task.responsible_id, leo.id);
+    assert.equal(task.level, 'critico', 'urgência 5');
+    assert.equal(task.state, 2);
+    assert.equal(String(task.due_date instanceof Date ? task.due_date.toISOString() : task.due_date).slice(0, 10), '2027-02-28');
+    assert.match(task.what, /margem/);
+    assert.equal((await dono.post('/api/consultivo/tarefas')).body.criadas, 0, 'não duplica');
+    assert.equal((await dono.get('/api/consultivo')).body.dores.find((x) => x.id === fin.id).tarefaId, task.id);
+    const lista = (await colab.get('/api/tasks')).body;
+    assert.ok((lista.tasks || lista).some((t) => t.id === task.id), 'o responsável vê a tarefa no ToDo');
   });
 
   it('a outra empresa não vê nem mexe nas dores desta', async () => {

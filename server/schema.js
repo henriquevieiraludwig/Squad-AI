@@ -1573,4 +1573,9 @@ export const MIGRATIONS = [
   ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS consultor_liberado_em TIMESTAMPTZ;
   ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS consultor_liberado_por INT REFERENCES users(id) ON DELETE SET NULL;
   `,
+  `
+  -- Dores confirmadas do Consultivo viram tarefas do ToDo (22/12/2026).
+  ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS responsavel_id INT REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS task_id INT REFERENCES tasks(id) ON DELETE SET NULL;
+  `,
 ];

@@ -166,3 +166,8 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 - Passo feito por gerente de IA: o responsável pelo processo valida (`conferenteDoGerente` em `server/routes/penn.js`).
 - Análises do Diagnóstico PENN contam no limite de mensagens do plano (`usage_events.channel = 'penn_diagnostico'`); os passos dos gerentes já contavam (passam por `runAgent`).
 
+
+## Dores do Consultivo viram tarefas (22/12/2026)
+- `tarefaDaDor` em `domain/consultivo.js`: o que = a dor, por quê = a implicação, como = a solução (com o gerente de apoio); nível pela urgência (5 crítico, 4 importante, resto rotina); prazo da dor.
+- Responsável da dor escolhido na equipe (`consultivo_dores.responsavel_id`, só pessoa da própria empresa); `task_id` liga a dor à tarefa.
+- `POST /api/consultivo/tarefas` (só o dono): cria a tarefa (estado Agenda, origem `consultivo`) de cada dor confirmada sem tarefa; devolve o que falta (responsável ou prazo). Não duplica e não mexe na tarefa se a dor for editada depois. Botão na etapa 7.
