@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PENN App: o que validar no método EC11</title>
+<style>
+@font-face{font-family:Montserrat;font-weight:400 800;src:url(https://fonts.gstatic.com/s/montserrat/v31/JTUSjIg1_i6t8kCHKm459Wlhyw.woff2) format('woff2')}
+:root{--bg:#fafaf8;--sf:#fff;--soft:#f3f3f0;--ink:#0b0f14;--ink2:#2a313b;--faint:#5c6572;--line:#eaeae6;--gold:#c89b2c;--goldt:#8a6a12;--wash:#faf3e0;
+--ok:#0a6b33;--okw:#ddf4e4;--warn:#8a4b00;--warnw:#fdefd7;--bad:#b01818;--badw:#fde3e3;--info:#1f5fa8;--infow:#e4eefa}
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff}
+body{font:13px/1.5 Montserrat,'Helvetica Neue',Arial,sans-serif;color:var(--ink2);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{color:var(--ink);margin:0;line-height:1.15}
+h1{font-size:44px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:26px;font-weight:700;letter-spacing:-.01em}
+h3{font-size:14px;font-weight:700}
+p{margin:0 0 8px}
+.pg{width:297mm;height:210mm;overflow:hidden;break-after:page;position:relative;padding:13mm 15mm 16mm;background:var(--bg);display:flex;flex-direction:column;gap:5mm}
+.ft{position:absolute;left:15mm;right:15mm;bottom:6mm;font-size:10px;color:var(--faint);border-top:1px solid var(--line);padding-top:4px;display:flex;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:34px;height:34px}
+.brand b{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:.02em}.brand span{font-weight:500;color:var(--faint);font-size:18px}
+.kick{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--goldt)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-left:3px solid var(--gold);padding-left:12px}
+.head p{color:var(--faint);max-width:150mm;margin:4px 0 0}
+.head .brand svg{width:26px;height:26px}.head .brand b,.head .brand span{font-size:14px}
+/* capa */
+.cover{background:#fff;justify-content:space-between}
+.cover .title{border-left:3px solid var(--gold);padding-left:16px;margin-top:8mm}
+.cover .lede{font-size:16px;max-width:190mm;margin-top:10px;color:var(--ink2)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:30px;font-weight:800;color:var(--ink);line-height:1.1}
+.kpi span{font-size:12px;color:var(--faint)}
+.kpi em{font-style:normal;display:block;font-weight:700;color:var(--ink);font-size:13px;margin-bottom:4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--faint)}
+/* tabelas */
+table{width:100%;border-collapse:collapse;background:var(--sf);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:11.5px}
+th{text-align:left;font-weight:700;color:var(--ink);background:var(--soft);padding:7px 9px;font-size:11px;border-bottom:1px solid var(--line)}
+td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td b{color:var(--ink)}
+.pill{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.p-ok{background:var(--okw);color:var(--ok)}.p-w{background:var(--warnw);color:var(--warn)}.p-b{background:var(--badw);color:var(--bad)}.p-i{background:var(--infow);color:var(--info)}.p-n{background:var(--soft);color:var(--ink2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h3{margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card ul{margin:0;padding-left:16px}.card li{margin:2px 0}
+.card p{font-size:12px}
+.note{background:var(--wash);border-left:3px solid var(--gold);padding:8px 12px;border-radius:0 8px 8px 0;font-size:12px;color:var(--ink2)}
+.muted{color:var(--faint)}
+.small{font-size:11px}
+ol.prio{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;gap:7px}
+ol.prio li{counter-increment:n;background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 46px;position:relative}
+ol.prio li::before{content:counter(n);position:absolute;left:12px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+ol.prio b{color:var(--ink)}
+.tight table{font-size:10.5px}.tight td{padding:4px 8px;line-height:1.4}.tight .head p{max-width:230mm}
+.tbl td:first-child{width:22%}.tbl td:nth-child(3){width:24%}
+code{font-size:.92em;background:var(--soft);padding:0 4px;border-radius:4px}
+.chk li{list-style:none;position:relative;padding-left:18px}.chk li::before{content:'';position:absolute;left:0;top:5px;width:10px;height:10px;border:1.5px solid var(--ink);border-radius:2px}
+.chk{padding-left:0!important}
+.dense td{padding:3px 8px;line-height:1.35}.dense .head p{font-size:12px}
+</style>
+</head>
+<body>
+
+<!-- CAPA -->
+<section class="pg cover">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div>
+  <div class="title">
+    <div class="kick">Documento interno · EC11 · 22/12/2026</div>
+    <h1 style="margin-top:8px">O que validar no método EC11 dentro do PENN</h1>
+    <p class="lede">As seis etapas pedidas a partir dos documentos da EC11 estão no ar: Banco de Críticas, Pré-diagnóstico com assinatura, os três gerentes, Diagnóstico PENN, Diagnóstico Consultivo e Processos. O código está testado. Este documento lista o que <b>só vocês</b> podem validar: o conteúdo oficial que precisa entrar, as regras que eu escolhi, as contas a configurar e o teste com um cliente real.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><em>1. Conteúdo da EC11</em><b>7</b><span>textos e listas que hoje são provisórios (escritos por mim)</span></div>
+    <div class="kpi"><em>2. Regras escolhidas</em><b>14</b><span>decisões de método para confirmar ou trocar</span></div>
+    <div class="kpi"><em>3. Configuração</em><b>4</b><span>contas e variáveis para ligar o que já está pronto</span></div>
+    <div class="kpi"><em>4. Teste real</em><b>8</b><span>roteiros para fazer com um cliente piloto</span></div>
+  </div>
+  <div class="note"><b>Por que o conteúdo é provisório.</b> O repositório é público e os documentos da EC11 são de uso restrito. Por isso nenhum texto deles foi copiado para o código: perguntas, críticas, skills e modelos oficiais entram pelo console da EC11 (Método EC11 e Gestores), que grava no banco, fora do repositório.</div>
+  <div class="legend"><span><span class="pill p-b">Bloqueia</span> impede o uso real</span><span><span class="pill p-w">Importante</span> funciona, mas com texto ou regra provisória</span><span><span class="pill p-i">Confirmar</span> regra que eu escolhi</span><span><span class="pill p-n">Depois</span> melhoria registrada</span></div>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Capa</span><span>1</span></div>
+</section>
+
+<!-- PARTE 1 -->
+<section class="pg tight">
+  <div class="head"><div><div class="kick">Parte 1</div><h2>Conteúdo que a EC11 precisa colocar</h2><p>Tudo tem tela no console. Sem isso o sistema funciona, mas com texto genérico no lugar do método oficial.</p></div><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div></div>
+  <table class="tbl">
+    <thead><tr><th>O quê</th><th>Como está hoje</th><th>Onde trocar</th><th>Situação</th></tr></thead>
+    <tbody>
+      <tr><td><b>Banco de Críticas</b></td><td>Vazio em produção. A planilha de vocês (70 críticas) foi testada só aqui, sem gravar nada. Sem críticas, o pré-diagnóstico e o Consultivo não acham dores.</td><td>Método EC11 &gt; Banco de críticas &gt; Importar planilha</td><td><span class="pill p-b">Bloqueia</span></td></tr>
+      <tr><td><b>Palavras-chave das críticas</b></td><td>A planilha não tem essa coluna; o cruzamento usa as palavras do texto da crítica e é mais fraco. No teste, a resposta "orçamento sem retorno" não achou crítica.</td><td>Banco de críticas, campo Palavras-chave de cada crítica</td><td><span class="pill p-w">Importante</span></td></tr>
+      <tr><td><b>Perguntas do Diagnóstico PENN</b></td><td>9 capítulos com perguntas genéricas escritas por mim (4 a 5 por capítulo), não as do Guia Prático do PENN.</td><td>Método EC11 &gt; Roteiro do PENN</td><td><span class="pill p-w">Importante</span></td></tr>
+      <tr><td><b>Perguntas das entrevistas do Consultivo</b></td><td>10 setores com perguntas SPIN genéricas minhas, não as do roteiro presencial e do questionário escrito (doc. 06).</td><td>Método EC11 &gt; Roteiro do Consultivo</td><td><span class="pill p-w">Importante</span></td></tr>
+      <tr><td><b>Skills dos três gerentes</b></td><td>Importação do docx pronta (testada com o Manual das Skills: 15 skills). Ainda não foi feita em produção. A skill "EC11 Ecossistema" cita links do Google Drive que o gerente não abre: reescrever sem depender deles.</td><td>Configurações &gt; Gestores &gt; Importar skills</td><td><span class="pill p-b">Bloqueia</span></td></tr>
+      <tr><td><b>Catálogo de processos</b></td><td>8 modelos escritos por mim (Financeiro 3, Comercial 3, Marketing 2), com base só nos nomes dos ciclos da seção 12 do doc. 09. Ainda não dá para editar no console.</td><td>Hoje no código (<code>domain/processos.js</code>). Mande os oficiais e eu passo para o console.</td><td><span class="pill p-w">Importante</span></td></tr>
+      <tr><td><b>Pré-diagnóstico: textos</b></td><td>As 7 perguntas, as faixas de porte e faturamento e os textos das duas ofertas (PENN e Consultivo) foram adaptados por mim do doc. 07. Conferir palavra por palavra, porque é a primeira coisa que o lead lê.</td><td>Site, /pre-diagnostico (mudança pelo código)</td><td><span class="pill p-w">Importante</span></td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>Atenção ao doc. 03 (Agentes do Maestro):</b> ele traz uma senha em texto aberto. Ela não foi usada nem copiada. Recomendo trocar essa senha, já que o documento circulou.</div>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Parte 1: Conteúdo</span><span>2</span></div>
+</section>
+
+<!-- PARTE 2 -->
+<section class="pg tight dense">
+  <div class="head"><div><div class="kick">Parte 2</div><h2>Regras que eu escolhi: confirmar ou trocar</h2><p>Onde os documentos não diziam o número ou o critério exato, decidi para o sistema andar. Cada uma está em código testado e muda rápido se vocês preferirem outra.</p></div><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div></div>
+  <table class="tbl">
+    <thead><tr><th>Onde</th><th>A regra de hoje</th><th>Pergunta para vocês</th></tr></thead>
+    <tbody>
+      <tr><td><b>Pré-diagnóstico: oferta</b></td><td>Recomenda o Consultivo quando não aparece dor clara, ou quando as dores estão em 3 ou mais setores numa empresa com 10 ou mais pessoas. Nos demais casos, o PENN.</td><td>É esse o corte entre PENN e Consultivo?</td></tr>
+      <tr><td><b>Pré-diagnóstico: gravidade</b></td><td>Alta: dor citada pelo lead, com número e crítica estrutural. Média: citada pelo lead. Baixa: só inferida. No máximo 3 pontos cegos, um por setor.</td><td>Os três níveis e o limite de 3 fazem sentido?</td></tr>
+      <tr><td><b>Assinatura</b></td><td>PENN com 7 dias de teste e cartão na entrada. Consultivo cobra na hora (0 dias de teste).</td><td>O Consultivo também tem teste? Quais preços cadastrar no Stripe?</td></tr>
+      <tr><td><b>Consultivo: quem vê</b></td><td>Empresa do plano PENN não vê o Consultivo. Empresa sem plano definido (criada antes, ou sem Stripe) vê.</td><td>Liberar para quem não tem plano, ou só para quem assinou o Consultivo?</td></tr>
+      <tr><td><b>Consultivo: quem conduz</b></td><td>A própria empresa preenche, guiada pela tela. Não existe modo para o consultor da EC11 entrar na empresa do cliente e conduzir.</td><td>O consultor precisa conduzir pelo sistema? (é uma tela de acesso assistido)</td></tr>
+      <tr><td><b>Consultivo: entrevistas</b></td><td>Obrigatórias: Executivo, Financeiro, Comercial e Marketing. Um setor conta como entrevistado com metade das perguntas respondidas, incluindo desafios ou implicações.</td><td>Esses quatro e esse mínimo?</td></tr>
+      <tr><td><b>Consultivo: dores</b></td><td>Até 4 por setor e 15 no total. Urgência sugerida 4 para crítica estrutural e 3 para as demais; o dono ajusta.</td><td>Limites e urgência inicial ok?</td></tr>
+      <tr><td><b>Diagnóstico PENN</b></td><td>Só o dono confirma o capítulo e reabre. A análise exige todas as perguntas respondidas. Número da síntese que não aparece nas respostas trava a confirmação até o dono marcar que conferiu.</td><td>O superior também pode confirmar?</td></tr>
+      <tr><td><b>Diagnóstico PENN: ordem</b></td><td>Os 9 capítulos são estritamente em sequência; reabrir um capítulo fecha os seguintes até nova confirmação.</td><td>Permitir pular capítulo (ex.: o 5, jurídico)?</td></tr>
+      <tr><td><b>Processos: confirmação</b></td><td>Nasce "falado"; só roda depois que o responsável pelo processo (ou o dono) confirma. Qualquer ajuste volta para "falado". Só o dono exclui.</td><td>Ok?</td></tr>
+      <tr><td><b>Processos: rodada</b></td><td>Todo dia útil, semanal (seg a sex) ou mensal (dia 1 a 28; caindo no fim de semana, roda no dia útil seguinte). Prazo em dias úteis. A verificação roda a cada 30 minutos.</td><td>Falta alguma frequência (quinzenal, trimestral)?</td></tr>
+      <tr><td><b>Processos: gerente de IA</b></td><td>Pode ficar com passos de autonomia A ou B; nunca C. Ele executa e a tarefa vai para uma pessoa validar. Quem valida segue a matriz de permissões do ToDo (no teste, o responsável de área não pôde validar; o dono pôde).</td><td>O responsável pelo processo deve poder validar o que o gerente fez?</td></tr>
+      <tr><td><b>Três gerentes</b></td><td>Só Financeiro, Comercial e Marketing aparecem. Os demais gestores somem da tela e do chat; o histórico fica guardado. <code>PENN_TODOS_GESTORES=1</code> traz todos de volta.</td><td>Ok manter o PENN (interlocutor) visível para todos?</td></tr>
+      <tr><td><b>Uso da IA</b></td><td>As análises do Diagnóstico PENN e os passos dos gerentes nos processos ficam na auditoria com o custo, mas não contam no limite de uso do plano.</td><td>Devem contar no limite?</td></tr>
+    </tbody>
+  </table>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Parte 2: Regras</span><span>3</span></div>
+</section>
+
+<!-- PARTE 3 -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 3</div><h2>Configuração e contas</h2><p>Cada item liga uma função que já está pronta no código. Segredos só nas variáveis do Render, nunca em mensagem ou documento.</p></div><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div></div>
+  <div class="grid2">
+    <div class="card"><h3>Stripe (cobrança) <span class="pill p-b">Bloqueia venda</span></h3>
+      <p>Sem as chaves, o cadastro não pede cartão e a tela avisa que a EC11 entra em contato. Para ligar:</p>
+      <ul class="chk">
+        <li>Criar os dois produtos com preço recorrente: PENN e Diagnóstico Consultivo</li>
+        <li>No Render: <code>STRIPE_SECRET_KEY</code>, <code>STRIPE_PRICE_PENN</code>, <code>STRIPE_PRICE_CONSULTIVO</code></li>
+        <li>Webhook apontando para <code>/api/webhooks/stripe</code> com os eventos <code>checkout.session.completed</code> e <code>customer.subscription.created</code>, <code>.updated</code> e <code>.deleted</code>; a chave do webhook em <code>STRIPE_WEBHOOK_SECRET</code></li>
+        <li>Opcional: <code>STRIPE_TRIAL_DIAS_PENN</code> (padrão 7) e <code>STRIPE_TRIAL_DIAS_CONSULTIVO</code> (padrão 0)</li>
+        <li>Fazer tudo primeiro no modo de teste do Stripe, com cartão de teste</li>
+      </ul></div>
+    <div class="card"><h3>Jurídico da assinatura <span class="pill p-b">Bloqueia venda</span></h3>
+      <p>O site pede o aceite da LGPD no pré-diagnóstico e o cadastro pede o aceite dos termos. Falta o advogado validar:</p>
+      <ul class="chk">
+        <li>Texto do aceite do pré-diagnóstico (finalidade dos dados do lead, prazo de guarda)</li>
+        <li>Condições do teste de 7 dias: cobrança automática no 8.º dia, cancelamento e reembolso</li>
+        <li>Declaração de sigilo e LGPD dos relatórios do Diagnóstico PENN e do Consultivo (texto escrito por mim)</li>
+      </ul></div>
+    <div class="card"><h3>Gerentes liberados <span class="pill p-w">Importante</span></h3>
+      <p>Empresa nova já recebe os três gerentes. Empresas antigas: conferir em Clientes que os três estão liberados, senão os passos de processo com gerente ficam com a nota "não liberado".</p></div>
+    <div class="card"><h3>ERP conectado <span class="pill p-w">Importante</span></h3>
+      <p>Os gerentes nos processos (caixa, recebíveis, fechamento) só trazem número com o ERP ligado. Sem ele, escrevem "não medido". Conectar o VHSYS do piloto antes de testar os processos financeiros.</p></div>
+  </div>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Parte 3: Configuração</span><span>4</span></div>
+</section>
+
+<!-- PARTE 4 -->
+<section class="pg tight">
+  <div class="head"><div><div class="kick">Parte 4</div><h2>Teste com um cliente piloto</h2><p>Os testes automáticos conferem regras, permissões e isolamento entre empresas. Eles não conferem a qualidade do que a IA escreve nem a navegação no navegador. Isso precisa de gente.</p></div><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div></div>
+  <ol class="prio">
+    <li><b>Pré-diagnóstico do começo ao fim.</b> Responder no site como um lead, ver se os pontos cegos fazem sentido e citam a frase certa, escolher o PENN, cadastrar, pôr o cartão de teste e conferir no Stripe o teste de 7 dias. Repetir escolhendo o Consultivo. Ver o lead em Método EC11 &gt; Pré-diagnósticos.</li>
+    <li><b>Banco de Críticas.</b> Importar a planilha oficial, abrir a prévia, conferir 5 críticas na tela e editar uma.</li>
+    <li><b>Gerentes e skills.</b> Importar o Manual das Skills, conferir o destino sugerido de cada skill e conversar com cada gerente usando um pedido que deveria acionar uma skill sem citar o nome dela. Entrar como responsável do Comercial e confirmar que só aparece o Gerente Comercial.</li>
+    <li><b>Diagnóstico PENN, capítulo 1, com a IA real.</b> Responder com respostas fracas de propósito e ver se o PENN confronta com franqueza, aponta as lacunas e não inventa número nem concorrente. Confirmar e baixar o relatório.</li>
+    <li><b>Diagnóstico Consultivo com uma empresa real.</b> Fazer as 4 entrevistas obrigatórias, cruzar com o banco e avaliar quantas dores fazem sentido, quantas faltaram e quantas são falsas. Fechar a Matriz e baixar a proposta.</li>
+    <li><b>Processo "Caixa da semana" com o Gerente Financeiro.</b> Usar o modelo, confirmar como responsável, clicar em Rodar agora, ver a tarefa do gerente chegar em Validação com o que ele fez e validar. Ver as tarefas no ToDo de cada pessoa e a régua no dia seguinte.</li>
+    <li><b>Processo pela entrevista.</b> Descrever um processo real com as 7 perguntas e ver se o caso contado vira passos aproveitáveis.</li>
+    <li><b>Celular.</b> Abrir as telas novas no celular (Diagnóstico PENN, Consultivo, Processos, Pré-diagnóstico), que têm tabelas e grades largas.</li>
+  </ol>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Parte 4: Teste real</span><span>5</span></div>
+</section>
+
+<!-- PARTE 5 -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Parte 5</div><h2>O que ainda não faz</h2><p>Registrado para vocês decidirem a prioridade. Nada aqui impede o piloto.</p></div><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div></div>
+  <div class="grid3">
+    <div class="card"><h3>Consultivo <span class="pill p-n">Depois</span></h3><ul>
+      <li>O plano de ação da proposta não vira tarefas no ToDo (sai em arquivo .md)</li>
+      <li>Sem modo para o consultor da EC11 conduzir a entrevista na conta do cliente</li>
+      <li>Implicação financeira em reais é digitada pelo dono; o sistema ainda não calcula a partir da Fundação</li>
+    </ul></div>
+    <div class="card"><h3>Diagnóstico PENN <span class="pill p-n">Depois</span></h3><ul>
+      <li>Os passos "pesquisar" e "insights do setor" são limitados: o PENN não busca na internet e diz qual dado buscar e onde</li>
+      <li>Relatório em .md, ainda não em PDF com a marca</li>
+      <li>A síntese confirmada alimenta o PENN informal, mas ainda não gera objetivos e metas no Planejamento</li>
+    </ul></div>
+    <div class="card"><h3>Processos <span class="pill p-n">Depois</span></h3><ul>
+      <li>Catálogo editável pela EC11 no console</li>
+      <li>Curadoria: sugestão de melhoria com o que muda, de onde veio e o ganho esperado; promoção de padrão para o catálogo</li>
+      <li>Prova de resultado pelo KPI do ERP (hoje a prova é a de execução)</li>
+      <li>O gerente executa assim que a rodada sai, mesmo fora do horário comercial</li>
+      <li>Ishikawa e cinco porquês guiados (hoje é campo de texto)</li>
+    </ul></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Demonstração <span class="pill p-n">Depois</span></h3><p>A demonstração sem servidor (<code>penn-app-demo.html</code>) ainda não tem dados fictícios para Diagnóstico PENN, Consultivo e Processos: essas telas mostram erro nela.</p></div>
+    <div class="card"><h3>Testes de tela <span class="pill p-n">Depois</span></h3><p>Como no resto do sistema, as telas novas têm teste do servidor (regras, permissões, isolamento) e nenhum teste automático de navegador.</p></div>
+  </div>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Parte 5: Limites</span><span>6</span></div>
+</section>
+
+<!-- RESUMO -->
+<section class="pg">
+  <div class="head"><div><div class="kick">Resumo</div><h2>Por onde começar</h2><p>Ordem sugerida, pelo que destrava mais com menos esforço.</p></div><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0B0F14"/><g transform="translate(18 11) scale(0.875)"><rect x="0" y="0" width="9" height="28" fill="#FFFFFF"/><path d="M12 0h7.5a10.5 10.5 0 0 1 0 21H12z" fill="#FFFFFF"/><rect x="12" y="7" width="7" height="7" rx="3.5" fill="#0B0F14"/><rect x="0" y="33" width="32" height="7" fill="#C89B2C"/></g></svg><b>PENN</b><span>App</span></div></div>
+  <ol class="prio">
+    <li><b>Importar o Banco de Críticas e as Skills em produção.</b> São duas importações de arquivo que vocês já têm; sem elas o pré-diagnóstico, o Consultivo e os gerentes ficam sem o método.</li>
+    <li><b>Responder as 14 perguntas da Parte 2.</b> Muitas são sim ou não; as respostas viram ajustes pequenos de código.</li>
+    <li><b>Configurar o Stripe no modo de teste</b> e passar as condições do teste de 7 dias pelo advogado.</li>
+    <li><b>Colar as perguntas oficiais</b> no Roteiro do PENN e no Roteiro do Consultivo, e mandar os modelos oficiais de processos.</li>
+    <li><b>Rodar os 8 testes da Parte 4 com um cliente piloto,</b> anotando o que a IA errou. Isso vira a base dos testes de comportamento dos agentes.</li>
+    <li><b>Escolher o próximo bloco da Parte 5:</b> minha sugestão é o plano do Consultivo virar tarefas e o catálogo de processos editável no console.</li>
+  </ol>
+  <div class="ft"><span>PENN App · Validação do método EC11 · Resumo</span><span>7</span></div>
+</section>
+
+</body>
+</html>
