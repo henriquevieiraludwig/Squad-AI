@@ -67,6 +67,7 @@ export function createApp() {
   };
   app.use('/api/knowledge', express.json({ limit: '15mb' }));
   app.use('/api/metodo/criticas/importar', express.json({ limit: '15mb' }));
+  app.use('/api/estudio/skills/importar', express.json({ limit: '15mb' }));
   app.use('/api/comercial/conhecimento', express.json({ limit: '15mb' }));
   // Mensagens com anexos (até 5 arquivos de 10 MB, em base64).
   app.use(/^\/api\/agents\/\d+\/chat$/, express.json({ limit: '70mb' }));

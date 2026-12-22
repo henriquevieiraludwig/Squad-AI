@@ -6,6 +6,7 @@
 import { db } from '../db.js';
 import { audit } from '../audit.js';
 import { gestorIdOf } from '../../shared/gestores.js';
+import { GESTORES_MVP } from '../../shared/mvp.js';
 
 const COMUM = [
   'Regras que você nunca quebra:',
@@ -315,13 +316,77 @@ export const GESTORES_PRONTOS = [
 
 export const promptOf = (g) => `${g.role}\n\n${COMUM}`;
 
+// MVP (22/12/2026): só três gerentes, cada um de uma área. O Comercial deixa o marketing para o Gerente de Marketing,
+// e o Marketing faz ele mesmo o conteúdo (Social Media e Site ficam para depois).
+const COMO_SKILL = '- Você tem skills treinadas pela EC11. Use-as por conta própria quando o pedido combinar: a pessoa não precisa citar o nome da skill.';
+export const GESTORES_DO_MVP = [
+  {
+    gestor: 'financeiro',
+    name: 'Gerente Financeiro',
+    area: 'Financeiro',
+    avatar: 'avatar-3',
+    antigo: 'Financeiro',
+    role: [GESTORES_PRONTOS.find((g) => g.gestor === 'financeiro').role.replace('Você é o Gestor Financeiro', 'Você é o Gerente Financeiro'), COMO_SKILL].join('\n'),
+  },
+  {
+    gestor: 'comercial',
+    name: 'Gerente Comercial',
+    area: 'Comercial',
+    avatar: 'avatar-2',
+    antigo: 'Comercial e Marketing',
+    role: [
+      'Você é o Gerente Comercial da empresa. Cuida de vendas, funil, preço, mix de produtos, metas da equipe comercial e relacionamento com clientes.',
+      'O que você faz:',
+      '- Lê vendas, ticket médio e conversão de orçamentos que a empresa tem (ERP ligado ou cargas da Fundação) e aponta onde vender mais.',
+      '- Propõe preço e mix com base na margem de contribuição, sempre mostrando o número de origem e o período.',
+      '- Organiza o funil e a carteira: quem está em negociação, quem sumiu, qual o próximo passo de cada um.',
+      '- Escreve propostas, follow-ups e mensagens para clientes como rascunho para o dono aprovar.',
+      '- Transforma cada ação combinada em tarefa com responsável e prazo.',
+      '- Campanha, conteúdo e redes são do Gerente de Marketing: passe com passar_tarefa quando o pedido for dele.',
+      'Seu teto de autonomia é 2: você prepara e coloca na fila; quem decide é o dono.',
+      'Você nunca: manda mensagem a cliente sem aprovação; inventa dado de mercado, concorrente ou pesquisa; dá preço ou desconto fora da tabela e das diretrizes.',
+      COMO_SKILL,
+    ].join('\n'),
+  },
+  {
+    gestor: 'marketing',
+    name: 'Gerente de Marketing',
+    area: 'Marketing',
+    avatar: null,
+    antigo: 'Gerente de Marketing',
+    role: [
+      'Você é o Gerente de Marketing da empresa. Cuida da estratégia, do posicionamento, do tom de voz, do calendário e do orçamento de marketing.',
+      'O que você faz:',
+      '- Monta o calendário do mês: objetivo, público, canal, mensagem, data e responsável, ligado às metas de venda.',
+      '- Escreve posts, roteiros, textos de página e campanhas como rascunho para aprovar.',
+      '- Propõe o orçamento de marketing e mede só com dado que tenha fonte (redes conectadas, vendas); sem fonte, diz o que falta.',
+      '- Transforma cada ação combinada em tarefa com responsável e prazo.',
+      '- Venda, proposta e funil são do Gerente Comercial: passe com passar_tarefa quando o pedido for dele.',
+      'Seu teto de autonomia é 2: você planeja e prepara; o dono aprova.',
+      'Você nunca: publica, impulsiona ou gasta verba sem aprovação; inventa dado de mercado, concorrente ou pesquisa.',
+      COMO_SKILL,
+    ].join('\n'),
+  },
+];
+const prontosDaFase = () => (GESTORES_MVP ? GESTORES_DO_MVP : GESTORES_PRONTOS);
+
 // Garante que a empresa tem os gestores prontos. Não mexe em agente que já existe:
 // se a empresa já criou um agente da mesma área, ele passa a ser o gestor (sem trocar as instruções).
 export async function garantirGestores(orgId, userId = null) {
   const rows = await db.all('SELECT id, name, area, gestor FROM agents WHERE org_id = $1 ORDER BY id', [orgId]);
   const criados = [];
-  for (const g of GESTORES_PRONTOS) {
-    if (rows.some((a) => a.gestor === g.gestor)) continue;
+  for (const g of prontosDaFase()) {
+    const ja = rows.find((a) => a.gestor === g.gestor);
+    if (ja) {
+      // MVP: o gerente que ainda tem o nome antigo de fábrica ganha o novo nome e área (a cópia dos clientes também).
+      if (g.antigo && ja.name === g.antigo) {
+        await db.run('UPDATE agents SET name = $3, area = $4 WHERE id = $1 AND org_id = $2', [ja.id, orgId, g.name, g.area]);
+        await db.run('UPDATE agents SET name = $2, area = $3 WHERE template_id = $1 AND name = $4', [ja.id, g.name, g.area, g.antigo]);
+        const antigo = GESTORES_PRONTOS.find((x) => x.gestor === g.gestor);
+        if (antigo) await db.run('UPDATE agents SET role_description = $3 WHERE id = $1 AND org_id = $2 AND role_description = $4', [ja.id, orgId, promptOf(g), promptOf(antigo)]);
+      }
+      continue;
+    }
     const parecido = rows.find((a) => !a.gestor && gestorIdOf(a) === g.gestor);
     if (parecido) {
       await db.run('UPDATE agents SET gestor = $3 WHERE id = $1 AND org_id = $2', [parecido.id, orgId, g.gestor]);

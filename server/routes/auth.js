@@ -27,6 +27,7 @@ import { eventoSeguranca, hashCurto } from '../security.js';
 import { audit } from '../audit.js';
 import { vincularPreDiagnostico } from './preDiagnostico.js';
 import { planoNoCadastro } from './assinatura.js';
+import { liberarGestoresMvp } from '../estudio.js';
 import { registrarAceite } from '../legal.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -103,6 +104,9 @@ export function registerAuthRoutes(app) {
       await planoNoCadastro(t, org.id, req.body.plano);
       return u;
     });
+    // MVP: a empresa nova já começa com os três gerentes (Financeiro, Comercial, Marketing).
+    const novaOrg = (await db.get('SELECT org_id FROM users WHERE id = $1', [user.id])).org_id;
+    await liberarGestoresMvp(novaOrg).catch((err) => console.error('liberar gerentes do MVP:', err.message));
     await createSession(res, user.id);
     await sendVerification(user, req.partner.id);
     res.status(201).json({ ok: true });

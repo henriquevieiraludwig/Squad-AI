@@ -5,6 +5,7 @@
 // "afeta": de quais áreas o responsável desta consulta indicadores (nunca registros).
 import { hasModule, MODULE_IDS } from './planos.js';
 import { TRANSVERSAIS } from './gestores.js';
+import { GESTORES_MVP, AREA_DO_GESTOR_MVP } from './mvp.js';
 
 export const AREAS_PENN = [
   {
@@ -149,6 +150,8 @@ export const ROTULOS_TRANSVERSAIS = ['Interlocutor', 'Transversal', 'Agendamento
 export function areasDoAgente(agent) {
   if (!agent) return [];
   if (agent.gestor === 'orquestrador' || agent.area === 'Interlocutor' || TRANSVERSAIS.includes(agent.gestor)) return [];
+  // No MVP cada gerente é de uma área só: o Comercial não aparece no Marketing, nem o contrário.
+  if (GESTORES_MVP && AREA_DO_GESTOR_MVP[agent.gestor]) return [AREA_DO_GESTOR_MVP[agent.gestor]];
   const porGestor = agent.gestor ? AREAS_PENN.filter((a) => a.gestores.includes(agent.gestor)).map((a) => a.id) : [];
   if (porGestor.length) return porGestor;
   const k = chave(agent.area);

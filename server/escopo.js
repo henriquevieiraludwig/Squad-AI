@@ -10,6 +10,7 @@ import { AREAS_PENN, AREA_IDS, areaIdDe, areasDoAgente } from '../shared/catalog
 import { TRANSVERSAIS } from '../shared/gestores.js';
 import { escopo, pode, descendentes } from '../domain/acesso.js';
 import { normalizarPerfil } from '../shared/permissoes.js';
+import { agenteNoMvp } from '../shared/mvp.js';
 
 export const AFETA = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a.afeta]));
 
@@ -179,6 +180,8 @@ export async function runNoEscopo(user, esc, runId) {
 
 // Gestor com quem a pessoa pode conversar: o PENN e os gestores das áreas em que ela tem registros.
 export function podeConversarCom(esc, agent) {
+  // Fora do MVP (só Financeiro, Comercial e Marketing): ninguém conversa, nem o dono.
+  if (!agenteNoMvp(agent)) return false;
   if (ehDonoDoEscopo(esc)) return true;
   if (agent.area === 'Interlocutor' || agent.gestor === 'orquestrador') return true;
   return agenteNoNivel(esc, agent, 'registros');

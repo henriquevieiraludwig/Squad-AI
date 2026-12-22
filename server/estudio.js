@@ -107,3 +107,17 @@ export async function fonteDoGestor(agent) {
 export async function skillsDe(agentId) {
   return db.all('SELECT id, name, description, instructions, version FROM agent_skills WHERE agent_id = $1 AND active ORDER BY name', [agentId]);
 }
+
+// MVP: empresa nova (cadastro pelo site) já começa com os três gerentes da EC11 liberados, se a EC11 existe.
+// Não mexe em quem já tem gestores liberados (a EC11 decidiu).
+export async function liberarGestoresMvp(orgId) {
+  const { GESTORES_MVP } = await import('../shared/mvp.js');
+  if (!GESTORES_MVP || (await liberados(orgId)).length) return null;
+  const ids = await studioOrgIds();
+  if (!ids.length) return null;
+  const { garantirGestores } = await import('./agent/gestoresProntos.js');
+  await garantirGestores(ids[0]);
+  const tpls = await db.all("SELECT id FROM agents WHERE org_id = ANY($1::int[]) AND gestor = ANY($2::text[]) AND status <> 'retirado' ORDER BY id", [ids, GESTORES_MVP]);
+  if (!tpls.length) return null;
+  return definirLiberados(orgId, tpls.map((t) => t.id), null);
+}

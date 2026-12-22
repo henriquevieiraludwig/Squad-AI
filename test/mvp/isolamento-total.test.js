@@ -5,6 +5,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
+import { todosOsGestores } from '../../shared/mvp.js';
 
 const SEGREDO_A = 'SEGREDO-A';
 const SEGREDO_EC11 = 'SEGREDO-EC11';
@@ -290,7 +291,9 @@ describe('isolamento total entre empresas e entre a EC11 e os clientes', () => {
     assert.equal(await foto(id.orgB), antes, 'nada mudou fora da empresa B');
   });
 
-  it('gestor cujo modelo não é da EC11 não puxa contexto nem processos da empresa dona do modelo', async () => {
+  it('gestor cujo modelo não é da EC11 não puxa contexto nem processos da empresa dona do modelo', async (t) => {
+    todosOsGestores(true);
+    t.after(() => todosOsGestores(false));
     // Cópia "liberada" apontando para um agente da empresa A (só possível por erro de dado): a B não lê nada da A.
     const falso = await P.db.get("INSERT INTO agents (org_id, name, area, role_description, template_id, status) VALUES ($1, 'Copiado', 'Financeiro', '', $2, 'publicado') RETURNING id", [id.orgB, id.penn]);
     const antes = P.fakes.claude.requests.length;

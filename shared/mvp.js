@@ -25,3 +25,19 @@ export const inMvpProvider = (id) => !MVP_PROVIDERS || MVP_PROVIDERS.includes(id
 export const MVP_EM_BREVE = FASE1_LIGADA ? [] : ['microsoft'];
 
 export const inMvpTela = (slug) => !FASE1.telas.includes(slug);
+
+// Gerentes do MVP (22/12/2026, pedido dos sócios): só Financeiro, Comercial e Marketing, as áreas mais críticas para
+// PME. Os demais gestores saem de "Pessoas e Agentes" e do chat (o histórico continua guardado). O PENN (interlocutor)
+// segue para todos. Cada gerente atende só a própria área; só o dono vê os três.
+// PENN_TODOS_GESTORES=1 (servidor) traz de volta todos os gestores sem ligar a Fase 1 inteira.
+export let GESTORES_MVP = FASE1_LIGADA || env.PENN_TODOS_GESTORES === '1' ? null : ['financeiro', 'comercial', 'marketing'];
+// Só para testes da arquitetura completa (o código dos demais gestores continua no repositório).
+export function todosOsGestores(ligar = true) {
+  GESTORES_MVP = ligar ? null : ['financeiro', 'comercial', 'marketing'];
+}
+export const AREA_DO_GESTOR_MVP = { financeiro: 'financeiro', comercial: 'comercial', marketing: 'marketing' };
+export function agenteNoMvp(agent) {
+  if (!GESTORES_MVP || !agent) return true;
+  if (agent.gestor === 'orquestrador' || agent.area === 'Interlocutor') return true;
+  return GESTORES_MVP.includes(agent.gestor);
+}

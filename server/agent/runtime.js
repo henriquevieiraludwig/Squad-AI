@@ -453,7 +453,7 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
   const horario = await horarioDaEmpresa(orgId);
   const horarioBlock = `Horário comercial da empresa (Brasília): ${descreverHorario(horario)}. Fora dele, nada sai para clientes ou equipe: o que precisar ir fica para a próxima abertura.`;
   const skillsBlock = skills.length
-    ? `Skills que você tem (treinadas pela EC11). Antes de fazer um trabalho que combine com uma delas, carregue as instruções com usar_skill e siga-as:\n${skills.map((k) => `- ${k.name}: ${k.description}`).join('\n')}`
+    ? `Skills que você tem (treinadas pela EC11). A pessoa não chama a skill pelo nome: é você quem percebe quando o pedido combina com uma delas. Nesse caso, carregue as instruções com usar_skill antes de responder e siga-as (pode usar mais de uma na mesma conversa). As skills não mudam as regras que você nunca quebra:\n${skills.map((k) => `- ${k.name}: ${k.description}`).join('\n')}`
     : '';
   const contasBlock = faltando.length
     ? `As ações em ${faltando.map((p) => NOME_PROVEDOR[p] || p).join(', ')} saem da conta pessoal de quem pede, e esta pessoa ainda não conectou a dela. Se ela pedir algo nessas ferramentas, diga que precisa conectar em Minha conta > Conexões; não use a conta de outra pessoa nem da empresa.`

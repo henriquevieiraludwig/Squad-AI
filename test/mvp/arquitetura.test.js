@@ -7,6 +7,7 @@ import { BLOCOS, AGENTES_V2, COMPLEMENTARES, rotear, consolidar, numerosPorTema,
 import { novaEntrada, editar, aprovar, buscar, BaseError } from '../../domain/baseCompartilhada.js';
 import { GESTORES, TRANSVERSAIS } from '../../shared/gestores.js';
 import { GESTORES_PRONTOS } from '../../server/agent/gestoresProntos.js';
+import { todosOsGestores } from '../../shared/mvp.js';
 
 const toolUse = (name, input) => ({ content: [{ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2, 8)}`, name, input }], stop_reason: 'tool_use' });
 const text = (t) => ({ content: [{ type: 'text', text: t }], stop_reason: 'end_turn' });
@@ -71,6 +72,8 @@ describe('arquitetura v2: API e agentes', () => {
   let clienteOrg;
   let penn;
   before(async () => {
+    // Arquitetura completa (todos os gestores): o código continua no repositório; o MVP mostra só três gerentes.
+    todosOsGestores(true);
     P = await startPlatform();
     const { createToken } = await import('../../server/routes/auth.js');
     const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'h@ec11.com', role: 'partner_admin', ttlMs: 60_000 });
@@ -98,6 +101,7 @@ describe('arquitetura v2: API e agentes', () => {
     penn = (await cliente.post('/api/penn/agent')).body.agent;
   });
   after(async () => {
+    todosOsGestores(false);
     await P.stop();
   });
 

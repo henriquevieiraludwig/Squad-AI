@@ -5,6 +5,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
 import { AREAS_PENN } from '../../shared/catalogoAreas.js';
+import { todosOsGestores } from '../../shared/mvp.js';
 
 const CSV = ['data;conta;centro_custo;valor;descricao', '2026-11-03;3.1;Loja;10.000,00;Vendas', '05/11/2026;4.1;Loja;4.000,00;Mercadoria', '2026-11-10;5.1;Adm;3.000;Aluguel'].join('\n');
 const PERIODO = '2026-11';
@@ -599,7 +600,9 @@ describe('escopo por área: matriz do cliente não abre o que a área fecha', ()
 });
 
 describe('escopo por área: todo gestor pronto tem área (ou é transversal de propósito)', () => {
-  it('cada gestor pronto e cada rótulo de área dos gestores resolve para uma área do catálogo', async () => {
+  it('cada gestor pronto e cada rótulo de área dos gestores resolve para uma área do catálogo', async (t) => {
+    todosOsGestores(true);
+    t.after(() => todosOsGestores(false));
     const { GESTORES_PRONTOS } = await import('../../server/agent/gestoresProntos.js');
     const { areasDoAgente, AREA_IDS, ROTULOS_TRANSVERSAIS } = await import('../../shared/catalogoAreas.js');
     const { TRANSVERSAIS } = await import('../../shared/gestores.js');

@@ -3,6 +3,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
+import { todosOsGestores } from '../../shared/mvp.js';
 
 const text = (t) => ({ id: `msg_${Math.random()}`, type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: t }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } });
 
@@ -13,6 +14,8 @@ describe('estúdio EC11', () => {
   let outro;
   let modelos;
   before(async () => {
+    // Arquitetura completa (todos os gestores): o código continua no repositório; o MVP mostra só três gerentes.
+    todosOsGestores(true);
     P = await startPlatform();
     const { createToken } = await import('../../server/routes/auth.js');
     const raw = await createToken({ kind: 'convite', partnerId: P.platform.id, email: 'henrique@ec11.com', role: 'partner_admin', ttlMs: 60_000 });
@@ -25,6 +28,7 @@ describe('estúdio EC11', () => {
     await outro.post('/api/auth/signup', { name: 'Beto', company: 'Padaria', email: 'beto@padaria.com', password: 'senhaforte1' });
   });
   after(async () => {
+    todosOsGestores(false);
     await P.stop();
   });
 

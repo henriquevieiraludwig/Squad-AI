@@ -3,6 +3,7 @@
 // Quem não tem o nível pedido numa área recebe 404 em /api/areas/:id/* (o mesmo vale nas rotas de processos e
 // atenção da área). Números do financeiro, em qualquer rota, exigem também a capacidade da matriz (server/escopo.js).
 import { db, json } from '../db.js';
+import { agenteNoMvp } from '../../shared/mvp.js';
 import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
@@ -198,12 +199,12 @@ export function registerAreaRoutes(app) {
     if (!c) return;
     if (!pode(c.esc, c.area.id, 'registros')) return res.status(404).json({ error: 'Área não encontrada.' });
     const users = await db.all('SELECT id, name, role, job_title, area FROM users WHERE org_id = $1 ORDER BY name', [req.user.orgId]);
-    const agents = await db.all('SELECT id, name, area, gestor FROM agents WHERE org_id = $1 ORDER BY name', [req.user.orgId]);
+    const agents = await db.all('SELECT id, name, area, gestor, status FROM agents WHERE org_id = $1 ORDER BY name', [req.user.orgId]);
     res.json({
       area: c.area.id,
       gestores: c.area.gestores,
       people: users.filter((u) => areaIdDe(u.area) === c.area.id).map((u) => ({ id: u.id, name: u.name, role: normalizarPerfil(u.role), jobTitle: u.job_title })),
-      agents: agents.filter((a) => !TRANSVERSAIS.includes(a.gestor) && areasDoAgente(a).includes(c.area.id)).map((a) => ({ id: a.id, name: a.name, gestor: a.gestor })),
+      agents: agents.filter((a) => !TRANSVERSAIS.includes(a.gestor) && agenteNoMvp(a) && a.status !== 'retirado' && areasDoAgente(a).includes(c.area.id)).map((a) => ({ id: a.id, name: a.name, gestor: a.gestor })),
     });
   }));
 

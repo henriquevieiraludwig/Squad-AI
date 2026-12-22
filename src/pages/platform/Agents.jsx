@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react';
 import { PageHead, SearchInput, FilterChips } from './common.jsx';
 import { ehProprietario } from './perfil.js';
 import AgentList from './AgentList.jsx';
+import ImportarSkills from './ImportarSkills.jsx';
 
-export default function Agents({ user, agents, areas, loadError, reloadAgents, openCreate }) {
+export default function Agents({ user, agents, areas, loadError, reloadAgents, openCreate, notify }) {
   const [query, setQuery] = useState('');
+  const [importar, setImportar] = useState(false);
   const [area, setArea] = useState('todas');
 
   const filtered = useMemo(() => {
@@ -25,6 +27,11 @@ export default function Agents({ user, agents, areas, loadError, reloadAgents, o
         title="Gestores"
         lede={proprietario ? 'Estúdio EC11: crie e treine os gestores. O que você muda aqui vale para todos os clientes que têm o gestor.' : 'Gestores de IA liberados pela EC11 para a sua empresa.'}
       >
+        {proprietario && (
+          <button className="btn btn-secondary" onClick={() => setImportar(true)}>
+            Importar skills (.docx)
+          </button>
+        )}
         {proprietario && openCreate && (
           <button className="btn btn-primary" onClick={openCreate}>
             Criar agente
@@ -56,6 +63,16 @@ export default function Agents({ user, agents, areas, loadError, reloadAgents, o
           emptyFiltered={agents?.length > 0}
         />
       </section>
+      {importar && (
+        <ImportarSkills
+          onClose={() => setImportar(false)}
+          onDone={(r) => {
+            setImportar(false);
+            notify?.(`Skills importadas: ${r.criadas} nova(s), ${r.atualizadas} atualizada(s).`);
+            reloadAgents?.();
+          }}
+        />
+      )}
     </>
   );
 }

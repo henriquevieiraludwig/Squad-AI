@@ -5,6 +5,8 @@ import { requireOrg, destroyUserSessions } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { requireStudio, modelos, liberados, definirLiberados, isStudioOrg, studioOrgIds } from '../estudio.js';
+import { separarSkills, gerentesDe, DESTINOS } from '../../domain/importarSkills.js';
+import { garantirGestores } from '../agent/gestoresProntos.js';
 import { CAPACIDADES, PERFIS_CLIENTE, matrizEfetiva, limparMatriz, normalizarPerfil } from '../../shared/permissoes.js';
 
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -31,6 +33,54 @@ function lerSkill(body) {
 }
 
 export function registerEstudioRoutes(app) {
+  // ---------- Importar skills de um documento (.docx) para os três gerentes ----------
+  // Prévia: lista as skills achadas, com a sugestão de gerente. Confirmar: grava (cria ou atualiza pelo nome).
+  app.post('/api/estudio/skills/importar', requireOrg('configurar'), requireStudio, h(async (req, res) => {
+    const nome = clean(req.body?.fileName, 200);
+    if (!/\.docx$/i.test(nome)) return res.status(400).json({ error: 'Envie o documento em .docx.' });
+    const buf = Buffer.from(String(req.body?.data || ''), 'base64');
+    if (!buf.length || buf.length > 10 * 1024 * 1024) return res.status(400).json({ error: 'Arquivo vazio ou maior que 10 MB.' });
+    let texto;
+    try {
+      const mammoth = await import('mammoth');
+      texto = (await (mammoth.default || mammoth).extractRawText({ buffer: buf })).value;
+    } catch {
+      return res.status(400).json({ error: 'Não consegui ler o documento. Confira se é um .docx válido.' });
+    }
+    const skills = separarSkills(texto);
+    if (!skills.length) return res.status(400).json({ error: 'Nenhuma skill encontrada. Cada skill precisa começar com um título como "1. #Nome da skill".' });
+    if (req.body?.previa !== false) {
+      return res.json({ previa: true, skills: skills.map(({ indice, nome, descricao, tamanho, cortada, sugestao }) => ({ indice, nome, descricao, tamanho, cortada, sugestao })) });
+    }
+    const destinos = req.body?.destinos && typeof req.body.destinos === 'object' ? req.body.destinos : {};
+    await garantirGestores(req.user.orgId, req.user.id);
+    const gerentes = new Map((await db.all('SELECT id, name, gestor FROM agents WHERE org_id = $1 AND gestor = ANY($2::text[])', [req.user.orgId, ['financeiro', 'comercial', 'marketing']])).map((a) => [a.gestor, a]));
+    const feito = { criadas: 0, atualizadas: 0, puladas: 0, porGerente: {} };
+    await db.tx(async (t) => {
+      for (const k of skills) {
+        const destino = DESTINOS.includes(destinos[k.indice]) ? destinos[k.indice] : k.sugestao;
+        const alvo = gerentesDe(destino).map((g) => gerentes.get(g)).filter(Boolean);
+        if (!alvo.length) {
+          feito.puladas += 1;
+          continue;
+        }
+        for (const a of alvo) {
+          const ja = await t.get('SELECT id FROM agent_skills WHERE agent_id = $1 AND lower(name) = lower($2)', [a.id, k.nome]);
+          if (ja) {
+            await t.run('UPDATE agent_skills SET description = $2, instructions = $3, version = version + 1, active = true, updated_at = now() WHERE id = $1', [ja.id, k.descricao, k.instrucoes]);
+            feito.atualizadas += 1;
+          } else {
+            await t.run('INSERT INTO agent_skills (org_id, agent_id, name, description, instructions, created_by) VALUES ($1, $2, $3, $4, $5, $6)', [req.user.orgId, a.id, k.nome, k.descricao, k.instrucoes, req.user.id]);
+            feito.criadas += 1;
+          }
+          feito.porGerente[a.name] = (feito.porGerente[a.name] || 0) + 1;
+        }
+      }
+    });
+    await audit({ ...actor(req), action: 'importou skills de um documento', entity: 'agent', after: { arquivo: nome, ...feito } });
+    res.json({ previa: false, ...feito });
+  }));
+
   // ---------- Skills de um gestor (estúdio) ----------
   const gestorDoEstudio = async (req, res) => {
     const a = await db.get('SELECT id, name FROM agents WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
