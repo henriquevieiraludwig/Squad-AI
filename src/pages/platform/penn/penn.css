@@ -1994,3 +1994,99 @@
 .marca-painel p {
   margin: 0;
 }
+
+/* Menus retráteis na barra lateral: o grupo abre e fecha; as telas ficam recuadas embaixo do pai. */
+.side-sections {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.side-grp-row {
+  position: relative;
+}
+.side-parent {
+  padding-right: 40px;
+}
+.side-parent.has-active {
+  color: var(--ink);
+  font-weight: 600;
+}
+.side-grp-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.side-grp-toggle:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+.side-grp-toggle:focus-visible {
+  outline: 2px solid var(--focus, #0b0f14);
+}
+.side-grp-toggle svg {
+  transition: transform 0.15s ease;
+}
+.side-grp.is-open .side-grp-toggle svg {
+  transform: rotate(180deg);
+}
+.side-sub {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0 0 0 30px;
+  display: grid;
+  gap: 1px;
+}
+.side-sub[hidden] {
+  display: none;
+}
+.side-sublink {
+  display: block;
+  padding: 7px 12px;
+  border-radius: var(--r-btn);
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-sublink:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+.side-sublink.active {
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-grp-toggle svg {
+    transition: none;
+  }
+}
+@media (min-width: 901px) {
+  /* Barra recolhida: só o pai, como ícone; a lista e a seta somem. O pai mostra que a tela atual está nele. */
+  .side-collapsed .side-sub,
+  .side-collapsed .side-grp-toggle {
+    display: none;
+  }
+  .side-collapsed .side-parent {
+    padding: 0;
+  }
+  .side-collapsed .side-parent.has-active {
+    background: var(--soft);
+    box-shadow: inset -3px 0 0 var(--accent);
+  }
+}

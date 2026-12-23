@@ -89,6 +89,20 @@ export default function Platform() {
   const [areasErro, setAreasErro] = useState(false);
   const menu = menuFor(user, areasInfo, { erro: areasErro });
   const group = groupOf(menu, location.pathname);
+  // Grupos abertos na barra lateral (menus retráteis). O grupo da tela atual abre sozinho.
+  const [abertos, setAbertos] = useState(() => new Set(readPref('penn-menu-abertos', [])));
+  const alternar = (label) =>
+    setAbertos((s) => {
+      const n = new Set(s);
+      if (n.has(label)) n.delete(label);
+      else n.add(label);
+      savePref('penn-menu-abertos', [...n]);
+      return n;
+    });
+  useEffect(() => {
+    if (group && !abertos.has(group.label)) alternar(group.label);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group?.label]);
   const proprietario = ehProprietario(user);
   const toggleCollapsed = () =>
     setCollapsed((c) => {
@@ -240,9 +254,13 @@ export default function Platform() {
         </div>
         <nav aria-label="Plataforma" className="side-sections">
           <ul className="side-nav">
-            {menu.map((item) => (
-              <SideLink key={item.to} item={item} summary={summary} active={item.tabs ? group === item : item.match ? itemAtivo(item, location.pathname) : undefined} />
-            ))}
+            {menu.map((item) =>
+              item.tabs && item.tabs.length > 1 ? (
+                <SideGroup key={item.label} item={item} summary={summary} ativo={group === item} aberto={abertos.has(item.label)} onAlternar={() => alternar(item.label)} path={location.pathname} />
+              ) : (
+                <SideLink key={item.to} item={item} summary={summary} active={item.tabs ? group === item : item.match ? itemAtivo(item, location.pathname) : undefined} />
+              ),
+            )}
           </ul>
         </nav>
         <div className="side-bottom">
@@ -303,15 +321,6 @@ export default function Platform() {
       <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
 
       <main className="content">
-        {group && group.tabs.length > 1 && (
-          <nav className="subnav" aria-label={group.label}>
-            {group.tabs.map((t) => (
-              <NavLink key={t.to} to={t.to} className={() => `subnav-tab ${inTab(location.pathname, t) ? 'is-active' : ''}`}>
-                {t.label}
-              </NavLink>
-            ))}
-          </nav>
-        )}
         {/* Empresa que entrou pelo site sem assinatura ativa: só a tela de assinatura. */}
         {user.assinatura?.bloqueada && location.pathname !== '/app/conta/assinatura' && <Navigate to="/app/conta/assinatura" replace />}
         <Routes>
@@ -398,6 +407,42 @@ export default function Platform() {
         {toast && <div className={`toast toast-${toast.kind}`}>{toast.text}</div>}
       </div>
     </div>
+  );
+}
+
+// Grupo do menu com telas: o item pai leva à primeira tela; a seta abre e fecha a lista. Com a barra recolhida, só o
+// ícone do pai aparece (a lista some pelo CSS).
+function SideGroup({ item, summary, ativo, aberto, onAlternar, path }) {
+  const Icon = ICONES[item.icon];
+  const id = `side-sub-${item.label.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}`;
+  return (
+    <li className={`side-grp ${aberto ? 'is-open' : ''}`}>
+      <div className="side-grp-row">
+        <NavLink to={item.to} className={() => `side-link side-parent ${ativo ? 'has-active' : ''}`} title={item.label} onClick={() => !aberto && onAlternar()}>
+          <Icon />
+          <span>{item.label}</span>
+          {item.badge === 'pending' && summary?.pending > 0 && (
+            <span className="side-badge tabular" aria-label={`${summary.pending} pendentes`}>
+              {summary.pending}
+            </span>
+          )}
+        </NavLink>
+        <button type="button" className="side-grp-toggle" aria-expanded={aberto} aria-controls={id} aria-label={`${aberto ? 'Fechar' : 'Abrir'} ${item.label}`} onClick={onAlternar}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </div>
+      <ul id={id} className="side-sub" hidden={!aberto}>
+        {item.tabs.map((t) => (
+          <li key={t.to}>
+            <NavLink to={t.to} className={() => `side-sublink ${inTab(path, t) ? 'active' : ''}`} aria-current={inTab(path, t) ? 'page' : undefined}>
+              {t.label}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </li>
   );
 }
 
