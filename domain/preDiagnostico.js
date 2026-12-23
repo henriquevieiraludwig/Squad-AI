@@ -4,7 +4,7 @@
 // (dor e solução); o motor só recomenda um dos dois, com a frase-âncora "você disse que…".
 import { semAcento, raizes, palavrasDaCritica } from './bancoCriticas.js';
 
-export const VERSAO = 'pre-diagnostico-1';
+export const VERSAO = 'pre-diagnostico-2';
 // Áreas do MVP: o motor dá preferência a elas no empate.
 export const AREAS_MVP = ['financeiro', 'comercial', 'marketing'];
 
@@ -139,6 +139,7 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
       assunto: k.c.assunto,
       critica: k.c.critica,
       gravidade: k.gravidade,
+      estrutural: Boolean(k.c.estrutural),
       ancora: k.ancora,
       // Para quem conduz: a próxima pergunta (implicação) e o que a solução traz.
       proximaPergunta: primeiraLinha(k.c.perguntasImplicacao),
@@ -157,23 +158,46 @@ export function primeiraLinha(t) {
   return l ? l.slice(0, 240) : '';
 }
 
-// Recomendação entre PENN (guia, para estruturar a empresa do início) e Diagnóstico Consultivo (dor e solução).
-// Doc 07: dor ampla em empresa estabelecida, ou sem clareza, vai para o consultivo; o resto, para o PENN.
+// Urgência (doc 07, perguntas 4 e 5): a dor tem custo dito em número, ou o dono vê consequência se nada mudar.
+const SEM_URGENCIA = /^(nada|nao sei|nao muda|continua (igual|assim|do mesmo jeito)|fica (igual|como esta)|segue (igual|assim)|tudo igual|vai indo|nenhum)/;
+const CONSEQUENCIA = /fech|quebr|fal[eêi]|perd|pior|demit|divid|emprest|juros|aperta|sufoc|nao (aguent|sobreviv|pag)|sem caixa|vender a empresa|cair|caia|estagn|parar|cansa|esgot|saude|famil/;
+export function urgente(respostas) {
+  if (quantificada(respostas.p4)) return true;
+  const p5 = semAcento(respostas.p5);
+  if (!p5 || SEM_URGENCIA.test(p5)) return false;
+  return CONSEQUENCIA.test(p5);
+}
+
+// Dor de dado ou controle: o ponto cego é estrutural (dados, margem, caixa) ou o dono fala disso nas dores.
+const DOR_DE_DADO = /margem|lucro|custo|caixa|numero|controle|planilha|relatorio|sistema|erp|estoque|preco|fluxo/;
+const ERP_EM_USO = 'ERP implantado e usado';
+
+// Roteamento da oferta (doc 07, seção 7). No máximo uma oferta, sempre ancorada nas palavras do lead.
+//   sem clareza da dor                 -> Diagnóstico Consultivo
+//   dor, mas sem urgência              -> conversa de 30 minutos (apresentação ou café): aprofundar, nada se vende
+//   dor de dado SEM ERP em uso         -> o ERP primeiro, o trilho (conduzido pela EC11 numa conversa)
+//   dor de dado COM ERP em uso         -> assinatura do app (PENN)
+//   dor ampla, empresa estabelecida    -> Diagnóstico Consultivo
+//   dor específica de uma área         -> assinatura do app, com o gerente da área
 export function recomendar(respostas, pontos) {
   const porte = FUNCIONARIOS.indexOf(respostas.funcionarios);
   const setores = new Set(pontos.map((p) => setorChave(p.setor)));
-  const semClareza = pontos.length === 0;
-  const dorAmpla = setores.size >= 3 && porte >= 2;
-  const consultivo = semClareza || dorAmpla;
   const dor = pontos[0]?.ancora?.trecho || String(respostas.p3 || '').slice(0, 140);
-  return {
-    recomendado: consultivo ? 'consultivo' : 'penn',
-    motivo: semClareza
-      ? 'As respostas não apontaram uma dor clara. O Diagnóstico Consultivo investiga a operação com você antes de propor qualquer solução.'
-      : dorAmpla
-        ? `Você disse que "${dor}". As dores aparecem em várias áreas de uma empresa já estruturada: o Diagnóstico Consultivo mostra cada dor com a solução e a ordem de atacar.`
-        : `Você disse que "${dor}". É exatamente o que o PENN organiza: ele guia a empresa, passo a passo, até a gestão ficar estruturada, começando por financeiro, comercial e marketing.`,
-  };
+  const disse = `Você disse que "${dor}".`;
+  const urg = urgente(respostas);
+  const saida = (recomendado, rota, motivo) => ({ recomendado, rota, urgente: urg, motivo });
+  if (pontos.length === 0)
+    return saida('consultivo', 'sem_clareza', 'As respostas não apontaram uma dor clara. O Diagnóstico Consultivo é o método investigativo completo: ele vai achar a dor com você antes de propor qualquer solução.');
+  if (!urg)
+    return saida('conversa', 'sem_urgencia', `${disse} Dá para olhar isso com calma: em 30 minutos, presencial ou num café, a EC11 te mostra o método completo e escuta melhor a dor. Nada se vende nessa conversa.`);
+  const dado = pontos.some((p) => p.estrutural) || DOR_DE_DADO.test(semAcento(respostas.p3));
+  if (dado && respostas.p2 !== ERP_EM_USO)
+    return saida('conversa', 'erp_primeiro', `${disse} Sem dado conectado, nada funciona: o primeiro passo é o ERP, o trilho de onde saem os números. Numa conversa de 30 minutos a EC11 mostra por onde começar.`);
+  if (dado) return saida('penn', 'assinatura', `${disse} Seus números já estão no ERP; falta quem cobre. É exatamente o que o PENN faz: lê os números com fonte e cobra a rotina, passo a passo.`);
+  if (setores.size >= 3 && porte >= 2)
+    return saida('consultivo', 'dor_ampla', `${disse} As dores aparecem em várias áreas de uma empresa já estruturada: o Diagnóstico Consultivo é o método completo que investiga isso a fundo e mostra a ordem de atacar.`);
+  const area = pontos[0]?.setor || 'sua área';
+  return saida('penn', 'agente_area', `${disse} É exatamente o que o gerente de ${area} do PENN resolve, dentro da assinatura, junto com o guia passo a passo da gestão.`);
 }
 
 export function resultado(respostas, criticas) {

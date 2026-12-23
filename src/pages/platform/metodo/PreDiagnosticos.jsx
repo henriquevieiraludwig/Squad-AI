@@ -5,7 +5,8 @@ import { PageHead, ErrorState, LoadingRows, EmptyState, formatDate } from '../co
 import { Pill } from '../penn/ui.jsx';
 import './metodo.css';
 
-const NOME = { penn: 'PENN', consultivo: 'Diagnóstico Consultivo' };
+const NOME = { penn: 'PENN', consultivo: 'Diagnóstico Consultivo', conversa: 'Conversa de 30 minutos' };
+const ROTA = { sem_clareza: 'Sem clareza da dor', sem_urgencia: 'Dor sem urgência', erp_primeiro: 'Dado sem ERP: ERP primeiro', assinatura: 'Dado com ERP: assinatura', dor_ampla: 'Dor ampla', agente_area: 'Dor de uma área', oferta_do_mes: 'Já recebeu oferta no mês' };
 const GRAV = { alta: 'danger', media: 'warn', baixa: 'neutral' };
 const ROTULO = {
   setor: 'Setor',
@@ -47,6 +48,7 @@ export default function PreDiagnosticos() {
           ['Respondidos', m.total, ''],
           ['Escolheram o PENN', m.escolheuPenn, pct(m.escolheuPenn)],
           ['Escolheram o Consultivo', m.escolheuConsultivo, pct(m.escolheuConsultivo)],
+          ['Pediram a conversa', m.escolheuConversa || 0, pct(m.escolheuConversa || 0)],
           ['Sem escolha', m.semEscolha, pct(m.semEscolha)],
           ['Criaram a conta', m.contas, pct(m.contas)],
         ].map(([l, v, p]) => (
@@ -81,6 +83,7 @@ export default function PreDiagnosticos() {
                   </span>
                   <span className="critica-tags">
                     <Pill>Recomendado: {NOME[x.recomendado]}</Pill>
+                    {x.resultado?.rota && <Pill>{ROTA[x.resultado.rota] || x.resultado.rota}</Pill>}
                     {x.escolha ? <Pill tone="ok">Escolheu {NOME[x.escolha]}</Pill> : <Pill tone="warn">Sem escolha</Pill>}
                     {x.cliente && <Pill tone="ok">Conta: {x.cliente}</Pill>}
                   </span>

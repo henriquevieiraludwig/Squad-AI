@@ -97,10 +97,15 @@ export default function PreDiagnostico() {
     setBusy(true);
     setError('');
     try {
-      await api(`/pre-diagnostico/${res.token}/escolha`, {
+      const r = await api(`/pre-diagnostico/${res.token}/escolha`, {
         method: 'POST',
         body: { opcao },
       });
+      if (r.conversa) {
+        setRes((x) => ({ ...x, conversaPedida: true }));
+        setBusy(false);
+        return;
+      }
       navigate(`/criar-conta?pd=${encodeURIComponent(res.token)}&plano=${opcao}`, {
         state: {
           nome: contato.nome,
@@ -303,8 +308,15 @@ function Resultado({ res, busy, onEscolher }) {
         <p>Suas respostas não apontaram um ponto cego claro. Isso não quer dizer que não exista: quer dizer que vale investigar com calma.</p>
       )}
       <p className="pd-motivo">{motivo}</p>
+      {res.conversaPedida ? (
+        <div className="pd-card" role="status">
+          <h2 className="pd-escolha-titulo">Combinado.</h2>
+          <p>A EC11 vai entrar em contato pelo e-mail ou telefone que você deixou para combinar a conversa. Seus pontos cegos ficam guardados: se quiser seguir depois, você não responde de novo.</p>
+        </div>
+      ) : (
+      <>
       <h2 className="pd-escolha-titulo">Como você quer seguir?</h2>
-      <div className="pd-opcoes-finais">
+      <div className={`pd-opcoes-finais ${res.opcoes.length === 3 ? 'pd-tres' : ''}`}>
         {res.opcoes.map((o) => (
           <article key={o.id} className={`pd-oferta ${o.id === recomendado ? 'recomendada' : ''}`}>
             {o.id === recomendado && <span className="pd-selo">Recomendado para você</span>}
@@ -317,11 +329,13 @@ function Resultado({ res, busy, onEscolher }) {
             </ul>
             {o.id === 'penn' && <p className="pd-teste">7 dias grátis. O cartão é pedido no início e a cobrança só começa no 8º dia; cancele antes e não paga nada.</p>}
             <button className={`ss-btn btn ${o.id === recomendado ? 'ss-btn-ink' : 'pd-voltar'}`} disabled={busy} onClick={() => onEscolher(o.id)}>
-              {o.id === 'penn' ? 'Começar os 7 dias do PENN' : 'Quero o Diagnóstico Consultivo'}
+              {o.id === 'penn' ? 'Começar os 7 dias do PENN' : o.id === 'conversa' ? 'Quero a conversa de 30 minutos' : 'Quero o Diagnóstico Consultivo'}
             </button>
           </article>
         ))}
       </div>
+      </>
+      )}
     </div>
   );
 }

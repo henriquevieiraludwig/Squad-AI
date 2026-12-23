@@ -1594,4 +1594,12 @@ export const MIGRATIONS = [
   -- Diagnóstico PENN: capítulo parado por falta de informação (o que falta e quem decide), 23/12/2026.
   ALTER TABLE penn_capitulos ADD COLUMN IF NOT EXISTS parada JSONB;
   `,
+  `
+  -- Pré-diagnóstico segue o doc 07: terceira saída "conversa" (apresentação ou café, sem venda), 23/12/2026.
+  ALTER TABLE pre_diagnosticos DROP CONSTRAINT IF EXISTS pre_diagnosticos_recomendado_check;
+  ALTER TABLE pre_diagnosticos ADD CONSTRAINT pre_diagnosticos_recomendado_check CHECK (recomendado IN ('penn', 'consultivo', 'conversa'));
+  ALTER TABLE pre_diagnosticos DROP CONSTRAINT IF EXISTS pre_diagnosticos_escolha_check;
+  ALTER TABLE pre_diagnosticos ADD CONSTRAINT pre_diagnosticos_escolha_check CHECK (escolha IN ('penn', 'consultivo', 'conversa'));
+  CREATE INDEX IF NOT EXISTS pre_diagnosticos_email ON pre_diagnosticos (org_id, email, criado_em DESC);
+  `,
 ];

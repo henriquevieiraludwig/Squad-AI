@@ -54,12 +54,23 @@ describe('pré-diagnóstico: motor', () => {
     assert.ok(!quantificada('bastante'));
   });
 
-  it('recomenda o PENN com a frase-âncora; sem ponto cego, o Consultivo', () => {
+  it('roteia a oferta como o doc 07: ERP primeiro, assinatura, conversa sem urgência, consultivo sem clareza', () => {
     const r = lerRespostas(RESP);
     const rec = recomendar(r, pontosCegos(r, CRITICAS));
-    assert.equal(rec.recomendado, 'penn');
+    assert.equal(rec.rota, 'erp_primeiro', 'dor de margem controlada em planilha: o ERP é o trilho');
+    assert.equal(rec.recomendado, 'conversa');
     assert.match(rec.motivo, /^Você disse que "/);
+    const comErp = lerRespostas({ ...RESP, p2: 'ERP implantado e usado' });
+    const a = recomendar(comErp, pontosCegos(comErp, CRITICAS));
+    assert.equal(a.recomendado, 'penn');
+    assert.equal(a.rota, 'assinatura');
+    const calma = lerRespostas({ ...RESP, p4: 'não sei dizer', p5: 'Nada, continua igual' });
+    const c = recomendar(calma, pontosCegos(calma, CRITICAS));
+    assert.equal(c.urgente, false);
+    assert.equal(c.rota, 'sem_urgencia');
+    assert.equal(c.recomendado, 'conversa');
     assert.equal(recomendar(r, []).recomendado, 'consultivo');
+    assert.equal(recomendar(r, []).rota, 'sem_clareza');
   });
 
   it('crítica desativada não entra', () => {
@@ -116,23 +127,39 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
   let lead;
   let orgLead;
 
-  it('responde sem login, recebe os pontos cegos e a escolha entre PENN e Consultivo', async () => {
+  it('responde sem login, recebe os pontos cegos e a escolha entre PENN, Consultivo e conversa', async () => {
     const anon = P.client();
     const perguntas = await anon.get('/api/pre-diagnostico/perguntas');
     assert.equal(perguntas.body.perguntas.length, 7);
     assert.equal((await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', respostas: RESP })).status, 400, 'sem aceite');
-    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', aceite: true, respostas: { ...RESP, p2: 'ERP implantado e usado' } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     token = r.body.token;
     assert.ok(r.body.resultado.pontos.some((p) => p.codigo === 'FIN-001'));
     assert.equal(r.body.resultado.recomendado, 'penn');
-    assert.deepEqual(r.body.opcoes.map((o) => o.id), ['penn', 'consultivo']);
+    assert.deepEqual(r.body.opcoes.map((o) => o.id), ['penn', 'consultivo', 'conversa']);
     assert.equal(r.body.resultado.pontos[0].proximaPergunta, undefined, 'o roteiro do consultor não vai para o lead');
     assert.equal((await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'outra' })).status, 400);
     assert.equal((await anon.post('/api/pre-diagnostico/token-falso/escolha', { opcao: 'penn' })).status, 404);
     const e = await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'penn' });
     assert.equal(e.status, 200);
     assert.equal(e.body.cadastro.email, 'lia@rest.com');
+  });
+
+  it('uma oferta por mês: quem volta no mês vê os pontos cegos e só a conversa; a conversa não cria conta', async () => {
+    const anon = P.client();
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.resultado.recomendado, 'conversa');
+    assert.deepEqual(r.body.opcoes.map((o) => o.id), ['conversa']);
+    assert.ok(r.body.resultado.pontos.length > 0);
+    assert.equal((await anon.post(`/api/pre-diagnostico/${r.body.token}/escolha`, { opcao: 'penn' })).status, 409);
+    const c = await anon.post(`/api/pre-diagnostico/${r.body.token}/escolha`, { opcao: 'conversa' });
+    assert.equal(c.status, 200);
+    assert.equal(c.body.conversa, true);
+    assert.equal(c.body.cadastro, undefined);
+    const m = (await dono.get('/api/metodo/pre-diagnosticos')).body.metricas;
+    assert.equal(m.escolheuConversa, 1);
   });
 
   it('cria a conta com o plano: sem cartão, só a tela de assinatura', async () => {
@@ -199,11 +226,11 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
   it('console da EC11: lista e métricas só para o proprietário; a conta criada aparece ligada', async () => {
     const l = await dono.get('/api/metodo/pre-diagnosticos');
     assert.equal(l.status, 200);
-    assert.equal(l.body.metricas.total, 1);
+    assert.equal(l.body.metricas.total, 2, "o primeiro e o que voltou no mês");
     assert.equal(l.body.metricas.escolheuPenn, 1);
     assert.equal(l.body.metricas.contas, 1);
-    assert.equal(l.body.lista[0].cliente, 'Restaurante da Lia');
-    assert.ok(l.body.lista[0].resultado.pontos[0].proximaPergunta !== undefined, 'o roteiro fica com a EC11');
+    assert.equal(l.body.lista.find((x) => x.convertidoEm).cliente, 'Restaurante da Lia');
+    assert.ok(l.body.lista.find((x) => x.convertidoEm).resultado.pontos[0].proximaPergunta !== undefined, 'o roteiro fica com a EC11');
     assert.equal((await lead.get('/api/metodo/pre-diagnosticos')).status, 403);
     // O token já foi usado para criar a conta: não serve de novo.
     assert.equal((await P.client().post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'consultivo' })).status, 404);

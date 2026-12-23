@@ -36,7 +36,16 @@ export const OPCOES = {
       'Plano de ação com responsáveis e prazos',
     ],
   },
+  conversa: {
+    id: 'conversa',
+    nome: 'Conversa de 30 minutos',
+    resumo: 'Apresentação ou café, presencial ou virtual: a EC11 mostra o método completo e escuta melhor a dor. Nada se vende nessa conversa.',
+    itens: ['Sem preço e sem pressão', 'A EC11 entra em contato pelo e-mail ou telefone que você deixou para combinar o dia', 'Seus pontos cegos ficam guardados: você não responde de novo'],
+  },
 };
+// Uma oferta por mês (doc 07, regra 7): quem já recebeu oferta nos últimos 30 dias vê os pontos cegos e, como próximo
+// passo, só a conversa. Nunca a repetição da oferta.
+const DIAS_ENTRE_OFERTAS = 30;
 
 async function estudioDoParceiro(partnerId) {
   return (await db.get('SELECT id FROM organizations WHERE partner_id = $1 AND is_studio ORDER BY id LIMIT 1', [partnerId]))?.id || null;
@@ -70,18 +79,24 @@ export function registerPreDiagnosticoRoutes(app) {
     if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise as respostas destacadas.', fields });
     const criticas = (await db.all('SELECT * FROM metodo_criticas WHERE org_id = $1 AND ativa', [orgId])).map(criticaView);
     const r = resultado(respostas, criticas);
+    const recente = await db.get(
+      `SELECT id FROM pre_diagnosticos WHERE org_id = $1 AND email = $2 AND recomendado <> 'conversa' AND criado_em > now() - make_interval(days => $3) LIMIT 1`,
+      [orgId, email, DIAS_ENTRE_OFERTAS],
+    );
+    if (recente) Object.assign(r, { recomendado: 'conversa', rota: 'oferta_do_mes', motivo: 'Você já recebeu uma proposta da EC11 este mês. Os pontos cegos acima continuam valendo; se quiser aprofundar, a conversa de 30 minutos é o próximo passo.' });
+    const opcoes = recente ? [OPCOES.conversa] : Object.values(OPCOES);
     const token = randomBytes(18).toString('base64url');
     const row = await db.get(
       `INSERT INTO pre_diagnosticos (org_id, token_hash, nome, email, empresa, telefone, respostas, resultado, versao, recomendado, aceite_em)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) RETURNING id`,
       [orgId, hashToken(token), nome, email, empresa, telefone, JSON.stringify(respostas), JSON.stringify(r), r.versao, r.recomendado],
     );
-    await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: 'recebeu um pré-diagnóstico do site', entity: 'pre_diagnostico', entityId: row.id, after: { recomendado: r.recomendado, pontos: r.pontos.map((p) => p.codigo) } });
+    await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: 'recebeu um pré-diagnóstico do site', entity: 'pre_diagnostico', entityId: row.id, after: { recomendado: r.recomendado, rota: r.rota, pontos: r.pontos.map((p) => p.codigo) } });
     // Para o lead: o ponto cego com âncora e gravidade; a pergunta seguinte do roteiro fica com a EC11.
     res.status(201).json({
       token,
       resultado: { pontos: r.pontos.map(({ codigo, setor, critica, gravidade, ancora, beneficio }) => ({ codigo, setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, beneficio })), recomendado: r.recomendado, motivo: r.motivo },
-      opcoes: Object.values(OPCOES),
+      opcoes,
     });
   }));
 
@@ -89,10 +104,14 @@ export function registerPreDiagnosticoRoutes(app) {
   app.post('/api/pre-diagnostico/:token/escolha', h(async (req, res) => {
     if (!rateLimit({ key: `prediag-escolha:${req.ip}`, max: 30, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas. Tente mais tarde.' });
     const opcao = req.body?.opcao;
-    if (!OPCOES[opcao]) return res.status(400).json({ error: 'Escolha o PENN ou o Diagnóstico Consultivo.' });
+    if (!OPCOES[opcao]) return res.status(400).json({ error: 'Escolha o PENN, o Diagnóstico Consultivo ou a conversa.' });
+    const atual = await db.get("SELECT resultado->>'rota' AS rota FROM pre_diagnosticos WHERE token_hash = $1", [hashToken(req.params.token)]);
+    if (atual?.rota === 'oferta_do_mes' && opcao !== 'conversa') return res.status(409).json({ error: 'A EC11 faz uma oferta por mês. Desta vez, o próximo passo é a conversa de 30 minutos.' });
     const row = await db.get('UPDATE pre_diagnosticos SET escolha = $2, escolha_em = now() WHERE token_hash = $1 AND cliente_org_id IS NULL RETURNING id, org_id, nome, email, empresa', [hashToken(req.params.token), opcao]);
     if (!row) return res.status(404).json({ error: 'Pré-diagnóstico não encontrado ou já usado para criar uma conta.' });
     await audit({ orgId: row.org_id, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: `lead escolheu ${OPCOES[opcao].nome}`, entity: 'pre_diagnostico', entityId: row.id });
+    // A conversa não cria conta: o lead fica registrado e a EC11 combina o encontro pelo contato deixado.
+    if (opcao === 'conversa') return res.json({ ok: true, opcao, conversa: true });
     res.json({ ok: true, opcao, cadastro: { nome: row.nome, email: row.email, empresa: row.empresa } });
   }));
 
@@ -107,7 +126,7 @@ export function registerPreDiagnosticoRoutes(app) {
     const n = rows.length;
     const conta = (f) => rows.filter(f).length;
     res.json({
-      metricas: { total: n, escolheuPenn: conta((r) => r.escolha === 'penn'), escolheuConsultivo: conta((r) => r.escolha === 'consultivo'), semEscolha: conta((r) => !r.escolha), contas: conta((r) => r.convertido_em) },
+      metricas: { total: n, escolheuPenn: conta((r) => r.escolha === 'penn'), escolheuConsultivo: conta((r) => r.escolha === 'consultivo'), escolheuConversa: conta((r) => r.escolha === 'conversa'), semEscolha: conta((r) => !r.escolha), contas: conta((r) => r.convertido_em) },
       lista: rows.map((r) => ({ id: r.id, nome: r.nome, email: r.email, empresa: r.empresa, telefone: r.telefone, respostas: r.respostas, resultado: r.resultado, recomendado: r.recomendado, escolha: r.escolha, escolhaEm: r.escolha_em, convertidoEm: r.convertido_em, cliente: r.cliente, criadoEm: r.criado_em })),
     });
   }));

@@ -189,3 +189,9 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   (prefixo do setor + próximo número livre) e não muda na edição. A planilha importada mantém os próprios IDs.
 - Áreas: no MVP só Financeiro, Comercial e Marketing (`shared/mvp.js` `AREAS_MVP`; `PENN_TODAS_AREAS=1` traz todas).
 - Menu lateral: com a logo da empresa, o bloco mostra só a logo.
+- Pré-diagnóstico segue o doc 07 (`domain/preDiagnostico.js` v2, `server/routes/preDiagnostico.js`): roteamento da oferta
+  (sem clareza → Consultivo; dor sem urgência → conversa de 30 minutos; dor de dado sem ERP → ERP primeiro, numa conversa;
+  dor de dado com ERP → assinatura; dor ampla → Consultivo; dor de uma área → assinatura com o gerente da área). Urgência
+  pelas perguntas 4 e 5. Terceira saída "conversa" (sem venda, não cria conta). Uma oferta por mês por e-mail: quem volta vê os
+  pontos cegos e só a conversa (o servidor recusa outra escolha). Console mostra a rota e "Pediram a conversa".
+  Teste: `test/pre-diagnostico.test.js`. A ficha do presencial (seção 12 do doc) ainda não foi construída.
