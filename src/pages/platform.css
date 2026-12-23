@@ -171,7 +171,8 @@
 .content {
   min-width: 0;
   width: 100%;
-  padding: clamp(24px, 4vw, 44px) clamp(16px, 4vw, 48px) 80px;
+  /* Topo enxuto: sem a faixa de título, o conteúdo começa logo abaixo das abas. */
+  padding: clamp(12px, 1.5vw, 20px) clamp(16px, 4vw, 48px) 80px;
 }
 
 .page-head {
@@ -3251,7 +3252,7 @@ select.input-sm {
 
 /* Telas do menu sem a faixa de título e frase: o menu lateral já diz onde se está. O título fica só para leitor de
    tela; os botões da tela continuam, à direita. Telas de detalhe (com "voltar" ou .page-head-manter) mostram o título. */
-.page-head:not(.page-head-manter):not(:has(.back-link)) { justify-content: flex-end; }
+.page-head:not(.page-head-manter):not(:has(.back-link)) { justify-content: flex-end; margin-bottom: 12px; }
 .page-head:not(.page-head-manter):not(:has(.back-link)) .page-head-text {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0;

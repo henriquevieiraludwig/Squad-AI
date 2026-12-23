@@ -197,12 +197,11 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   Teste: `test/pre-diagnostico.test.js`. A ficha do presencial (seção 12 do doc) ainda não foi construída.
 - Ficha do pré-diagnóstico presencial: retirada do sistema a pedido (23/12/2026). Tabela removida por migração;
   os registros de auditoria das ações feitas nela continuam (o log é imutável).
-- Menu lateral: grupos com mais de uma aba viram menus retráteis na barra lateral (filhos recuados, item ativo com o fio
-  dourado); a barra de abas do topo saiu. O grupo da tela atual abre sozinho; os abertos ficam salvos no navegador.
-  Com a barra recolhida aparecem só os ícones dos menus pai.
+- Menu lateral: os grupos retráteis foram desfeitos a pedido (23/12/2026); as abas de cada grupo voltaram ao topo da tela.
 - Modelos do Claude (`shared/modelos.js`): só Haiku e Sonnet, sem Opus. Haiku 5.5 é o padrão (gestores, Comercial IA,
   planejamento, conselhos); Sonnet 5.6 só na análise do diagnóstico PENN. `AGENT_MODEL`, `COMERCIAL_MODEL` e
   `MODELO_ANALISE` aceitam apenas Haiku ou Sonnet; outro valor volta ao padrão. No Haiku o pedido vai sem a troca automática
   de modelo em recusa (ele não tem). Teste: `test/modelos.test.js`.
 - Telas do menu sem a faixa de título e frase (CSS em `src/pages/platform.css`): o título fica só para leitor de tela e os
   botões da tela continuam. Telas de detalhe com "voltar" (ou `PageHead manter`) seguem mostrando o título do item.
+  O topo do conteúdo ficou mais enxuto (menos espaço acima das abas) para a tela render mais.
