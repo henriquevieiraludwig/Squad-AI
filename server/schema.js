@@ -1578,4 +1578,20 @@ export const MIGRATIONS = [
   ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS responsavel_id INT REFERENCES users(id) ON DELETE SET NULL;
   ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS task_id INT REFERENCES tasks(id) ON DELETE SET NULL;
   `,
+  `
+  -- Consultivo segue o método da EC11 (23/12/2026): indicadores pedidos, cinco pilares, parecer, honorários;
+  -- dor com impacto, esforço, evidência (hipótese x achado) e a discordância do dono registrada.
+  ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS kpis JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS pilares JSONB NOT NULL DEFAULT '{}';
+  ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS parecer TEXT NOT NULL DEFAULT '';
+  ALTER TABLE consultivos ADD COLUMN IF NOT EXISTS honorarios JSONB;
+  ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS impacto TEXT NOT NULL DEFAULT 'medio';
+  ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS esforco TEXT NOT NULL DEFAULT 'medio';
+  ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS evidencia TEXT NOT NULL DEFAULT '';
+  ALTER TABLE consultivo_dores ADD COLUMN IF NOT EXISTS discordancia TEXT NOT NULL DEFAULT '';
+  `,
+  `
+  -- Diagnóstico PENN: capítulo parado por falta de informação (o que falta e quem decide), 23/12/2026.
+  ALTER TABLE penn_capitulos ADD COLUMN IF NOT EXISTS parada JSONB;
+  `,
 ];

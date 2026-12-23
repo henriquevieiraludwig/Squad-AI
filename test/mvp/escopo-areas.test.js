@@ -5,7 +5,11 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
 import { AREAS_PENN } from '../../shared/catalogoAreas.js';
-import { todosOsGestores } from '../../shared/mvp.js';
+import { todosOsGestores, todasAsAreas } from '../../shared/mvp.js';
+
+// Este arquivo cobre a arquitetura completa (oito áreas). No MVP a tela Áreas mostra só as três: ver o último teste.
+before(() => todasAsAreas(true));
+after(() => todasAsAreas(false));
 
 const CSV = ['data;conta;centro_custo;valor;descricao', '2026-11-03;3.1;Loja;10.000,00;Vendas', '05/11/2026;4.1;Loja;4.000,00;Mercadoria', '2026-11-10;5.1;Adm;3.000;Aluguel'].join('\n');
 const PERIODO = '2026-11';
@@ -630,5 +634,19 @@ describe('escopo por área: todo gestor pronto tem área (ou é transversal de p
       if (ROTULOS_TRANSVERSAIS.includes(r)) continue;
       assert.ok(areasDoAgente({ area: r }).length > 0, `rótulo ${r}`);
     }
+  });
+});
+
+describe('Áreas do MVP', () => {
+  before(() => todasAsAreas(false));
+  after(() => todasAsAreas(true));
+
+  it('por ora só Financeiro, Comercial e Marketing; as outras não abrem', async () => {
+    const dono = P.client();
+    await dono.post('/api/auth/signup', { name: 'Dono', company: 'Loja MVP', email: 'dono@areas-mvp.com', password: 'senhaforte1' });
+    const r = await dono.get('/api/areas');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.areas.map((a) => a.id).sort(), ['comercial', 'financeiro', 'marketing']);
+    assert.equal((await dono.get('/api/areas/operacoes/bi')).status, 404);
   });
 });

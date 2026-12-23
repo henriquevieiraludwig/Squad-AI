@@ -26,6 +26,7 @@ import {
   lerAnalise,
   relatorio,
   progressoTexto,
+  limparParada,
 } from '../../domain/pennDiagnostico.js';
 
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -74,6 +75,9 @@ function vista(rot, linhas, est) {
         titulo: c.titulo,
         decide: c.decide,
         entrega: c.entrega,
+        enfrentar: c.enfrentar || null,
+        ferramentas: c.ferramentas || null,
+        parada: l?.parada || null,
         contexto: c.contexto,
         perguntas: c.perguntas,
         status: e.status,
@@ -154,7 +158,7 @@ export function registerPennDiagnosticoRoutes(app) {
       return res.status(409).json({ error: `A síntese tem número que não aparece nas suas respostas (${semFonte.join(', ')}). Confira e marque que conferiu, ou tire o número.`, numerosSemFonte: semFonte });
     }
     await db.tx(async (t) => {
-      await t.run("UPDATE penn_capitulos SET status = 'confirmado', sintese = $3, versao = versao + 1, confirmado_por = $4, confirmado_em = now(), atualizado_por = $4, atualizado_em = now() WHERE org_id = $1 AND capitulo = $2", [req.user.orgId, n, sintese, req.user.id]);
+      await t.run("UPDATE penn_capitulos SET status = 'confirmado', parada = NULL, sintese = $3, versao = versao + 1, confirmado_por = $4, confirmado_em = now(), atualizado_por = $4, atualizado_em = now() WHERE org_id = $1 AND capitulo = $2", [req.user.orgId, n, sintese, req.user.id]);
       // O PENN informal sobe junto: a síntese e cada resposta viram fragmentos do capítulo.
       await t.run("DELETE FROM penn_fragments WHERE org_id = $1 AND chapter = $2 AND origin = 'Diagnóstico PENN'", [req.user.orgId, n]);
       const textos = [sintese, ...cap.perguntas.map((q, i) => `${q} ${l.respostas[i]}`)];
@@ -170,6 +174,30 @@ export function registerPennDiagnosticoRoutes(app) {
     const r = await db.get("UPDATE penn_capitulos SET status = 'em_andamento', atualizado_por = $3, atualizado_em = now() WHERE org_id = $1 AND capitulo = $2 AND status = 'confirmado' RETURNING capitulo", [req.user.orgId, n, req.user.id]);
     if (!r) throw new PennError('Só dá para reabrir um capítulo confirmado.', 409);
     await audit({ ...actor(req), action: 'reabriu o capítulo do Diagnóstico PENN', entity: 'penn_diagnostico', entityId: n });
+    res.json({ ok: true });
+  }));
+
+  // O método sabe parar: o dono registra o que falta e quem decide; o capítulo seguinte continua fechado.
+  app.post('/api/penn/diagnostico/:n/parar', requireOrg('planejamento'), soDono, hp(async (req, res) => {
+    const n = numeroDe(req);
+    const linhas = await linhasDa(req.user.orgId);
+    exigirAberto(estado(linhas), n);
+    if (linhas.find((l) => l.capitulo === n)?.status === 'confirmado') throw new PennError('Capítulo confirmado não para: reabra antes.', 409);
+    const p = { ...limparParada(req.body), em: new Date().toISOString() };
+    await db.run(
+      `INSERT INTO penn_capitulos (org_id, capitulo, parada, atualizado_por) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (org_id, capitulo) DO UPDATE SET parada = EXCLUDED.parada, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()`,
+      [req.user.orgId, n, json(p), req.user.id],
+    );
+    await audit({ ...actor(req), action: 'parou o capítulo do Diagnóstico PENN por falta de informação', entity: 'penn_diagnostico', entityId: n, after: p });
+    res.json({ parada: p });
+  }));
+
+  app.post('/api/penn/diagnostico/:n/retomar', requireOrg('planejamento'), soDono, hp(async (req, res) => {
+    const n = numeroDe(req);
+    const r = await db.get('UPDATE penn_capitulos SET parada = NULL, atualizado_por = $3, atualizado_em = now() WHERE org_id = $1 AND capitulo = $2 AND parada IS NOT NULL RETURNING capitulo', [req.user.orgId, n, req.user.id]);
+    if (!r) throw new PennError('Este capítulo não está parado.', 409);
+    await audit({ ...actor(req), action: 'retomou o capítulo do Diagnóstico PENN', entity: 'penn_diagnostico', entityId: n });
     res.json({ ok: true });
   }));
 

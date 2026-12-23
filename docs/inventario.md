@@ -175,3 +175,17 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 ## Stripe: painel de configuração (22/12/2026)
 - `GET /api/platform/stripe` (EC11): chave, modo (teste/produção), webhook, preços, dias de teste, eventos recebidos e o endereço do webhook. Nunca devolve valor de chave ou id de preço (`estadoDaConfiguracao` em `server/billing/stripe.js`).
 - Quadro "Assinatura pelo Stripe" em Clientes; variáveis STRIPE_* no `render.yaml`; passo a passo em `docs/stripe.md`.
+
+## 23/12/2026: Consultivo e PENN seguem os documentos 05 e 06; Nova crítica; Áreas do MVP
+- Consultivo (doc 06, `domain/consultivo.js` v2, `server/routes/consultivo.js`, `Consultivo.jsx`): indicadores a pedir por área
+  ("a empresa não mede" vira achado no relatório); pedido de dado com prazo vira tarefa no ToDo; contrato de confiança na
+  reunião em pé; sinais de processo sem controle nas respostas da entrevista; hipótese x achado (só confirma com evidência);
+  impacto e esforço; descarte exige o motivo do dono (discordância registrada); cinco pilares e parecer; proposta com regras
+  do jogo e honorários (sem valor inventado). Teste: `test/mvp/consultivo.test.js`.
+- Diagnóstico PENN (doc 05): capítulo pode parar por falta de informação (o que falta e quem decide), aparece no relatório e
+  trava o seguinte até retomar; capítulos 1 a 3 mostram o que obrigam a enfrentar e as ferramentas, que entram no confronto da
+  IA; a IA pode apontar a falta em vez de supor. Teste: `test/mvp/penn-diagnostico.test.js`.
+- Banco de Críticas: crítica nova escolhe o setor numa lista pesquisável (`SETORES_ORGANIZACAO`); o ID é gerado no servidor
+  (prefixo do setor + próximo número livre) e não muda na edição. A planilha importada mantém os próprios IDs.
+- Áreas: no MVP só Financeiro, Comercial e Marketing (`shared/mvp.js` `AREAS_MVP`; `PENN_TODAS_AREAS=1` traz todas).
+- Menu lateral: com a logo da empresa, o bloco mostra só a logo.

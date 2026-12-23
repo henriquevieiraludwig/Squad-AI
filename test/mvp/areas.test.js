@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 import { startPlatform } from '../helpers.js';
 import { escopo, pode, indicador } from '../../domain/acesso.js';
 import { AREAS_PENN, AREA_IDS, areaIdDe, areaContratada } from '../../shared/catalogoAreas.js';
+import { todasAsAreas } from '../../shared/mvp.js';
+
+// Arquivo da arquitetura completa: liga as oito áreas (no MVP a tela mostra só Financeiro, Comercial e Marketing).
+before(() => todasAsAreas(true));
+after(() => todasAsAreas(false));
 
 const AFETA = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a.afeta]));
 const base = { afeta: AFETA, todas: AREA_IDS };

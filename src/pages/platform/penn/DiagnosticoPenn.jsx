@@ -82,6 +82,76 @@ export default function DiagnosticoPenn({ notify }) {
   );
 }
 
+// O método sabe parar: sem a informação que o capítulo exige, registra o que falta e quem decide, e espera.
+function Parada({ cap, podeConfirmar, sugestao, notify, reload }) {
+  const [aberto, setAberto] = useState(false);
+  const [f, setF] = useState({ falta: sugestao?.falta || '', quem: sugestao?.quem || '' });
+  const [busy, setBusy] = useState(false);
+  async function enviar(path, body, msg) {
+    setBusy(true);
+    try {
+      await api(`/penn/diagnostico/${cap.n}/${path}`, { method: 'POST', body });
+      notify(msg);
+      setAberto(false);
+      await reload();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+    setBusy(false);
+  }
+  if (cap.parada) {
+    return (
+      <div className="form-alert" style={{ display: 'grid', gap: 6 }}>
+        <b>Capítulo parado por falta de informação.</b>
+        <span>O que falta: {cap.parada.falta}</span>
+        <span>Quem precisa decidir: {cap.parada.quem}</span>
+        <span className="muted small">O PENN não avança com lacuna: aponta o que falta e espera. Um plano que avança sem informação é ficção.</span>
+        {podeConfirmar && (
+          <div>
+            <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => enviar('retomar', {}, `Capítulo ${cap.n} retomado.`)}>
+              A informação chegou: retomar
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (!podeConfirmar) return null;
+  return (
+    <div>
+      {sugestao && !aberto && (
+        <p className="form-alert" style={{ margin: '0 0 8px' }}>
+          A análise apontou que falta informação: {sugestao.falta}
+        </p>
+      )}
+      {aberto ? (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div className="field">
+            <label htmlFor={`par-f-${cap.n}`}>O que falta para fechar o capítulo</label>
+            <input id={`par-f-${cap.n}`} className="input" value={f.falta} onChange={(e) => setF({ ...f, falta: e.target.value })} maxLength={800} placeholder="Ex.: o preço final de cada plano e a meta de margem" />
+          </div>
+          <div className="field">
+            <label htmlFor={`par-q-${cap.n}`}>Quem precisa decidir ou trazer</label>
+            <input id={`par-q-${cap.n}`} className="input" value={f.quem} onChange={(e) => setF({ ...f, quem: e.target.value })} maxLength={200} placeholder="Ex.: os sócios" />
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-secondary btn-sm" disabled={busy || f.falta.trim().length < 5 || f.quem.trim().length < 2} onClick={() => enviar('parar', f, `Capítulo ${cap.n} parado até a informação chegar.`)}>
+              Parar o capítulo
+            </button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setAberto(false)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="btn btn-ghost btn-sm" onClick={() => setAberto(true)}>
+          Falta informação para fechar este capítulo
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Capitulo({ cap, ciclo, podeConfirmar, notify, reload, onAvancar }) {
   const total = cap.perguntas.length;
   const primeiraVazia = cap.perguntas.findIndex((_, i) => !cap.respostas[i]);
@@ -154,8 +224,15 @@ function Capitulo({ cap, ciclo, podeConfirmar, notify, reload, onAvancar }) {
         <p>
           <b>O que se entrega:</b> {cap.entrega}
         </p>
+        {cap.enfrentar && (
+          <p>
+            <b>O que este capítulo obriga a enfrentar:</b> {cap.enfrentar}
+          </p>
+        )}
+        {cap.ferramentas && <p className="muted small">Ferramentas: {cap.ferramentas}</p>}
         <p>{cap.contexto}</p>
       </div>
+      {cap.status !== 'confirmado' && <Parada cap={cap} podeConfirmar={podeConfirmar} sugestao={analise?.parar} notify={notify} reload={reload} />}
 
       {cap.status === 'confirmado' ? (
         <>

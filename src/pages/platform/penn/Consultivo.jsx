@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../../api.js';
 import { PageHead, ErrorState, LoadingRows } from '../common.jsx';
 import { Pill } from './ui.jsx';
+import { sinaisNoTexto } from '../../../../domain/consultivo.js';
 import '../metodo/metodo.css';
 
 // Endereço do diagnóstico: o da própria empresa, ou o do cliente quando o consultor da EC11 conduz.
@@ -176,7 +177,9 @@ function Coleta({ d, notify, reload, ir }) {
           </>
         )}
       </p>
-      <Campo id="cc-notas" label="Que documentos e relatórios foram reunidos?" value={notas} onChange={setNotas} ajuda="Ex.: extratos dos últimos 3 meses, relatório de vendas do ERP, planilha de custos." />
+      <Campo id="cc-notas" label="Que documentos e relatórios foram reunidos?" value={notas} onChange={setNotas} ajuda="Balancetes, DRE, fluxo de caixa, vendas, mix de clientes e de produtos. Peça os dados mais recentes e, se der, os últimos 12 meses." />
+      <Indicadores d={d} notify={notify} reload={reload} />
+      <Pedido d={d} notify={notify} reload={reload} />
       <div className="penn-dx-nav">
         <button className="btn btn-secondary" disabled={busy} onClick={() => salvar('/consultivo/coleta', { concluida: false, notas }, 'Notas salvas.')}>
           Salvar
@@ -189,6 +192,84 @@ function Coleta({ d, notify, reload, ir }) {
   );
 }
 
+// Lista de indicadores a pedir: é ela que transforma a dor em reais. "A empresa não mede" vai para o relatório.
+function Indicadores({ d, notify, reload }) {
+  const [k, setK] = useState(d.kpis || {});
+  const [busy, salvar] = useSalvar(notify, reload);
+  const set = (id, status) => setK((x) => ({ ...x, [id]: { ...(x[id] || {}), status } }));
+  return (
+    <fieldset className="cons-bloco">
+      <legend>Indicadores a pedir</legend>
+      <p className="muted small" style={{ margin: 0 }}>Marque o que chegou. Se a empresa não mede, isso já é um achado e entra no relatório.</p>
+      {d.metodo.kpis.map((g) => (
+        <div key={g.area} style={{ display: 'grid', gap: 6 }}>
+          <b className="small">{g.titulo}</b>
+          {g.itens.map((i) => (
+            <div key={i.id} className="cons-kpi">
+              <span>{i.titulo}</span>
+              <select className="input" aria-label={i.titulo} value={k[i.id]?.status || ''} onChange={(e) => set(i.id, e.target.value)}>
+                <option value="">Não pedido</option>
+                {Object.entries(d.metodo.kpiStatus).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      ))}
+      <div>
+        <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => salvar('/consultivo/kpis', { kpis: Object.fromEntries(Object.entries(k).filter(([, v]) => v.status)) }, 'Indicadores salvos.')}>
+          Salvar indicadores
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+// Regra de ouro: todo pedido sai na hora, para a pessoa, com prazo combinado. Vira tarefa no ToDo dela.
+function Pedido({ d, notify, reload }) {
+  const [f, setF] = useState({ texto: '', responsavelId: '', prazo: '' });
+  const [busy, salvar] = useSalvar(notify, reload);
+  return (
+    <fieldset className="cons-bloco">
+      <legend>Pedir um dado, com prazo</legend>
+      <p className="muted small" style={{ margin: 0 }}>O pedido vira tarefa no ToDo da pessoa, com lembrete e escalonamento ao dono se atrasar.</p>
+      <div className="cons-grade">
+        <div className="field cons-larga">
+          <label htmlFor="ped-txt">O que está sendo pedido</label>
+          <input id="ped-txt" className="input" value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} maxLength={300} placeholder="Ex.: DRE dos últimos 12 meses" />
+        </div>
+        <div className="field">
+          <label htmlFor="ped-quem">Quem envia</label>
+          <select id="ped-quem" className="input" value={f.responsavelId} onChange={(e) => setF({ ...f, responsavelId: e.target.value })}>
+            <option value="">Escolha na equipe</option>
+            {(d.equipe || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="ped-prazo">Prazo combinado</label>
+          <input id="ped-prazo" type="date" className="input" value={f.prazo} onChange={(e) => setF({ ...f, prazo: e.target.value })} />
+        </div>
+      </div>
+      <div>
+        <button
+          className="btn btn-secondary btn-sm"
+          disabled={busy || f.texto.trim().length < 5 || !f.responsavelId || !f.prazo}
+          onClick={async () => (await salvar('/consultivo/pedidos', { ...f, responsavelId: Number(f.responsavelId) }, 'Pedido enviado: virou tarefa no ToDo.', 'POST')) && setF({ texto: '', responsavelId: '', prazo: '' })}
+        >
+          Enviar pedido
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
 function EmPe({ d, notify, reload, ir }) {
   const [notas, setNotas] = useState(d.emPe?.notas || '');
   const [motivo, setMotivo] = useState(d.emPe?.motivo || '');
@@ -196,8 +277,9 @@ function EmPe({ d, notify, reload, ir }) {
   return (
     <section className="panel penn-dx">
       <h2 style={{ margin: 0 }}>3. Reunião em pé</h2>
-      <p className="muted">Quinze minutos com a equipe, de pé, para ouvir quem faz o dia a dia: o que atrapalha, o que se repete, o que ninguém resolve.</p>
-      <Campo id="ce-notas" label="O que a equipe disse?" value={notas} onChange={setNotas} rows={5} />
+      <p className="muted">De 5 a 15 minutos, de pé, com o dono presente e os líderes que serão entrevistados. O dono avisa a equipe antes. Comunique a contratação, o método e o contrato de confiança:</p>
+      <blockquote className="cons-contrato">{d.metodo.contrato}</blockquote>
+      <Campo id="ce-notas" label="Como foi? Quem participou e o que a equipe disse?" value={notas} onChange={setNotas} rows={5} />
       <div className="penn-dx-nav">
         <button className="btn btn-primary" disabled={busy || notas.trim().length < 5} onClick={async () => (await salvar('/consultivo/em-pe', { notas }, 'Reunião em pé salva.')) && ir(4)}>
           Salvar e seguir
@@ -224,7 +306,7 @@ function Entrevistas({ d, notify, reload, ir }) {
     <section className="panel penn-dx">
       <h2 style={{ margin: 0 }}>4. Entrevistas investigativas</h2>
       <p className="muted">
-        Uma entrevista por setor, em quatro blocos: situação, desafios, implicações e visão de solução. Executivo, Financeiro, Comercial e Marketing são obrigatórios; os outros setores, se fizerem sentido para a empresa.
+        O roteiro é guia, não formulário. Ouça a resposta até o fim, registre a frase literal, peça o exemplo da última vez e quantifique na hora; só depois volte ao roteiro. Quando a pessoa começar a se defender, pare de insistir. Executivo, Financeiro, Comercial e Marketing são obrigatórios; os outros setores, se fizerem sentido para a empresa.
         {faltam.length ? ` Faltam: ${faltam.join(', ')}.` : ' Os obrigatórios estão feitos.'}
       </p>
       <div className="cons-setores">
@@ -258,7 +340,14 @@ function Entrevista({ s, blocos, notify, reload, onFim }) {
           <fieldset key={b.id} className="cons-bloco">
             <legend>{b.titulo}</legend>
             {qs.map((q) => (
-              <Campo key={q.chave} id={`q-${s.id}-${q.chave}`} label={q.texto} value={resp[q.chave] || ''} onChange={(v) => setResp((r) => ({ ...r, [q.chave]: v }))} rows={2} />
+              <div key={q.chave} style={{ display: 'grid', gap: 4 }}>
+                <Campo id={`q-${s.id}-${q.chave}`} label={q.texto} value={resp[q.chave] || ''} onChange={(v) => setResp((r) => ({ ...r, [q.chave]: v }))} rows={2} />
+                {sinaisNoTexto(resp[q.chave]).map((x) => (
+                  <span key={x.sinal} className="cons-sinal">
+                    <b>{x.sinal}:</b> {x.dica}
+                  </span>
+                ))}
+              </div>
             ))}
           </fieldset>
         );
@@ -331,7 +420,7 @@ function Matriz({ d, notify, reload, ir }) {
     <section className="panel penn-dx">
       <h2 style={{ margin: 0 }}>6. Matriz de Dores</h2>
       <p className="muted">
-        Revise item a item: ajuste a implicação, a urgência (1 a 5) e a solução, e confirme ou descarte. {pend ? `Faltam ${pend} para revisar.` : 'Todas revisadas.'}
+        Dor por dor, nunca a matriz inteira de uma vez: ajuste a implicação (com a base do número), a urgência, o impacto e o esforço, e peça ao dono que concorde ou corrija. Fale do processo, não da pessoa. A crítica do banco sem evidência é hipótese e não pode ser confirmada. {pend ? `Faltam ${pend} para revisar.` : 'Todas revisadas.'}
         {!d.podeRevisar && ' Só o dono confirma ou descarta.'}
       </p>
       {d.dores.map((x) => (
@@ -362,18 +451,26 @@ function DorItem({ dor, setores, equipe, podeRevisar, novo, notify, reload, onFi
   const [busy, salvar] = useSalvar(notify, reload);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const [st, tom] = ST_DOR[dor.status];
-  const corpo = { setor: f.setor, dor: f.dor, implicacao: f.implicacao, urgencia: Number(f.urgencia), solucao: f.solucao, gerente: f.gerente, responsavelId: f.responsavelId ? Number(f.responsavelId) : null, prazo: f.prazo || null };
+  const corpo = { setor: f.setor, dor: f.dor, implicacao: f.implicacao, urgencia: Number(f.urgencia), solucao: f.solucao, gerente: f.gerente, responsavelId: f.responsavelId ? Number(f.responsavelId) : null, prazo: f.prazo || null, impacto: f.impacto || 'medio', esforco: f.esforco || 'medio', evidencia: f.evidencia || '' };
+  const [motivo, setMotivo] = useState('');
+  const achado = Boolean(dor.ancora || (f.evidencia || '').trim().length >= 5);
   const id = dor.id || 'novo';
   return (
     <article className={`cons-dor s-${dor.status}`}>
       <div className="penn-dx-cab">
         {!novo && <Pill tone={tom}>{st}</Pill>}
         {dor.codigo && <span className="muted small">Crítica {dor.codigo}</span>}
+        {!novo && <Pill tone={achado ? 'ok' : 'warn'}>{achado ? 'Achado' : 'Hipótese'}</Pill>}
         {dor.tarefaId && <Pill tone="ok">No ToDo</Pill>}
       </div>
       {dor.ancora && (
         <p className="muted small" style={{ margin: 0 }}>
           De onde saiu: “{dor.ancora.trecho}” ({dor.ancora.sobre})
+        </p>
+      )}
+      {dor.status === 'descartada' && dor.discordancia && (
+        <p className="muted small" style={{ margin: 0 }}>
+          Discordância registrada: {dor.discordancia}
         </p>
       )}
       <div className="cons-grade">
@@ -432,6 +529,28 @@ function DorItem({ dor, setores, equipe, podeRevisar, novo, notify, reload, onFi
           </select>
         </div>
         <div className="field">
+          <label htmlFor={`d-imp2-${id}`}>Impacto</label>
+          <select id={`d-imp2-${id}`} className="input" value={f.impacto || 'medio'} onChange={set('impacto')}>
+            <option value="alto">Alto</option>
+            <option value="medio">Médio</option>
+            <option value="baixo">Baixo</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={`d-esf-${id}`}>Esforço</label>
+          <select id={`d-esf-${id}`} className="input" value={f.esforco || 'medio'} onChange={set('esforco')}>
+            <option value="alto">Alto</option>
+            <option value="medio">Médio</option>
+            <option value="baixo">Baixo</option>
+          </select>
+        </div>
+        {!dor.ancora && (
+          <div className="field cons-larga">
+            <label htmlFor={`d-evi-${id}`}>Evidência</label>
+            <input id={`d-evi-${id}`} className="input" value={f.evidencia || ''} onChange={set('evidencia')} maxLength={600} placeholder="O dado do ERP, o relatório ou o documento que confirma. Sem isso, a dor é hipótese." />
+          </div>
+        )}
+        <div className="field">
           <label htmlFor={`d-pra-${id}`}>Prazo</label>
           <input id={`d-pra-${id}`} type="date" className="input" value={f.prazo || ''} onChange={set('prazo')} />
         </div>
@@ -454,7 +573,8 @@ function DorItem({ dor, setores, equipe, podeRevisar, novo, notify, reload, onFi
             {podeRevisar && dor.status !== 'confirmada' && (
               <button
                 className="btn btn-primary btn-sm"
-                disabled={busy}
+                disabled={busy || !achado}
+                title={achado ? undefined : 'Escreva a evidência antes de confirmar'}
                 onClick={async () => {
                   if (await salvar(`/consultivo/dores/${dor.id}`, corpo, null)) await salvar(`/consultivo/dores/${dor.id}/revisar`, { status: 'confirmada' }, 'Dor confirmada.', 'POST');
                 }}
@@ -463,9 +583,12 @@ function DorItem({ dor, setores, equipe, podeRevisar, novo, notify, reload, onFi
               </button>
             )}
             {podeRevisar && dor.status !== 'descartada' && (
-              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => salvar(`/consultivo/dores/${dor.id}/revisar`, { status: 'descartada' }, 'Dor descartada.', 'POST')}>
-                Descartar
-              </button>
+              <>
+                <input className="input" style={{ maxWidth: 260 }} aria-label="Por que o dono discorda" placeholder="Por que discorda? (fica registrado)" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={600} />
+                <button className="btn btn-ghost btn-sm" disabled={busy || motivo.trim().length < 5} onClick={() => salvar(`/consultivo/dores/${dor.id}/revisar`, { status: 'descartada', motivo }, 'Discordância registrada.', 'POST')}>
+                  Descartar
+                </button>
+              </>
             )}
             {podeRevisar && dor.status !== 'pendente' && (
               <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => salvar(`/consultivo/dores/${dor.id}/revisar`, { status: 'pendente' }, 'Dor voltou para revisão.', 'POST')}>
@@ -482,6 +605,7 @@ function DorItem({ dor, setores, equipe, podeRevisar, novo, notify, reload, onFi
 function Proposta({ d, notify, reload }) {
   const base = useContext(Base);
   const [p, setP] = useState(null);
+  const [versao, setVersao] = useState(0);
   const [busy, setBusy] = useState(false);
   const [faltam, setFaltam] = useState([]);
   const semTarefa = d.dores.filter((x) => x.status === 'confirmada' && !x.tarefaId).length;
@@ -501,7 +625,7 @@ function Proposta({ d, notify, reload }) {
     api(`${base}/proposta`)
       .then(setP)
       .catch((err) => notify(err.message, 'error'));
-  }, [base, notify]);
+  }, [base, notify, versao]);
   if (!p) return <LoadingRows rows={3} />;
   function baixar() {
     const url = URL.createObjectURL(new Blob([p.markdown], { type: 'text/markdown;charset=utf-8' }));
@@ -514,6 +638,8 @@ function Proposta({ d, notify, reload }) {
   return (
     <section className="panel penn-dx">
       <h2 style={{ margin: 0 }}>7. Proposta e plano de ação</h2>
+      <Pilares d={d} notify={notify} reload={async () => (await reload(), setVersao((v) => v + 1))} />
+      <Honorarios d={d} notify={notify} reload={async () => (await reload(), setVersao((v) => v + 1))} />
       {p.falta && <p className="form-alert">{p.falta}</p>}
       <pre className="doc-preview">{p.markdown}</pre>
       <div className="penn-dx-nav">
@@ -537,5 +663,74 @@ function Proposta({ d, notify, reload }) {
         </ul>
       )}
     </section>
+  );
+}
+
+// Os cinco pilares da excelência em gestão (1 a 5) e o parecer resumido.
+function Pilares({ d, notify, reload }) {
+  const [p, setP] = useState(() => Object.fromEntries(d.metodo.pilares.map((x) => [x.id, { nota: d.pilares?.[x.id]?.nota || '', achado: d.pilares?.[x.id]?.achado || '' }])));
+  const [parecer, setParecer] = useState(d.parecer || '');
+  const [busy, salvar] = useSalvar(notify, reload);
+  const set = (id, k, v) => setP((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
+  return (
+    <fieldset className="cons-bloco">
+      <legend>Excelência em gestão: os cinco pilares</legend>
+      {d.metodo.pilares.map((x) => (
+        <div key={x.id} className="cons-grade">
+          <div className="field">
+            <label htmlFor={`pil-${x.id}`}>{x.titulo} (1 a 5)</label>
+            <select id={`pil-${x.id}`} className="input" value={p[x.id].nota} onChange={(e) => set(x.id, 'nota', Number(e.target.value) || '')}>
+              <option value="">—</option>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field cons-larga">
+            <label htmlFor={`pila-${x.id}`}>{x.pergunta} O que encontramos?</label>
+            <input id={`pila-${x.id}`} className="input" value={p[x.id].achado} onChange={(e) => set(x.id, 'achado', e.target.value)} maxLength={800} />
+          </div>
+        </div>
+      ))}
+      <Campo id="pil-parecer" label="Parecer resumido: o potencial, o que precisa ser dito e as frentes de ação" value={parecer} onChange={setParecer} rows={4} />
+      <div>
+        <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => salvar('/consultivo/pilares', { pilares: p, parecer }, 'Pilares e parecer salvos.')}>
+          Salvar pilares e parecer
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+// Proposta: prazo, investimento, pagamento, despesas, carga horária, facilitador e validade.
+function Honorarios({ d, notify, reload }) {
+  const [h, setH] = useState(d.honorarios || {});
+  const [busy, salvar] = useSalvar(notify, reload);
+  const campo = (k, label, ph) => (
+    <div className="field">
+      <label htmlFor={`hon-${k}`}>{label}</label>
+      <input id={`hon-${k}`} className="input" value={h[k] ?? ''} onChange={(e) => setH({ ...h, [k]: e.target.value })} placeholder={ph} />
+    </div>
+  );
+  return (
+    <fieldset className="cons-bloco">
+      <legend>Proposta</legend>
+      <div className="cons-grade">
+        {campo('prazo', 'Prazo do projeto', 'Ex.: 4 semanas')}
+        {campo('investimento', 'Investimento', 'Valor definido pela EC11')}
+        {campo('pagamento', 'Forma de pagamento')}
+        {campo('despesas', 'Despesas', 'Ex.: deslocamento e refeição')}
+        {campo('cargaHoraria', 'Carga horária')}
+        {campo('facilitador', 'Facilitador na empresa', 'Quem ajuda a reunir as informações')}
+        {campo('validadeDias', 'Validade (dias)')}
+      </div>
+      <div>
+        <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => salvar('/consultivo/honorarios', { ...h, validadeDias: Number(h.validadeDias) || 30 }, 'Proposta salva.')}>
+          Salvar proposta
+        </button>
+      </div>
+    </fieldset>
   );
 }

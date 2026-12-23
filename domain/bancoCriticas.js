@@ -40,6 +40,58 @@ export const semAcento = (s) =>
 const ESTRUTURAL = /caixa|margem|lucro|rentabil|preco|precifica|custo|endivid|capital de giro|erp|sistema|planilha|dado|informac|indicador|relatorio|conciliac|budget|orcament|projec|estoque/;
 export const sugerirEstrutural = (c) => ESTRUTURAL.test(semAcento(`${c.setor} ${c.assunto} ${c.critica}`));
 
+// Setores possíveis de uma organização, com o prefixo do ID da crítica. Na crítica nova o setor sai desta lista
+// e o ID é gerado pelo servidor: prefixo do setor mais o próximo número livre (ex.: FIN-017).
+export const SETORES_ORGANIZACAO = [
+  ['Executivo e diretoria', 'EXE'],
+  ['Estratégia e planejamento', 'PLA'],
+  ['Gestão e liderança', 'GES'],
+  ['Administrativo', 'ADM'],
+  ['Financeiro', 'FIN'],
+  ['Contabilidade e fiscal', 'CTB'],
+  ['Jurídico', 'JUR'],
+  ['Comercial', 'COM'],
+  ['Marketing', 'MKT'],
+  ['Atendimento ao cliente', 'ATD'],
+  ['Pós-venda e sucesso do cliente', 'POS'],
+  ['Produção', 'PRD'],
+  ['Operações', 'OPE'],
+  ['Logística', 'LOG'],
+  ['Estoque', 'ETQ'],
+  ['Compras e suprimentos', 'CPR'],
+  ['Qualidade', 'QUA'],
+  ['Inovação e P&D', 'PED'],
+  ['Engenharia', 'ENG'],
+  ['Manutenção', 'MAN'],
+  ['Recursos humanos', 'RH'],
+  ['Segurança do trabalho', 'SST'],
+  ['Tecnologia da informação', 'TI'],
+  ['Dados e indicadores', 'DAD'],
+  ['Projetos', 'PRJ'],
+  ['Expansão e novos negócios', 'EXP'],
+  ['Sustentabilidade (ESG)', 'ESG'],
+].map(([nome, prefixo]) => ({ nome, prefixo }));
+
+export const setorDaLista = (nome) => SETORES_ORGANIZACAO.find((x) => semAcento(x.nome) === semAcento(nome)) || null;
+
+// Próximo ID livre do setor: o maior número já usado com esse prefixo, mais um. Mantém a largura que o banco já
+// usa para o prefixo (FIN-07 segue FIN-08); sem nenhum, usa três dígitos (FIN-001).
+export function proximoCodigo(prefixo, codigos = []) {
+  const re = new RegExp(`^${prefixo}-(\\d+)$`);
+  let max = 0;
+  let largura = 3;
+  for (const c of codigos) {
+    const m = re.exec(String(c || '').toUpperCase());
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (n >= max) {
+      max = n;
+      largura = m[1].length;
+    }
+  }
+  return `${prefixo}-${String(max + 1).padStart(largura, '0')}`;
+}
+
 // Limpa e valida uma crítica (criação, edição ou linha importada).
 export function limparCritica(entrada = {}) {
   const c = {};

@@ -35,6 +35,15 @@ export let GESTORES_MVP = FASE1_LIGADA || env.PENN_TODOS_GESTORES === '1' ? null
 export function todosOsGestores(ligar = true) {
   GESTORES_MVP = ligar ? null : ['financeiro', 'comercial', 'marketing'];
 }
+// Áreas do MVP (23/12/2026, pedido dos sócios): por ora só Financeiro, Comercial e Marketing na tela Áreas.
+// As demais (Operações, Pessoas, Estoque, Fiscal, Jurídico) saem da lista; o código e os dados continuam.
+// PENN_TODAS_AREAS=1 (servidor) ou a Fase 1 ligada trazem todas de volta.
+export let AREAS_MVP = FASE1_LIGADA || env.PENN_TODAS_AREAS === '1' ? null : ['financeiro', 'comercial', 'marketing'];
+export const areaNoMvp = (id) => !AREAS_MVP || AREAS_MVP.includes(id);
+// Só para testes da arquitetura completa (as demais áreas continuam no código).
+export function todasAsAreas(ligar = true) {
+  AREAS_MVP = ligar ? null : ['financeiro', 'comercial', 'marketing'];
+}
 export const AREA_DO_GESTOR_MVP = { financeiro: 'financeiro', comercial: 'comercial', marketing: 'marketing' };
 export function agenteNoMvp(agent) {
   if (!GESTORES_MVP || !agent) return true;

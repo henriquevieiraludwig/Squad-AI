@@ -1757,6 +1757,11 @@
 .portal-id.is-ec11 {
   border-left-color: var(--accent);
 }
+/* Com a logo da empresa, só a logo: sem filete e sem recuo. */
+.portal-id.has-logo {
+  padding-left: 0;
+  border-left: 0;
+}
 .portal-kicker {
   font-size: 0.68rem;
   font-weight: 600;

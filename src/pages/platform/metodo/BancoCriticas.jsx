@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fileToBase64 } from '../../../api.js';
 import { PageHead, SearchInput, FilterChips, ErrorState, LoadingRows, EmptyState, formatDate } from '../common.jsx';
 import { Pill } from '../penn/ui.jsx';
+import { proximoCodigo, semAcento } from '../../../../domain/bancoCriticas.js';
 import './metodo.css';
 
 const VAZIA = { codigo: '', setor: '', assunto: '', critica: '', sintomas: '', perguntasProblema: '', implicacoes: '', perguntasImplicacao: '', beneficios: '', perguntasNecessidade: '', metricas: '', solucoes: '', palavrasChave: '', estrutural: false };
@@ -136,6 +137,8 @@ export default function BancoCriticas({ notify }) {
         <EditarDialog
           critica={editar}
           campos={d.campos}
+          setores={d.setores || []}
+          codigos={d.criticas.map((c) => c.codigo)}
           onClose={() => setEditar(null)}
           onSaved={(c) => {
             setEditar(null);
@@ -158,7 +161,70 @@ export default function BancoCriticas({ notify }) {
   );
 }
 
-function EditarDialog({ critica, campos, onClose, onSaved }) {
+// Setor: lista pesquisável com os setores de uma organização. Digitar filtra; Enter ou clique escolhe.
+function SetorCombo({ setores, value, onChange }) {
+  const [q, setQ] = useState(value || '');
+  const [aberto, setAberto] = useState(false);
+  const [ativo, setAtivo] = useState(0);
+  const t = semAcento(q);
+  const lista = setores.filter((x) => !t || semAcento(`${x.nome} ${x.prefixo}`).includes(t) || q === value);
+  const escolher = (x) => {
+    onChange(x.nome);
+    setQ(x.nome);
+    setAberto(false);
+  };
+  return (
+    <div className="setor-combo">
+      <input
+        className="input"
+        role="combobox"
+        aria-expanded={aberto}
+        aria-controls="setor-lista"
+        aria-autocomplete="list"
+        aria-activedescendant={aberto && lista[ativo] ? `setor-op-${lista[ativo].prefixo}` : undefined}
+        value={q}
+        placeholder="Busque o setor"
+        onFocus={() => setAberto(true)}
+        onBlur={() => setTimeout(() => {
+          setAberto(false);
+          setQ(value || '');
+        }, 120)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setAberto(true);
+          setAtivo(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') (e.preventDefault(), setAberto(true), setAtivo((i) => Math.min(i + 1, lista.length - 1)));
+          else if (e.key === 'ArrowUp') (e.preventDefault(), setAtivo((i) => Math.max(i - 1, 0)));
+          else if (e.key === 'Enter' && aberto && lista[ativo]) (e.preventDefault(), escolher(lista[ativo]));
+          else if (e.key === 'Escape' && aberto) (e.preventDefault(), e.stopPropagation(), setAberto(false));
+        }}
+      />
+      {aberto && (
+        <ul id="setor-lista" role="listbox" className="setor-lista">
+          {lista.length === 0 && <li className="muted small setor-vazio">Nenhum setor com esse nome.</li>}
+          {lista.map((x, i) => (
+            <li
+              key={x.prefixo}
+              id={`setor-op-${x.prefixo}`}
+              role="option"
+              aria-selected={x.nome === value}
+              className={i === ativo ? 'is-ativo' : ''}
+              onMouseDown={(e) => (e.preventDefault(), escolher(x))}
+              onMouseEnter={() => setAtivo(i)}
+            >
+              <span>{x.nome}</span>
+              <span className="critica-cod">{x.prefixo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function EditarDialog({ critica, campos, setores, codigos, onClose, onSaved }) {
   const ref = useRef(null);
   const [f, setF] = useState(critica);
   const [error, setError] = useState('');
@@ -167,13 +233,17 @@ function EditarDialog({ critica, campos, onClose, onSaved }) {
     ref.current?.showModal();
   }, []);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const setorEscolhido = setores.find((x) => x.nome === f.setor);
+  // Prévia do ID: o servidor gera o definitivo na hora de salvar (o próximo número livre do setor).
+  const idMostrado = critica.id ? critica.codigo : setorEscolhido ? proximoCodigo(setorEscolhido.prefixo, codigos) : '';
 
   async function salvar(e) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const r = critica.id ? await api(`/metodo/criticas/${critica.id}`, { method: 'PUT', body: f }) : await api('/metodo/criticas', { method: 'POST', body: f });
+      const { codigo, ...corpo } = f; // o ID vem do servidor, nunca do formulário
+      const r = critica.id ? await api(`/metodo/criticas/${critica.id}`, { method: 'PUT', body: corpo }) : await api('/metodo/criticas', { method: 'POST', body: corpo });
       onSaved(r.critica);
     } catch (err) {
       setError(err.message);
@@ -194,15 +264,30 @@ function EditarDialog({ critica, campos, onClose, onSaved }) {
               {error}
             </div>
           )}
-          {campos.map((c) => (
+          {campos.map((c) =>
+            c.id === 'codigo' ? (
+              <div key={c.id} className="field">
+                <span className="label" id="cod-rotulo">
+                  {c.label}
+                </span>
+                <input className="input" aria-labelledby="cod-rotulo" value={idMostrado} readOnly tabIndex={-1} placeholder="Escolha o setor" />
+                <small className="hint">{critica.id ? 'O ID não muda.' : 'Gerado pelo setor. Não é editável.'}</small>
+              </div>
+            ) : c.id === 'setor' ? (
+              <div key={c.id} className="field">
+                <span className="label">Setor *</span>
+                <SetorCombo setores={critica.id && f.setor && !setorEscolhido ? [{ nome: f.setor, prefixo: '—' }, ...setores] : setores} value={f.setor} onChange={(v) => setF((x) => ({ ...x, setor: v }))} />
+              </div>
+            ) : (
             <label key={c.id} className={`field ${LONGOS.has(c.id) || c.id === 'critica' ? 'field-full' : ''}`}>
               <span className="label">
                 {c.label}
                 {c.obrigatorio ? ' *' : ''}
               </span>
-              {LONGOS.has(c.id) || c.id === 'critica' ? <textarea className="input" rows={c.id === 'critica' ? 2 : 3} value={f[c.id] || ''} onChange={set(c.id)} maxLength={c.max} /> : <input className="input" value={f[c.id] || ''} onChange={set(c.id)} maxLength={c.max} placeholder={c.id === 'codigo' ? 'FIN-017' : undefined} />}
+              {LONGOS.has(c.id) || c.id === 'critica' ? <textarea className="input" rows={c.id === 'critica' ? 2 : 3} value={f[c.id] || ''} onChange={set(c.id)} maxLength={c.max} /> : <input className="input" value={f[c.id] || ''} onChange={set(c.id)} maxLength={c.max} />}
             </label>
-          ))}
+            ),
+          )}
           <label className="field field-full">
             <span className="label">Palavras que o motor procura nas respostas (separadas por vírgula)</span>
             <input className="input" value={f.palavrasChave || ''} onChange={set('palavrasChave')} placeholder="planilha, caixa apertado, não sei a margem" />
@@ -217,7 +302,7 @@ function EditarDialog({ critica, campos, onClose, onSaved }) {
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary" disabled={busy || (!critica.id && !setorEscolhido)}>
             {busy ? 'Salvando…' : 'Salvar crítica'}
           </button>
         </div>

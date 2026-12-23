@@ -9,10 +9,10 @@ import { limparCritica } from '../domain/bancoCriticas.js';
 import { verificarWebhook } from '../server/billing/stripe.js';
 
 const CRITICAS = [
-  { codigo: 'FIN-901', setor: 'Financeiro', assunto: 'Margem', critica: 'Margem de lucro desconhecida por produto', sintomas: 'Preço definido no olho', palavrasChave: 'margem, lucro', estrutural: true },
-  { codigo: 'COM-901', setor: 'Comercial', assunto: 'Metas', critica: 'Equipe de vendas sem meta acompanhada', sintomas: 'Vendedor não bate meta', palavrasChave: 'meta, vendedor' },
-  { codigo: 'MKT-901', setor: 'Marketing', assunto: 'Redes', critica: 'Instagram sem estratégia de conteúdo', sintomas: 'Posts soltos', palavrasChave: 'instagram' },
-  { codigo: 'LOG-901', setor: 'Logística', assunto: 'Frota', critica: 'Frota sem manutenção preventiva', sintomas: 'Caminhão quebrado', palavrasChave: 'caminhao, frota' },
+  { codigo: 'FIN-001', setor: 'Financeiro', assunto: 'Margem', critica: 'Margem de lucro desconhecida por produto', sintomas: 'Preço definido no olho', palavrasChave: 'margem, lucro', estrutural: true },
+  { codigo: 'COM-001', setor: 'Comercial', assunto: 'Metas', critica: 'Equipe de vendas sem meta acompanhada', sintomas: 'Vendedor não bate meta', palavrasChave: 'meta, vendedor' },
+  { codigo: 'MKT-001', setor: 'Marketing', assunto: 'Redes', critica: 'Instagram sem estratégia de conteúdo', sintomas: 'Posts soltos', palavrasChave: 'instagram' },
+  { codigo: 'LOG-001', setor: 'Logística', assunto: 'Frota', critica: 'Frota sem manutenção preventiva', sintomas: 'Caminhão quebrado', palavrasChave: 'caminhao, frota' },
 ].map((c) => limparCritica(c));
 
 const RESP = {
@@ -37,19 +37,19 @@ describe('pré-diagnóstico: motor', () => {
   it('ponto cego só com âncora: o que não foi dito não sai', () => {
     const pontos = pontosCegos(lerRespostas(RESP), CRITICAS);
     const codigos = pontos.map((p) => p.codigo);
-    assert.ok(codigos.includes('FIN-901'));
-    assert.ok(codigos.includes('COM-901'));
-    assert.ok(!codigos.includes('LOG-901'), 'frota não aparece nas respostas');
-    assert.ok(!codigos.includes('MKT-901'), 'instagram não aparece nas respostas');
+    assert.ok(codigos.includes('FIN-001'));
+    assert.ok(codigos.includes('COM-001'));
+    assert.ok(!codigos.includes('LOG-001'), 'frota não aparece nas respostas');
+    assert.ok(!codigos.includes('MKT-001'), 'instagram não aparece nas respostas');
     for (const p of pontos) assert.ok(p.ancora.trecho.length > 0);
   });
 
   it('gravidade: alta com dor quantificada e crítica estrutural; média sem estrutural', () => {
     const pontos = pontosCegos(lerRespostas(RESP), CRITICAS);
-    assert.equal(pontos.find((p) => p.codigo === 'FIN-901').gravidade, 'alta');
-    assert.equal(pontos.find((p) => p.codigo === 'COM-901').gravidade, 'media');
+    assert.equal(pontos.find((p) => p.codigo === 'FIN-001').gravidade, 'alta');
+    assert.equal(pontos.find((p) => p.codigo === 'COM-001').gravidade, 'media');
     const semValor = pontosCegos(lerRespostas({ ...RESP, p4: 'não sei dizer' }), CRITICAS);
-    assert.equal(semValor.find((p) => p.codigo === 'FIN-901').gravidade, 'media');
+    assert.equal(semValor.find((p) => p.codigo === 'FIN-001').gravidade, 'media');
     assert.ok(quantificada('uns R$ 12 mil'));
     assert.ok(!quantificada('bastante'));
   });
@@ -63,8 +63,8 @@ describe('pré-diagnóstico: motor', () => {
   });
 
   it('crítica desativada não entra', () => {
-    const pontos = pontosCegos(lerRespostas(RESP), CRITICAS.map((c) => ({ ...c, ativa: c.codigo !== 'FIN-901' })));
-    assert.ok(!pontos.some((p) => p.codigo === 'FIN-901'));
+    const pontos = pontosCegos(lerRespostas(RESP), CRITICAS.map((c) => ({ ...c, ativa: c.codigo !== 'FIN-001' })));
+    assert.ok(!pontos.some((p) => p.codigo === 'FIN-001'));
   });
 });
 
@@ -124,7 +124,7 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     token = r.body.token;
-    assert.ok(r.body.resultado.pontos.some((p) => p.codigo === 'FIN-901'));
+    assert.ok(r.body.resultado.pontos.some((p) => p.codigo === 'FIN-001'));
     assert.equal(r.body.resultado.recomendado, 'penn');
     assert.deepEqual(r.body.opcoes.map((o) => o.id), ['penn', 'consultivo']);
     assert.equal(r.body.resultado.pontos[0].proximaPergunta, undefined, 'o roteiro do consultor não vai para o lead');

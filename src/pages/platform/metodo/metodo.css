@@ -376,3 +376,71 @@
 .proc-rodada + .proc-rodada {
   margin-top: 14px;
 }
+
+/* Consultivo: método */
+.cons-kpi {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.cons-kpi .input {
+  max-width: 200px;
+}
+.cons-contrato {
+  margin: 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2, rgba(0, 0, 0, 0.03));
+  font-weight: 500;
+}
+.cons-sinal {
+  font-size: 13px;
+  color: var(--warn-text, #8a5a00);
+}
+
+/* Banco de Críticas: setor pesquisável */
+.setor-combo {
+  position: relative;
+}
+.setor-lista {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(11, 15, 20, 0.12);
+}
+.setor-lista li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.setor-lista li.is-ativo {
+  background: var(--surface-2, rgba(11, 15, 20, 0.06));
+}
+.setor-lista li[aria-selected='true'] {
+  font-weight: 600;
+}
+.setor-lista .setor-vazio {
+  cursor: default;
+}
+.metodo-form .input[readonly] {
+  background: var(--surface-2, rgba(11, 15, 20, 0.04));
+  color: var(--ink);
+  font-weight: 600;
+  cursor: default;
+}

@@ -5,7 +5,7 @@ import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { xlsxRows } from '../agent/officeText.js';
-import { CAMPOS, CriticaError, limparCritica, lerPlanilha } from '../../domain/bancoCriticas.js';
+import { CAMPOS, CriticaError, limparCritica, lerPlanilha, SETORES_ORGANIZACAO, setorDaLista, proximoCodigo } from '../../domain/bancoCriticas.js';
 
 const MAX_ARQUIVO = 10 * 1024 * 1024;
 const actor = (req) => ({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name });
@@ -66,24 +66,29 @@ export function registerMetodoRoutes(app) {
         WHERE c.org_id = $1 ORDER BY c.setor, c.codigo`,
       [req.user.orgId],
     );
-    res.json({ criticas: rows.map(criticaView), campos: CAMPOS.map(({ id, label, obrigatorio, max }) => ({ id, label, obrigatorio: Boolean(obrigatorio), max })) });
+    res.json({ criticas: rows.map(criticaView), setores: SETORES_ORGANIZACAO, campos: CAMPOS.map(({ id, label, obrigatorio, max }) => ({ id, label, obrigatorio: Boolean(obrigatorio), max })) });
   }));
 
+  // Crítica nova: o setor sai da lista de setores e o ID é gerado aqui (prefixo do setor + próximo número livre).
+  // O ID enviado pelo navegador é ignorado. Feito numa transação com trava, para dois cadastros não pegarem o mesmo.
   app.post('/api/metodo/criticas', requireOrg(), soProprietario, hm(async (req, res) => {
-    const c = limparCritica(req.body);
-    const existe = await db.get('SELECT id FROM metodo_criticas WHERE org_id = $1 AND codigo = $2', [req.user.orgId, c.codigo]);
-    if (existe) return res.status(409).json({ error: `Já existe a crítica ${c.codigo}. Edite a que existe ou use outro ID.` });
-    const r = await gravar(db, req.user.orgId, req.user.id, c);
-    await audit({ ...actor(req), action: 'criou uma crítica no Banco de Críticas', entity: 'critica', entityId: r.id, after: { codigo: c.codigo, setor: c.setor } });
+    const setor = setorDaLista(req.body?.setor);
+    if (!setor) throw new CriticaError('Escolha o setor na lista.');
+    const r = await db.tx(async (t) => {
+      await t.run('SELECT pg_advisory_xact_lock($1)', [700000 + req.user.orgId]);
+      const codigos = (await t.all('SELECT codigo FROM metodo_criticas WHERE org_id = $1', [req.user.orgId])).map((x) => x.codigo);
+      const c = limparCritica({ ...req.body, setor: setor.nome, codigo: proximoCodigo(setor.prefixo, codigos) });
+      return gravar(t, req.user.orgId, req.user.id, c);
+    });
+    await audit({ ...actor(req), action: 'criou uma crítica no Banco de Críticas', entity: 'critica', entityId: r.id, after: { codigo: r.codigo, setor: r.setor } });
     res.status(201).json({ critica: criticaView(r) });
   }));
 
   app.put('/api/metodo/criticas/:id', requireOrg(), soProprietario, hm(async (req, res) => {
     const atual = await db.get('SELECT * FROM metodo_criticas WHERE id = $1 AND org_id = $2', [Number(req.params.id), req.user.orgId]);
     if (!atual) return res.status(404).json({ error: 'Crítica não encontrada.' });
-    const c = limparCritica({ ...criticaView(atual), ...req.body });
-    if (c.codigo !== atual.codigo && (await db.get('SELECT id FROM metodo_criticas WHERE org_id = $1 AND codigo = $2', [req.user.orgId, c.codigo])))
-      return res.status(409).json({ error: `Já existe a crítica ${c.codigo}.` });
+    // O ID não muda na edição: é o que liga a crítica às dores e aos diagnósticos já feitos.
+    const c = limparCritica({ ...criticaView(atual), ...req.body, codigo: atual.codigo });
     const sets = Object.values(COLUNAS);
     const r = await db.get(
       `UPDATE metodo_criticas SET ${sets.map((col, i) => `${col} = $${i + 3}`).join(', ')}, versao = versao + 1, atualizado_por = $${sets.length + 3}, atualizado_em = now()

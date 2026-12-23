@@ -236,7 +236,7 @@ export default function Platform() {
               <BrandMark size={28} />
             </NavLink>
           </div>
-          <Portal user={user} proprietario={proprietario} />
+          <Portal user={user} />
         </div>
         <nav aria-label="Plataforma" className="side-sections">
           <ul className="side-nav">
@@ -431,7 +431,7 @@ function SideLink({ item: { to, label, sub, icon, end, badge }, summary, active 
 }
 
 // De qual portal é esta tela: cada empresa (a EC11 inclusive) tem o seu, separado dos outros.
-function Portal({ user, proprietario }) {
+function Portal({ user }) {
   if (!user.orgName) return null;
   const ec11 = Boolean(user.isStudio);
   const logo = logoDoPortal(user);
@@ -455,7 +455,7 @@ function Portal({ user, proprietario }) {
           </strong>
         </>
       )}
-      {proprietario && <span className="portal-role">Você é proprietário</span>}
+      {/* Com logo, o bloco mostra só a logo. Sem logo, o nome; "proprietário" não aparece aqui. */}
     </div>
   );
 }

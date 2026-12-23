@@ -23,6 +23,15 @@ describe('Diagnóstico PENN: domínio', () => {
     assert.equal(a.confronto.length, 1, 'pergunta fora do capítulo é descartada');
     assert.equal(a.confronto[0].nivel, 'fraca');
   });
+  it('a análise pode apontar que falta informação; o pedido leva o que o capítulo obriga a enfrentar', async () => {
+    const a = lerAnalise('{"insights":[],"confronto":[],"lacunas":[],"sintese":"s","parar":{"falta":"Preço final de cada plano","quem":"sócios"}}', 5);
+    assert.deepEqual(a.parar, { falta: 'Preço final de cada plano', quem: 'sócios' });
+    assert.equal(lerAnalise('{"sintese":"s","parar":{"falta":""}}', 5).parar, null);
+    const { pedidoDeAnalise } = await import('../../domain/pennDiagnostico.js');
+    const p = pedidoDeAnalise({ capitulo: CAPITULOS[1], perguntas: ['a'], respostas: { 0: 'b' } });
+    assert.match(p.mensagens[0].conteudo, /obriga a enfrentar/);
+    assert.match(p.sistema, /ficção/);
+  });
   it('relatório só com capítulos confirmados e com a declaração de sigilo e LGPD', () => {
     const md = relatorio({ empresa: 'X', roteiroEfetivo: roteiro(), linhas: [{ capitulo: 1, status: 'confirmado', sintese: 'Cliente: famílias do bairro.' }, { capitulo: 2, status: 'em_revisao', sintese: 'rascunho secreto' }], geradoEm: 'hoje' });
     assert.ok(md.includes(DECLARACAO));
@@ -155,5 +164,21 @@ describe('Diagnóstico PENN: fluxo na empresa', () => {
     assert.equal(rot.body.capitulos[2].personalizado, true);
     assert.equal((await ec11.del('/api/metodo/penn-roteiro/3')).status, 200);
     assert.equal((await dono.get('/api/penn/diagnostico')).body.capitulos[2].perguntas.length, CAPITULOS[2].perguntas.length);
+  });
+
+  it('o método sabe parar: o dono registra o que falta e quem decide; o relatório mostra; retomar libera', async () => {
+    const d = (await dono.get('/api/penn/diagnostico')).body;
+    const n = d.atual;
+    assert.equal((await dono.post(`/api/penn/diagnostico/${n}/parar`, { falta: '', quem: 'sócios' })).status, 400);
+    const r = await dono.post(`/api/penn/diagnostico/${n}/parar`, { falta: 'O preço final de cada plano', quem: 'Os sócios' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const v = (await dono.get('/api/penn/diagnostico')).body;
+    assert.equal(v.capitulos[n - 1].parada.quem, 'Os sócios');
+    assert.equal(v.capitulos[n].aberto, false, 'o seguinte continua fechado');
+    assert.match((await dono.get('/api/penn/diagnostico/relatorio')).body.markdown, /Parado por falta de informação.*O que falta: O preço final/);
+    assert.equal((await dono.post(`/api/penn/diagnostico/${n}/retomar`)).status, 200);
+    assert.equal((await dono.get('/api/penn/diagnostico')).body.capitulos[n - 1].parada, null);
+    assert.equal((await dono.post(`/api/penn/diagnostico/${n}/retomar`)).status, 409);
+    assert.ok(v.capitulos[0].enfrentar, 'capítulo 1 mostra o que obriga a enfrentar');
   });
 });

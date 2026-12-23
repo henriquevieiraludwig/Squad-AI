@@ -9,6 +9,11 @@ import { novoObjetivo, novaMeta, avaliarMeta, ritmo, EstrategiaError } from '../
 import { podeAgendar, podeValidar, podeExecutar, exigirExecutor, RaciError } from '../../domain/raci.js';
 import { objetivosDaAta, limparAnalise, limparRascunho } from '../../domain/conselho.js';
 import { TRANSVERSAIS, ehTransversal, GESTORES } from '../../shared/gestores.js';
+import { todasAsAreas } from '../../shared/mvp.js';
+
+// Arquivo da arquitetura completa: liga as oito áreas (no MVP a tela mostra só Financeiro, Comercial e Marketing).
+before(() => todasAsAreas(true));
+after(() => todasAsAreas(false));
 
 const AFETA = Object.fromEntries(AREAS_PENN.map((a) => [a.id, a.afeta]));
 const base = { afeta: AFETA, todas: AREA_IDS };

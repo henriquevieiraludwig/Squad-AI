@@ -3,7 +3,7 @@
 // Quem não tem o nível pedido numa área recebe 404 em /api/areas/:id/* (o mesmo vale nas rotas de processos e
 // atenção da área). Números do financeiro, em qualquer rota, exigem também a capacidade da matriz (server/escopo.js).
 import { db, json } from '../db.js';
-import { agenteNoMvp } from '../../shared/mvp.js';
+import { agenteNoMvp, areaNoMvp } from '../../shared/mvp.js';
 import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
@@ -60,7 +60,7 @@ async function tarefasDaArea(req, c, extra = '') {
 export function registerAreaRoutes(app) {
   const contexto = async (req, res) => {
     const area = AREA_BY_ID[req.params.id];
-    if (!area) {
+    if (!area || !areaNoMvp(area.id)) {
       res.status(404).json({ error: 'Área não encontrada.' });
       return null;
     }
@@ -76,7 +76,7 @@ export function registerAreaRoutes(app) {
       consolidado: esc.consolidado,
       // O dono vê todas (a desativada vem marcada). Os demais só as áreas a que têm acesso: sem acesso, a área
       // nem aparece (a Financeiro vê o Financeiro e o que o afeta; o Comercial, o Comercial; e assim por diante).
-      areas: AREAS_PENN.filter((a) => esc.posicao === 'dono' || (!inativa(a.id) && pode(esc, a.id, 'indicadores'))).map((a) => ({
+      areas: AREAS_PENN.filter((a) => areaNoMvp(a.id)).filter((a) => esc.posicao === 'dono' || (!inativa(a.id) && pode(esc, a.id, 'indicadores'))).map((a) => ({
         ativa: !inativa(a.id),
         id: a.id,
         label: a.label,

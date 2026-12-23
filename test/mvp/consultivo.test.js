@@ -8,10 +8,10 @@ import { startPlatform } from '../helpers.js';
 import { estado, criticasDaOperacao, roteiro, perguntasDo, setorEntrevistado, limparDor, proposta, tarefaDaDor, DECLARACAO, ConsultivoError, SETORES_MVP } from '../../domain/consultivo.js';
 
 const CRITICAS = [
-  { codigo: 'FIN-01', setor: 'Financeiro', assunto: 'Precificação', critica: 'Preço definido sem conhecer a margem de contribuição', implicacoes: 'Vende muito e não sobra caixa.', solucoes: 'Planilha de formação de preço por produto.', palavras_chave: ['margem', 'preço'], estrutural: true, ativa: true },
-  { codigo: 'COM-01', setor: 'Comercial', assunto: 'Follow-up', critica: 'Orçamentos enviados sem acompanhamento', implicacoes: 'Perde vendas já quase fechadas.', solucoes: 'Cadência de follow-up em 2, 5 e 10 dias.', palavras_chave: ['orçamento', 'follow-up'], estrutural: false, ativa: true },
-  { codigo: 'MKT-01', setor: 'Marketing', assunto: 'Canais', critica: 'Não sabe de onde vêm os clientes novos', implicacoes: 'Investe no canal errado.', solucoes: 'Perguntar a origem em toda venda.', palavras_chave: ['origem', 'canal'], estrutural: false, ativa: true },
-  { codigo: 'LOG-01', setor: 'Logística', assunto: 'Frota', critica: 'Frota sem manutenção preventiva', palavras_chave: ['frota', 'caminhão'], ativa: true },
+  { codigo: 'FIN-001', setor: 'Financeiro', assunto: 'Precificação', critica: 'Preço definido sem conhecer a margem de contribuição', implicacoes: 'Vende muito e não sobra caixa.', solucoes: 'Planilha de formação de preço por produto.', palavras_chave: ['margem', 'preço'], estrutural: true, ativa: true },
+  { codigo: 'COM-001', setor: 'Comercial', assunto: 'Follow-up', critica: 'Orçamentos enviados sem acompanhamento', implicacoes: 'Perde vendas já quase fechadas.', solucoes: 'Cadência de follow-up em 2, 5 e 10 dias.', palavras_chave: ['orçamento', 'follow-up'], estrutural: false, ativa: true },
+  { codigo: 'MKT-001', setor: 'Marketing', assunto: 'Canais', critica: 'Não sabe de onde vêm os clientes novos', implicacoes: 'Investe no canal errado.', solucoes: 'Perguntar a origem em toda venda.', palavras_chave: ['origem', 'canal'], estrutural: false, ativa: true },
+  { codigo: 'LOG-001', setor: 'Logística', assunto: 'Frota', critica: 'Frota sem manutenção preventiva', palavras_chave: ['frota', 'caminhão'], ativa: true },
 ];
 
 const rot = roteiro();
@@ -36,9 +36,9 @@ describe('Diagnóstico Consultivo: domínio', () => {
     };
     const d = criticasDaOperacao({ reuniao: { dores: 'Falta dinheiro no fim do mês.' }, setores }, CRITICAS);
     const cods = d.map((x) => x.codigo);
-    assert.ok(cods.includes('FIN-01') && cods.includes('COM-01'));
-    assert.ok(!cods.includes('LOG-01'), 'sem resposta sobre frota, sem dor de frota');
-    const fin = d.find((x) => x.codigo === 'FIN-01');
+    assert.ok(cods.includes('FIN-001') && cods.includes('COM-001'));
+    assert.ok(!cods.includes('LOG-001'), 'sem resposta sobre frota, sem dor de frota');
+    const fin = d.find((x) => x.codigo === 'FIN-001');
     assert.match(fin.ancora.trecho, /margem/);
     assert.match(fin.ancora.sobre, /^Financeiro/);
     assert.equal(fin.gerente, 'financeiro');
@@ -52,6 +52,22 @@ describe('Diagnóstico Consultivo: domínio', () => {
     assert.ok(md.includes(DECLARACAO));
     assert.ok(md.includes('Caixa / negativo'), 'barra vertical não quebra a tabela');
     assert.ok(!md.includes('Descartada'));
+  });
+});
+
+describe('Método: sinais, hipótese x achado, indicadores', () => {
+  it('sinais de processo sem controle; hipótese sem evidência; indicador não medido vai ao relatório', async () => {
+    const { sinaisNoTexto, ehAchado, limparKpis, kpisNaoMedidos, limparPilares, pilaresAvaliados } = await import('../../domain/consultivo.js');
+    const s = sinaisNoTexto('Mais ou menos. Quem cuida é o João, ele anota na planilha. Não sei o número.').map((x) => x.sinal);
+    assert.deepEqual(s, ['Resposta vaga', 'Depende de uma pessoa', 'Sem medição', 'Controle manual']);
+    assert.deepEqual(sinaisNoTexto('Fechamos o caixa toda sexta e o contador confere.'), []);
+    assert.equal(ehAchado({ evidencia: '' }), false);
+    assert.equal(ehAchado({ evidencia: 'DRE de 2026 do ERP' }), true);
+    assert.equal(ehAchado({ ancora: { trecho: 'não sei a margem' } }), true);
+    const k = limparKpis({ 'financeiro.0': { status: 'nao_medido' }, 'inventado.9': { status: 'recebido' }, 'comercial.2': { status: 'xx' } });
+    assert.deepEqual(Object.keys(k), ['financeiro.0']);
+    assert.equal(kpisNaoMedidos(k)[0].titulo, 'Faturamento bruto mensal e anual');
+    assert.equal(pilaresAvaliados(limparPilares({ estrategia: { nota: 9, achado: 'x' } })), false);
   });
 });
 
@@ -135,30 +151,42 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
     const c = await dono.post('/api/consultivo/criticas');
     assert.equal(c.status, 200, JSON.stringify(c.body));
     const dores = (await dono.get('/api/consultivo')).body.dores;
-    const fin = dores.find((x) => x.codigo === 'FIN-01');
+    const fin = dores.find((x) => x.codigo === 'FIN-001');
     assert.ok(fin && fin.ancora.trecho.includes('margem'));
     assert.equal(fin.status, 'pendente');
-    assert.ok(!dores.some((x) => x.codigo === 'LOG-01'));
+    assert.ok(!dores.some((x) => x.codigo === 'LOG-001'));
   });
 
   it('só o dono revisa; dor revisada não é substituída ao cruzar de novo; proposta exige responsável e prazo', async () => {
     const dores = (await dono.get('/api/consultivo')).body.dores;
-    const fin = dores.find((x) => x.codigo === 'FIN-01');
+    const fin = dores.find((x) => x.codigo === 'FIN-001');
     assert.equal((await colab.post(`/api/consultivo/dores/${fin.id}/revisar`, { status: 'confirmada' })).status, 403);
     assert.equal((await dono.put(`/api/consultivo/dores/${fin.id}`, { implicacao: 'Sem margem conhecida, o desconto come o lucro.', urgencia: 5 })).status, 200);
     assert.equal((await dono.post(`/api/consultivo/dores/${fin.id}/revisar`, { status: 'confirmada' })).status, 200);
-    for (const x of dores.filter((y) => y.id !== fin.id)) await dono.post(`/api/consultivo/dores/${x.id}/revisar`, { status: 'descartada' });
+    const outra = dores.find((y) => y.id !== fin.id);
+    assert.equal((await dono.post(`/api/consultivo/dores/${outra.id}/revisar`, { status: 'descartada' })).status, 400, 'discordância sem motivo não fica registrada');
+    for (const x of dores.filter((y) => y.id !== fin.id)) assert.equal((await dono.post(`/api/consultivo/dores/${x.id}/revisar`, { status: 'descartada', motivo: 'O dono discorda: isso já foi resolvido.' })).status, 200);
+    assert.equal((await dono.get('/api/consultivo')).body.dores.find((y) => y.id === outra.id).discordancia, 'O dono discorda: isso já foi resolvido.');
     await dono.post('/api/consultivo/criticas');
     const depois = (await dono.get('/api/consultivo')).body.dores;
-    const fin2 = depois.find((x) => x.codigo === 'FIN-01');
+    const fin2 = depois.find((x) => x.codigo === 'FIN-001');
     assert.equal(fin2.id, fin.id);
     assert.equal(fin2.urgencia, 5, 'edição do dono mantida');
-    assert.equal(depois.filter((x) => x.codigo === 'FIN-01').length, 1);
+    assert.equal(depois.filter((x) => x.codigo === 'FIN-001').length, 1);
     let p = await dono.get('/api/consultivo/proposta');
     assert.equal(p.body.pronta, false);
     await dono.put(`/api/consultivo/dores/${fin.id}`, { responsavel: 'Ana', prazo: '2027-02-28' });
     p = await dono.get('/api/consultivo/proposta');
+    assert.equal(p.body.pronta, false, 'sem os cinco pilares avaliados, não fecha');
+    const pilares = Object.fromEntries(['estrategia', 'processos', 'gestao', 'gente', 'informacao'].map((id) => [id, { nota: 2, achado: 'Sem ritual de acompanhamento.' }]));
+    assert.equal((await dono.put('/api/consultivo/pilares', { pilares, parecer: 'Potencial alto, gestão sem número.' })).status, 200);
+    await dono.put('/api/consultivo/honorarios', { prazo: '4 semanas', investimento: 'a combinar' });
+    p = await dono.get('/api/consultivo/proposta');
     assert.equal(p.body.pronta, true);
+    assert.ok(p.body.markdown.indexOf('Regras do jogo') < p.body.markdown.indexOf('Matriz de Dores'), 'as regras do jogo vêm antes do conteúdo');
+    assert.ok(p.body.markdown.includes('Gestão e liderança | 2'));
+    assert.ok(p.body.markdown.includes('Validade da proposta: 30 dias'));
+    assert.ok(p.body.markdown.includes('50% no início'));
     assert.ok(p.body.markdown.includes('13.709'));
     assert.ok(p.body.markdown.includes('Sem margem conhecida'));
     assert.ok(p.body.markdown.includes('margem, o preço'), 'a proposta mostra de onde saiu a dor');
@@ -167,7 +195,7 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
   });
 
   it('dores confirmadas vão ao ToDo com responsável da equipe; não duplica; só o dono leva', async () => {
-    const fin = (await dono.get('/api/consultivo')).body.dores.find((x) => x.codigo === 'FIN-01');
+    const fin = (await dono.get('/api/consultivo')).body.dores.find((x) => x.codigo === 'FIN-001');
     let r = await dono.post('/api/consultivo/tarefas');
     assert.equal(r.body.criadas, 0);
     assert.match(r.body.faltam[0].motivo, /equipe/, 'nome solto não basta: precisa de pessoa da equipe');
@@ -191,6 +219,30 @@ describe('Diagnóstico Consultivo: fluxo na empresa', () => {
     assert.equal((await dono.get('/api/consultivo')).body.dores.find((x) => x.id === fin.id).tarefaId, task.id);
     const lista = (await colab.get('/api/tasks')).body;
     assert.ok((lista.tasks || lista).some((t) => t.id === task.id), 'o responsável vê a tarefa no ToDo');
+  });
+
+  it('hipótese não se confirma; pedido de dado vira tarefa com prazo; indicadores ficam salvos', async () => {
+    const h = await dono.post('/api/consultivo/dores', { setor: 'comercial', dor: 'Ninguém acompanha os orçamentos enviados', urgencia: 3 });
+    assert.equal((await dono.post(`/api/consultivo/dores/${h.body.id}/revisar`, { status: 'confirmada' })).status, 409, 'sem evidência é hipótese');
+    await dono.put(`/api/consultivo/dores/${h.body.id}`, { evidencia: 'Relatório de orçamentos do ERP: 40% sem retorno', impacto: 'alto', esforco: 'baixo' });
+    assert.equal((await dono.post(`/api/consultivo/dores/${h.body.id}/revisar`, { status: 'confirmada' })).status, 200);
+    const v = (await dono.get('/api/consultivo')).body.dores.find((x) => x.id === h.body.id);
+    assert.equal(v.achado, true);
+    assert.equal(v.impacto, 'alto');
+    const leo = await P.db.get("SELECT id FROM users WHERE email = 'leo@cons.com'");
+    assert.equal((await dono.post('/api/consultivo/pedidos', { texto: 'DRE dos últimos 12 meses', responsavelId: leo.id })).status, 400, 'sem prazo combinado não sai');
+    const ped = await dono.post('/api/consultivo/pedidos', { texto: 'DRE dos últimos 12 meses', responsavelId: leo.id, prazo: '2027-01-10' });
+    assert.equal(ped.status, 201, JSON.stringify(ped.body));
+    const t = await P.db.get('SELECT * FROM tasks WHERE id = $1', [ped.body.tarefaId]);
+    assert.equal(t.responsible_id, leo.id);
+    assert.match(t.what, /DRE/);
+    const estranho = await P.db.get("SELECT id FROM users WHERE email = 'rui@cons.com'");
+    assert.equal((await dono.post('/api/consultivo/pedidos', { texto: 'Extratos', responsavelId: estranho.id, prazo: '2027-01-10' })).status, 400);
+    await dono.put('/api/consultivo/kpis', { kpis: { 'comercial.1': { status: 'nao_medido' } } });
+    const g = (await dono.get('/api/consultivo')).body;
+    assert.equal(g.kpis['comercial.1'].status, 'nao_medido');
+    assert.ok(g.metodo.contrato.includes('Ninguém'));
+    assert.ok((await dono.get('/api/consultivo/proposta')).body.markdown.includes('Taxa de conversão de leads'));
   });
 
   it('a outra empresa não vê nem mexe nas dores desta', async () => {

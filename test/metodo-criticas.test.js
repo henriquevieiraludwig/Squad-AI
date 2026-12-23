@@ -91,17 +91,32 @@ describe('Banco de Críticas: console da EC11', () => {
     assert.equal((await dono.post('/api/metodo/criticas/importar', { fileName: 'banco.csv', data })).status, 400);
   });
 
+  it('ID automático: prefixo do setor e o próximo número livre, mantendo a largura', async () => {
+    const { proximoCodigo, setorDaLista } = await import('../domain/bancoCriticas.js');
+    assert.equal(proximoCodigo('FIN', ['FIN-016', 'COM-020', 'FIN-009']), 'FIN-017');
+    assert.equal(proximoCodigo('FIN', ['FIN-07']), 'FIN-08');
+    assert.equal(proximoCodigo('RH', []), 'RH-001');
+    assert.equal(setorDaLista('LOGÍSTICA').prefixo, 'LOG');
+    assert.equal(setorDaLista('qualquer'), null);
+  });
+
   it('cria, edita com versão e desativa sem apagar; tudo auditado', async () => {
     const c = await dono.post('/api/metodo/criticas', { codigo: 'TST-003', setor: 'Marketing', critica: 'Marketing sem calendário', palavrasChave: 'post, instagram' });
     assert.equal(c.status, 201, JSON.stringify(c.body));
-    assert.equal((await dono.post('/api/metodo/criticas', { codigo: 'TST-003', setor: 'Marketing', critica: 'Outra' })).status, 409);
-    const e = await dono.put(`/api/metodo/criticas/${c.body.critica.id}`, { assunto: 'Calendário' });
+    assert.equal(c.body.critica.codigo, 'MKT-001', 'o ID vem do setor; o enviado é ignorado');
+    assert.equal((await dono.post('/api/metodo/criticas', { setor: 'Setor inventado', critica: 'Outra' })).status, 400, 'setor fora da lista');
+    const fin = await dono.post('/api/metodo/criticas', { setor: 'financeiro', critica: 'Caixa sem projeção' });
+    assert.equal(fin.body.critica.codigo, 'FIN-001');
+    assert.equal(fin.body.critica.setor, 'Financeiro');
+    const e = await dono.put(`/api/metodo/criticas/${c.body.critica.id}`, { assunto: 'Calendário', codigo: 'OUTRO-9' });
     assert.equal(e.status, 200);
+    assert.equal(e.body.critica.codigo, 'MKT-001', 'o ID não muda na edição');
     assert.equal(e.body.critica.versao, 2);
     assert.equal(e.body.critica.palavrasChave, 'post, instagram');
     const d = await dono.post(`/api/metodo/criticas/${c.body.critica.id}/ativa`, { ativa: false });
     assert.equal(d.body.critica.ativa, false);
-    assert.equal((await dono.get('/api/metodo/criticas')).body.criticas.length, 3);
+    assert.equal((await dono.get('/api/metodo/criticas')).body.criticas.length, 4);
+    assert.ok((await dono.get('/api/metodo/criticas')).body.setores.some((x) => x.prefixo === 'RH'));
     const acoes = (await P.db.all("SELECT action FROM audit_log WHERE entity = 'critica' ORDER BY id")).map((x) => x.action);
     assert.ok(acoes.includes('importou a planilha do Banco de Críticas'));
     assert.ok(acoes.includes('editou uma crítica do Banco de Críticas'));

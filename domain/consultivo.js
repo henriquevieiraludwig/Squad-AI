@@ -6,16 +6,16 @@
 import { semAcento, raizes, palavrasDaCritica } from './bancoCriticas.js';
 import { trecho, primeiraLinha } from './preDiagnostico.js';
 
-export const VERSAO = 'consultivo-1';
+export const VERSAO = 'consultivo-2';
 
 export const ETAPAS = [
-  { n: 1, id: 'reuniao', titulo: 'Reunião com o dono', texto: 'O dono conta o objetivo, as dores que enxerga e o que espera do diagnóstico.' },
-  { n: 2, id: 'coleta', titulo: 'Coleta de dados', texto: 'Os números e documentos que sustentam o diagnóstico: Fundação, ERP e relatórios.' },
-  { n: 3, id: 'em_pe', titulo: 'Reunião em pé', texto: 'Uma conversa rápida com a equipe para ouvir quem faz o dia a dia.' },
-  { n: 4, id: 'entrevistas', titulo: 'Entrevistas investigativas', texto: 'Perguntas SPIN por setor: situação, desafios, implicações e visão de solução.' },
-  { n: 5, id: 'criticas', titulo: 'Críticas à operação', texto: 'As respostas cruzadas com o Banco de Críticas da EC11 viram dores, cada uma com a frase de onde saiu.' },
-  { n: 6, id: 'solucoes', titulo: 'Soluções (Matriz de Dores)', texto: 'Cada dor com implicação financeira, urgência e solução, revisada item a item com o dono.' },
-  { n: 7, id: 'proposta', titulo: 'Proposta e plano de ação', texto: 'As dores confirmadas em ordem de urgência, com responsável e prazo.' },
+  { n: 1, id: 'reuniao', titulo: 'Reunião com o dono', texto: 'Entender as dores, mapear o organograma de verdade e definir quais líderes serão entrevistados.' },
+  { n: 2, id: 'coleta', titulo: 'Coleta de dados', texto: 'Balancetes, DRE, fluxo de caixa, vendas e mix, e a lista de indicadores de cada área. Indicador que a empresa não mede já é um achado.' },
+  { n: 3, id: 'em_pe', titulo: 'Reunião em pé', texto: 'De 5 a 15 minutos, com o dono presente: comunicar a contratação, o método e o contrato de confiança, antes das entrevistas.' },
+  { n: 4, id: 'entrevistas', titulo: 'Entrevistas investigativas', texto: 'O roteiro é guia, não formulário: siga o rastro, peça o exemplo da última vez, quantifique na hora e registre a frase literal.' },
+  { n: 5, id: 'criticas', titulo: 'Críticas à operação', texto: 'Entrevistas, dados e Banco de Críticas cruzados. A crítica do banco é hipótese: só vira achado com a frase da entrevista ou o dado que a confirma.' },
+  { n: 6, id: 'solucoes', titulo: 'Soluções (Matriz de Dores)', texto: 'Para cada crítica confirmada, a solução com o benefício esperado. Dor por dor: o dono concorda ou corrige cada item, e a discordância fica registrada.' },
+  { n: 7, id: 'proposta', titulo: 'Proposta e plano de ação', texto: 'Os cinco pilares avaliados, o parecer, o plano de ação por área e a proposta com prazo, investimento e validade.' },
 ];
 
 export const BLOCOS = [
@@ -34,10 +34,15 @@ export const SETORES = [
     mvp: true,
     chave: /exec|estrat|diretor|gest(ao|or) geral|admin/,
     blocos: {
-      situacao: ['Quais são os objetivos da empresa para os próximos 12 meses?', 'Como as decisões importantes são tomadas hoje e por quem?'],
-      desafios: ['O que mais tira o seu tempo e não deveria?', 'Onde a empresa mais perde dinheiro ou oportunidade hoje?'],
-      implicacoes: ['Se essas dificuldades continuarem por mais um ano, o que acontece com a empresa?'],
-      visao: ['Como seria a empresa funcionando do jeito que você quer?'],
+      situacao: [
+        'Quais são os três objetivos estratégicos da empresa para este ano?',
+        'Os departamentos estão alinhados a esses objetivos? Onde não estão?',
+        'Quem se reporta direto a você e o que cada um cuida de fato?',
+        'Quando foi a última reunião de acompanhamento? Com que frequência acontece e onde fica o registro?',
+      ],
+      desafios: ['Quais são os dois ou três maiores desafios da empresa hoje?', 'Que indicadores você acompanha de verdade, toda semana ou todo mês?', 'Quais conflitos internos você lembra de ter acontecido?'],
+      implicacoes: ['Como esses desafios afetam o resultado? Quanto custam por mês, mesmo que por estimativa?', 'Se nada for feito em um ano, o que acontece com a empresa?'],
+      visao: ['Qual mudança teria o maior impacto na empresa?', 'Como seria a empresa funcionando do jeito que você quer?'],
     },
   },
   {
@@ -119,6 +124,56 @@ export const SETORES_MVP = SETORES.filter((s) => s.mvp).map((s) => s.id);
 export const GERENTE_DO_SETOR = { financeiro: 'financeiro', comercial: 'comercial', marketing: 'marketing' };
 export const GERENTES = ['financeiro', 'comercial', 'marketing', 'dono'];
 
+// Passo 3: o contrato de confiança dito na reunião em pé, antes das entrevistas.
+export const CONTRATO_DE_CONFIANCA =
+  'Ninguém aqui está em risco. Estamos procurando oportunidades de melhoria e de crescimento para a empresa, e contamos com a participação honesta de todos.';
+
+// As regras do jogo abrem a apresentação, antes de qualquer número: o desconforto é combinado, não surpresa.
+export const REGRAS_DO_JOGO = [
+  'O foco é nos pontos relevantes e críticos. Elogio pouco contribui: o diagnóstico existe para mostrar o que precisa mudar.',
+  'Falamos como sócios do resultado, com a crítica de quem tem parte no negócio.',
+  'Não existe solução mágica, e o dia seguinte à implantação também precisa de plano.',
+  'Não temos a pretensão de acertar 100% nem de ser donos da verdade: o diagnóstico recombina os dados da própria empresa.',
+  'O diagnóstico é uma foto deste momento. Recomendamos não entregar este material a terceiros.',
+];
+
+// Lista de indicadores a pedir na coleta (passo 2). É ela que transforma dor em reais na implicação.
+export const KPIS = [
+  { area: 'financeiro', titulo: 'Financeiro', itens: ['Faturamento bruto mensal e anual', 'Lucratividade líquida', 'Prazo médio de recebimento', 'Prazo médio de pagamento', 'Saldo de caixa médio', 'Nível de endividamento', 'Desvio orçamentário'] },
+  { area: 'comercial', titulo: 'Comercial', itens: ['Novos clientes por mês', 'Taxa de conversão de leads', 'Ticket médio', 'Taxa de retenção', 'NPS (se medido)', 'Cumprimento de metas'] },
+  { area: 'marketing', titulo: 'Marketing', itens: ['ROI de marketing', 'Custo por lead (se medido)', 'Conversão das campanhas'] },
+  { area: 'producao', titulo: 'Produção', itens: ['Capacidade utilizada', 'OEE (se medido)', 'Tempo de ciclo', 'Ordens no prazo', 'Custo de retrabalho', 'Taxa de defeitos'] },
+  { area: 'logistica', titulo: 'Logística e estoque', itens: ['Acuracidade do inventário', 'Giro de estoque', 'Ruptura', 'Entregas no prazo'] },
+  { area: 'rh', titulo: 'Pessoas (RH)', itens: ['Rotatividade', 'Absenteísmo', 'Engajamento (se medido)', 'Horas de treinamento por pessoa'] },
+  { area: 'qualidade_inovacao', titulo: 'Qualidade e inovação', itens: ['Lançamentos do último ano', 'Reclamações de qualidade'] },
+].map((g) => ({ ...g, itens: g.itens.map((t, i) => ({ id: `${g.area}.${i}`, titulo: t })) }));
+const KPI_IDS = new Set(KPIS.flatMap((g) => g.itens.map((k) => k.id)));
+export const KPI_STATUS = { pendente: 'Pedido', recebido: 'Recebido', nao_medido: 'A empresa não mede' };
+
+// Os cinco pilares da excelência em gestão, avaliados de 1 a 5 no fim do diagnóstico.
+export const PILARES = [
+  { id: 'estrategia', titulo: 'Estratégia', pergunta: 'Há estratégia adequada para alcançar os objetivos?' },
+  { id: 'processos', titulo: 'Processos', pergunta: 'Os processos são definidos e padronizados para reduzir erro e ganhar produtividade?' },
+  { id: 'gestao', titulo: 'Gestão e liderança', pergunta: 'Há quem verifique o cumprimento das metas e corrija o curso, com ritual e número?' },
+  { id: 'gente', titulo: 'Gente', pergunta: 'A equipe é motivada e qualificada, com foco na liderança?' },
+  { id: 'informacao', titulo: 'Sistema de informação', pergunta: 'A informação para decidir é rápida e confiável?' },
+];
+
+// Sinais de processo sem controle nas respostas: o entrevistador aprofunda antes de seguir o roteiro.
+export const SINAIS = [
+  { re: /mais ou menos|\bmeio que\b|\bmais ou menos\b/, sinal: 'Resposta vaga', dica: 'Peça o exemplo da última vez que aconteceu.' },
+  { re: /nunca deu problema|nunca teve problema|sempre deu certo/, sinal: 'Sem controle aparente', dica: 'Pergunte como saberiam se desse problema.' },
+  { re: /quem cuida (e|disso e) (o|a)\b|(o|a) \w+ (e quem )?cuida (disso|de tudo)|so (o|a) \w+ sabe/, sinal: 'Depende de uma pessoa', dica: 'Pergunte o que acontece quando essa pessoa falta.' },
+  { re: /sempre foi assim|sempre fizemos assim/, sinal: 'Hábito sem revisão', dica: 'Pergunte quanto custa continuar assim.' },
+  { re: /(esta|ta) tudo (certo|bem|ok)|tudo funciona/, sinal: '"Está tudo certo"', dica: 'Não aceite: pergunte o que mais dá trabalho hoje.' },
+  { re: /nao sei|nao tenho (esse )?numero|nao medimos|nao temos (esse )?controle|de cabeca|no olho|no achismo/, sinal: 'Sem medição', dica: 'A falta do número já é um achado: registre.' },
+  { re: /planilha|caderno|anot(o|amos) (no|na|em)/, sinal: 'Controle manual', dica: 'Pergunte quanto tempo leva e quem confere.' },
+];
+export function sinaisNoTexto(texto) {
+  const t = semAcento(String(texto || '').toLowerCase());
+  return SINAIS.filter((x) => x.re.test(t)).map(({ sinal, dica }) => ({ sinal, dica }));
+}
+
 export class ConsultivoError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -180,7 +235,7 @@ export function limparReuniao(r = {}) {
 }
 
 // Estado das 7 etapas. 1 a 4 em qualquer ordem; 5 exige a 1 e a 4; 6 exige a 5; 7 exige a 6.
-export function estado({ reuniao = {}, coletaConcluida = false, emPe = null, setores = {}, dores = [], roteiroEfetivo = roteiro() }) {
+export function estado({ reuniao = {}, coletaConcluida = false, emPe = null, setores = {}, dores = [], roteiroEfetivo = roteiro(), pilares = {} }) {
   const feito = {
     1: Boolean(reuniao.objetivo && reuniao.dores),
     2: Boolean(coletaConcluida),
@@ -188,7 +243,7 @@ export function estado({ reuniao = {}, coletaConcluida = false, emPe = null, set
     4: SETORES_MVP.every((id) => setorEntrevistado(roteiroEfetivo.find((s) => s.id === id), setores[id] || {})),
     5: dores.length > 0,
     6: dores.some((d) => d.status === 'confirmada') && !dores.some((d) => d.status === 'pendente'),
-    7: dores.filter((d) => d.status === 'confirmada').every((d) => d.responsavel && d.prazo) && dores.some((d) => d.status === 'confirmada'),
+    7: dores.filter((d) => d.status === 'confirmada').every((d) => d.responsavel && d.prazo) && dores.some((d) => d.status === 'confirmada') && pilaresAvaliados(pilares),
   };
   const libera = { 1: true, 2: true, 3: true, 4: true, 5: feito[1] && feito[4], 6: feito[5], 7: feito[6] };
   return {
@@ -270,6 +325,47 @@ export function criticasDaOperacao({ reuniao = {}, setores = {}, roteiroEfetivo 
 }
 
 // Item da Matriz de Dores editado pelo dono.
+export const NIVEIS = ['alto', 'medio', 'baixo'];
+export const NIVEL_ROTULO = { alto: 'Alto', medio: 'Médio', baixo: 'Baixo' };
+
+// Hipótese x achado: a crítica só vira achado com a frase da entrevista (âncora) ou com a evidência escrita
+// (o dado do ERP, o relatório, o documento). Hipótese não pode ser confirmada.
+export const ehAchado = (d) => Boolean((d.ancora && d.ancora.trecho) || d.ancoraTrecho || String(d.evidencia || '').trim().length >= 5);
+
+export function limparKpis(entrada = {}) {
+  const out = {};
+  for (const [id, v] of Object.entries(entrada || {})) {
+    if (!KPI_IDS.has(id) || !v || !KPI_STATUS[v.status]) continue;
+    out[id] = { status: v.status, nota: limpa(v.nota, 300) };
+  }
+  return out;
+}
+export const kpisNaoMedidos = (kpis = {}) => KPIS.flatMap((g) => g.itens.filter((k) => kpis[k.id]?.status === 'nao_medido').map((k) => ({ ...k, area: g.titulo })));
+
+export function limparPilares(entrada = {}) {
+  const out = {};
+  for (const p of PILARES) {
+    const v = entrada?.[p.id] || {};
+    const nota = Number(v.nota);
+    out[p.id] = { nota: Number.isInteger(nota) && nota >= 1 && nota <= 5 ? nota : null, achado: limpa(v.achado, 800) };
+  }
+  return out;
+}
+export const pilaresAvaliados = (pilares = {}) => PILARES.every((p) => pilares[p.id]?.nota && String(pilares[p.id]?.achado || '').trim().length >= 5);
+
+export function limparHonorarios(h = {}) {
+  const validade = Number(h.validadeDias);
+  return {
+    prazo: limpa(h.prazo, 120),
+    investimento: limpa(h.investimento, 120),
+    pagamento: limpa(h.pagamento, 200) || '50% no início e 50% após a apresentação',
+    despesas: limpa(h.despesas, 300),
+    cargaHoraria: limpa(h.cargaHoraria, 200),
+    facilitador: limpa(h.facilitador, 120),
+    validadeDias: Number.isInteger(validade) && validade >= 1 && validade <= 180 ? validade : 30,
+  };
+}
+
 export function limparDor(d = {}) {
   const urgencia = Number(d.urgencia);
   const out = {
@@ -281,6 +377,9 @@ export function limparDor(d = {}) {
     gerente: GERENTES.includes(d.gerente) ? d.gerente : 'dono',
     responsavel: limpa(d.responsavel, 120),
     prazo: /^\d{4}-\d{2}-\d{2}$/.test(String(d.prazo || '')) ? d.prazo : null,
+    impacto: NIVEIS.includes(d.impacto) ? d.impacto : 'medio',
+    esforco: NIVEIS.includes(d.esforco) ? d.esforco : 'medio',
+    evidencia: limpa(d.evidencia, 600),
   };
   if (out.dor.length < 5) throw new ConsultivoError('Descreva a dor.');
   return out;
@@ -309,22 +408,36 @@ export const DECLARACAO =
 
 const NOME_GERENTE = { financeiro: 'Gerente Financeiro', comercial: 'Gerente Comercial', marketing: 'Gerente de Marketing', dono: 'Dono' };
 
-// Etapa 7: a proposta (markdown), só com as dores confirmadas, em ordem de urgência.
-export function proposta({ empresa, reuniao = {}, dores = [], geradoEm }) {
+// Etapa 7: relatório e proposta (markdown). As regras do jogo vêm antes do conteúdo; só dores confirmadas
+// (achados), em ordem de urgência; pilares, parecer, indicadores não medidos e honorários quando preenchidos.
+export function proposta({ empresa, reuniao = {}, dores = [], geradoEm, pilares = {}, parecer = '', kpis = {}, honorarios = null }) {
   const conf = dores.filter((d) => d.status === 'confirmada').sort((a, b) => b.urgencia - a.urgencia || String(a.prazo || '9').localeCompare(String(b.prazo || '9')));
   const titulo = (id) => SETORES.find((s) => s.id === id)?.titulo || id;
+  const naoMedidos = kpisNaoMedidos(kpis);
+  const h = honorarios ? limparHonorarios(honorarios) : null;
   const linhas = [
     `# Diagnóstico Consultivo · ${empresa}`,
     `Gerado em ${geradoEm}.`,
     `> ${DECLARACAO}`,
+    '## Regras do jogo',
+    ...REGRAS_DO_JOGO.map((r, i) => `${i + 1}. ${r}`),
     '## Objetivo do dono',
     reuniao.objetivo || '_Não informado._',
+    '## Excelência em gestão (1 a 5)',
+    '| Pilar | Nota | O que encontramos |',
+    '|---|---|---|',
+    ...PILARES.map((p) => `| ${p.titulo} | ${pilares[p.id]?.nota || '—'} | ${esc(pilares[p.id]?.achado) || '—'} |`),
+    ...(naoMedidos.length ? ['## Indicadores que a empresa não mede', ...naoMedidos.map((k) => `- ${k.area}: ${k.titulo}`)] : []),
     '## Matriz de Dores',
-    '| # | Dor | Setor | Implicação financeira | Urgência | Solução | Quem toca | Responsável | Prazo |',
-    '|---|---|---|---|---|---|---|---|---|',
-    ...conf.map((d, i) => `| ${i + 1} | ${esc(d.dor)} | ${titulo(d.setor)} | ${esc(d.implicacao) || '—'} | ${d.urgencia} | ${esc(d.solucao) || '—'} | ${NOME_GERENTE[d.gerente]} | ${esc(d.responsavel) || '—'} | ${d.prazo || '—'} |`),
+    '| # | Dor | Setor | Implicação financeira | Urgência | Impacto | Esforço | Solução | Quem toca | Responsável | Prazo |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
+    ...conf.map((d, i) => `| ${i + 1} | ${esc(d.dor)} | ${titulo(d.setor)} | ${esc(d.implicacao) || '—'} | ${d.urgencia} | ${NIVEL_ROTULO[d.impacto] || '—'} | ${NIVEL_ROTULO[d.esforco] || '—'} | ${esc(d.solucao) || '—'} | ${NOME_GERENTE[d.gerente]} | ${esc(d.responsavel) || '—'} | ${d.prazo || '—'} |`),
     '## De onde saiu cada dor',
-    ...conf.map((d, i) => `${i + 1}. ${d.dor}: "${d.ancoraTrecho || 'cadastrada pelo dono'}"${d.ancoraSobre ? ` (${d.ancoraSobre})` : ''}`),
+    ...conf.map((d, i) => `${i + 1}. ${d.dor}: ${d.ancoraTrecho ? `"${d.ancoraTrecho}"${d.ancoraSobre ? ` (${d.ancoraSobre})` : ''}` : `evidência: ${d.evidencia || 'não informada'}`}`),
+    ...(parecer ? ['## Parecer', parecer] : []),
+    ...(h && (h.prazo || h.investimento)
+      ? ['## Proposta', `- Prazo: ${h.prazo || 'a definir'}`, `- Investimento: ${h.investimento || 'a definir'}`, `- Pagamento: ${h.pagamento}`, `- Despesas: ${h.despesas || 'não há'}`, `- Carga horária: ${h.cargaHoraria || 'a definir'}`, ...(h.facilitador ? [`- Facilitador na empresa: ${h.facilitador}`] : []), `- Validade da proposta: ${h.validadeDias} dias`]
+      : []),
     `---\n${DECLARACAO}`,
   ];
   return linhas.join('\n\n');
