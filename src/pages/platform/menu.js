@@ -101,8 +101,6 @@ export const MENU = [
     tabs: [
       { to: '/app/metodo/criticas', label: 'Banco de críticas', proprietario: true },
       { to: '/app/metodo/pre-diagnosticos', label: 'Pré-diagnósticos', proprietario: true },
-      // A visita é feita pelo consultor: qualquer pessoa da EC11 (regra no servidor).
-      { to: '/app/metodo/fichas-presenciais', label: 'Fichas presenciais', ec11: true },
       { to: '/app/metodo/penn-roteiro', label: 'Roteiro do PENN', proprietario: true },
       { to: '/app/metodo/consultivo-roteiro', label: 'Roteiro do Consultivo', proprietario: true },
       // Consultor da EC11 conduz o Consultivo de quem liberou (qualquer pessoa da EC11; regra no servidor).

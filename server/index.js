@@ -35,7 +35,6 @@ import { startFollowup } from './comercial/followup.js';
 import { registerEstudioRoutes } from './routes/estudio.js';
 import { registerMetodoRoutes } from './routes/metodo.js';
 import { registerPreDiagnosticoRoutes } from './routes/preDiagnostico.js';
-import { registerFichaPresencialRoutes } from './routes/fichaPresencial.js';
 import { registerAssinaturaRoutes } from './routes/assinatura.js';
 import { registerPennDiagnosticoRoutes } from './routes/pennDiagnostico.js';
 import { registerConsultivoRoutes } from './routes/consultivo.js';
@@ -128,7 +127,6 @@ export function createApp() {
   registerEstudioRoutes(app);
   registerMetodoRoutes(app);
   registerPreDiagnosticoRoutes(app);
-  registerFichaPresencialRoutes(app);
   registerAssinaturaRoutes(app);
   registerPennDiagnosticoRoutes(app);
   registerConsultivoRoutes(app);

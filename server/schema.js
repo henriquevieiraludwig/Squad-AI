@@ -1619,4 +1619,8 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS fichas_presenciais_org ON fichas_presenciais (org_id, atualizado_em DESC);
   ALTER TABLE fichas_presenciais ENABLE ROW LEVEL SECURITY;
   `,
+  `
+  -- A ficha do pré-diagnóstico presencial saiu do sistema a pedido da EC11 (23/12/2026).
+  DROP TABLE IF EXISTS fichas_presenciais;
+  `,
 ];
