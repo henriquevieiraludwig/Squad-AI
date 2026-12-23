@@ -4,6 +4,7 @@
 // Falha ou demora do provedor vira ModeloError; o orquestrador manda a conversa para uma pessoa e não improvisa.
 import { callModel, MODEL } from '../agent/runtime.js';
 import { costUsd } from '../../shared/pricing.js';
+import { modeloPermitido, modeloAnalise } from '../../shared/modelos.js';
 
 export class ModeloError extends Error {
   constructor(msg, tipo = 'falha') {
@@ -12,7 +13,7 @@ export class ModeloError extends Error {
   }
 }
 
-export const modeloComercial = () => process.env.COMERCIAL_MODEL || MODEL;
+export const modeloComercial = () => modeloPermitido(process.env.COMERCIAL_MODEL, MODEL);
 const tempoLimite = () => Math.max(1000, Number(process.env.COMERCIAL_MODELO_TIMEOUT_MS) || 45000);
 
 // Mensagens neutras: { papel: 'usuario' | 'assistente', conteudo: string | blocos }.
@@ -53,10 +54,11 @@ const anthropic = {
 
 const PROVEDORES = { anthropic };
 
-export async function chamarModelo({ sistema, mensagens, ferramentas = [], maxTokens = 1024 }) {
+// analise: true usa o modelo de análise (Sonnet), para o diagnóstico PENN.
+export async function chamarModelo({ sistema, mensagens, ferramentas = [], maxTokens = 1024, analise = false }) {
   const provedor = PROVEDORES[process.env.COMERCIAL_PROVEDOR || 'anthropic'];
   if (!provedor) throw new ModeloError('Provedor de modelo não configurado.');
-  const modelo = modeloComercial();
+  const modelo = analise ? modeloAnalise() : modeloComercial();
   let timer;
   const prazo = new Promise((_, rej) => {
     timer = setTimeout(() => rej(new ModeloError('O modelo demorou demais para responder.', 'tempo')), tempoLimite());

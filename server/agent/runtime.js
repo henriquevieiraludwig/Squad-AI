@@ -56,8 +56,10 @@ import { audit } from '../audit.js';
 import { directivesForPrompt } from '../../domain/penn.js';
 import { descreverHorario } from '../../domain/cadencia.js';
 import { horarioDaEmpresa } from '../cadencia.js';
+import { modeloPadrao, temFallback } from '../../shared/modelos.js';
 
-export const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
+// Haiku por padrão; nunca Opus (shared/modelos.js).
+export const MODEL = modeloPadrao();
 const MAX_TOOL_ROUNDS = 8;
 const HISTORY_LIMIT = 60;
 const TZ = process.env.DEFAULT_TIMEZONE || 'America/Sao_Paulo';
@@ -500,8 +502,10 @@ async function runAgentUnlocked({ orgId, agentId, conversationId, text, content 
       thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
       output_config: { effort: 'medium' },
       cache_control: { type: 'ephemeral' },
-      betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
-      fallbacks: 'default',
+      // Troca automática quando o modelo recusa: só o Sonnet tem; no Haiku o pedido vai sem ela.
+      ...(temFallback(MODEL)
+        ? { betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'], fallbacks: 'default' }
+        : { betas: ['thinking-binding-controls-2026-08-01'] }),
     });
     const u = response.usage || {};
     totals.input += u.input_tokens || 0;

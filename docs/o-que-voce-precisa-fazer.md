@@ -8,7 +8,7 @@ Tudo o que depende de software está pronto ou listado no README. Esta lista é 
 
 - [ ] **Modelo de cobrança dos parceiros.** Sugestão: mensalidade por parceiro + valor por cliente ativo + repasse do uso de IA acima de uma franquia. O painel da plataforma já mostra mensagens e tokens por parceiro no mês.
 - [ ] **Preço sugerido para o cliente final** (o parceiro define o dele). Ajuda o parceiro a vender.
-- [ ] **Custo de IA por mensagem.** O agente usa o Claude Opus 5.5 (US$ 4 por milhão de tokens de entrada, US$ 20 por milhão de saída). Estimativa a confirmar nos pilotos: alguns centavos de dólar por mensagem, mais quando o contexto é grande ou o agente executa várias ações. Meça com 2 ou 3 clientes reais antes de fechar a tabela.
+- [ ] **Custo de IA por mensagem.** A plataforma usa o Claude Haiku 5.5 na maior parte (US$ 0,10 por milhão de tokens de entrada, US$ 0,50 por milhão de saída, até 100 mil tokens por pedido) e o Claude Sonnet 5.6 só na análise do diagnóstico PENN (US$ 2 e US$ 10). Opus não é usado por enquanto. Estimativa a confirmar nos pilotos: alguns centavos de dólar por mensagem, mais quando o contexto é grande ou o agente executa várias ações. Meça com 2 ou 3 clientes reais antes de fechar a tabela.
 - [ ] **Limites dos planos** (mensagens por mês, agentes, pessoas, espaço de contexto). Viram os padrões em Marca, no console de cada parceiro.
 - [ ] **Nível de suporte**: quem atende o cliente final (o parceiro, normalmente) e quem atende o parceiro (a Matriz). Defina prazos de resposta.
 

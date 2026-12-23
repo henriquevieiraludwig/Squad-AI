@@ -131,7 +131,7 @@ export function registerPennDiagnosticoRoutes(app) {
     const anteriores = linhas.filter((x) => x.status === 'confirmado' && x.capitulo < n).map((x) => ({ n: x.capitulo, sintese: x.sintese }));
     const pedido = pedidoDeAnalise({ capitulo: cap, perguntas: cap.perguntas, respostas, empresa, anteriores });
     await assertCanRunAgent(req.user.orgId); // a análise conta no limite de uso do plano
-    const r = await chamarModelo({ ...pedido, maxTokens: 2500 });
+    const r = await chamarModelo({ ...pedido, maxTokens: 2500, analise: true });
     await recordUsage({ orgId: req.user.orgId, agentId: null, conversationId: null, channel: 'penn_diagnostico', model: r.modelo, totals: { input: r.uso.entrada, output: r.uso.saida, cacheRead: r.uso.cacheLeitura || 0, cacheWrite: r.uso.cacheEscrita || 0 } });
     const analise = lerAnalise(r.conteudo.filter((b) => b.tipo === 'texto').map((b) => b.texto).join('\n'), cap.perguntas.length);
     const fontes = [...Object.values(respostas), ...anteriores.map((a) => a.sintese)];
