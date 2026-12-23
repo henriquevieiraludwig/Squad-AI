@@ -8,9 +8,9 @@ export function formatDate(value, withTime = false) {
   return d.toLocaleString('pt-BR', withTime ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function PageHead({ title, lede, children, back }) {
+export function PageHead({ title, lede, children, back, manter = false }) {
   return (
-    <div className="page-head">
+    <div className={`page-head ${manter ? 'page-head-manter' : ''}`}>
       <div className="page-head-text">
         {back &&
           (back.onClick ? (

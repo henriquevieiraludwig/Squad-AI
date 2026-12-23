@@ -204,3 +204,5 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   planejamento, conselhos); Sonnet 5.6 só na análise do diagnóstico PENN. `AGENT_MODEL`, `COMERCIAL_MODEL` e
   `MODELO_ANALISE` aceitam apenas Haiku ou Sonnet; outro valor volta ao padrão. No Haiku o pedido vai sem a troca automática
   de modelo em recusa (ele não tem). Teste: `test/modelos.test.js`.
+- Telas do menu sem a faixa de título e frase (CSS em `src/pages/platform.css`): o título fica só para leitor de tela e os
+  botões da tela continuam. Telas de detalhe com "voltar" (ou `PageHead manter`) seguem mostrando o título do item.

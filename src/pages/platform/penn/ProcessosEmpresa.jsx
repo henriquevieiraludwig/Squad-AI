@@ -424,7 +424,7 @@ function Detalhe({ id, d, notify, onEditar, onVoltar }) {
   }
   return (
     <>
-      <PageHead title={p.titulo} lede={p.dados.objetivo}>
+      <PageHead manter title={p.titulo} lede={p.dados.objetivo}>
         <button className="btn btn-ghost" onClick={onVoltar}>
           Voltar
         </button>
