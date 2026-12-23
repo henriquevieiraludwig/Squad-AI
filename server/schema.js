@@ -1602,4 +1602,21 @@ export const MIGRATIONS = [
   ALTER TABLE pre_diagnosticos ADD CONSTRAINT pre_diagnosticos_escolha_check CHECK (escolha IN ('penn', 'consultivo', 'conversa'));
   CREATE INDEX IF NOT EXISTS pre_diagnosticos_email ON pre_diagnosticos (org_id, email, criado_em DESC);
   `,
+  `
+  -- Ficha do pré-diagnóstico presencial (doc 07, seções 11 e 12), na empresa da EC11. 23/12/2026.
+  CREATE TABLE IF NOT EXISTS fichas_presenciais (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    consultor_id INT REFERENCES users(id) ON DELETE SET NULL,
+    pre_diagnostico_id INT REFERENCES pre_diagnosticos(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'fechada')),
+    dados JSONB NOT NULL DEFAULT '{}'::jsonb,
+    versao TEXT NOT NULL,
+    fechada_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS fichas_presenciais_org ON fichas_presenciais (org_id, atualizado_em DESC);
+  ALTER TABLE fichas_presenciais ENABLE ROW LEVEL SECURITY;
+  `,
 ];

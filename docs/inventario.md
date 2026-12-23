@@ -195,3 +195,10 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   pelas perguntas 4 e 5. Terceira saída "conversa" (sem venda, não cria conta). Uma oferta por mês por e-mail: quem volta vê os
   pontos cegos e só a conversa (o servidor recusa outra escolha). Console mostra a rota e "Pediram a conversa".
   Teste: `test/pre-diagnostico.test.js`. A ficha do presencial (seção 12 do doc) ainda não foi construída.
+- Ficha do pré-diagnóstico presencial (doc 07, seções 11 e 12): `domain/fichaPresencial.js`, `server/routes/fichaPresencial.js`
+  (`/api/metodo/fichas-presenciais`), tela `src/pages/platform/metodo/FichasPresenciais.jsx` (Método EC11 › Fichas
+  presenciais, para a equipe da EC11). Sete momentos da visita, caminhos apresentados ao cliente com vantagem e desvantagem
+  declaradas (no máximo um recomendado), informação de fornecedor com quem/o quê/quando. Para fechar: empresa, origem,
+  problema, implicação, discordância (cliente acha, consultor avalia, por quê) e a saída (proposta, apresentação, café ou
+  recusa) com próximo passo e data. Ficha fechada só muda se um proprietário reabrir; auditado. Pode nascer de um
+  pré-diagnóstico do site. Teste: `test/mvp/ficha-presencial.test.js`.
