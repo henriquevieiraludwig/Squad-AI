@@ -1628,4 +1628,20 @@ export const MIGRATIONS = [
   -- oferta por mês passa a procurar pelo WhatsApp (só dígitos, DDD + número).
   CREATE INDEX IF NOT EXISTS pre_diagnosticos_telefone ON pre_diagnosticos (org_id, telefone, criado_em DESC);
   `,
+  // Complementos do pré-diagnóstico (handover 26/12/2026): um bloco só, ligado à empresa pelo nome da empresa.
+  // Linha que não é "OK" (aproximada, ambígua, pendente, repetida) aparece na Conferência do console da EC11.
+  `CREATE TABLE IF NOT EXISTS pre_diagnostico_complementos (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    pre_diagnostico_id INT REFERENCES pre_diagnosticos(id) ON DELETE SET NULL,
+    area TEXT NOT NULL,
+    empresa_declarada TEXT NOT NULL DEFAULT '',
+    respondente TEXT NOT NULL DEFAULT '',
+    respostas JSONB NOT NULL DEFAULT '{}',
+    situacao TEXT NOT NULL,
+    nota TEXT NOT NULL DEFAULT '',
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS pre_diagnostico_complementos_org ON pre_diagnostico_complementos (org_id, criado_em DESC);
+  ALTER TABLE pre_diagnostico_complementos ENABLE ROW LEVEL SECURITY;`,
 ];

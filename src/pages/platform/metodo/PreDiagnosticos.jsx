@@ -13,6 +13,8 @@ const fone = (t) => {
   const d = String(t || '').replace(/\D/g, '');
   return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t;
 };
+const AREA = { financeiro: 'Financeiro', comercial: 'Comercial', marketing: 'Marketing', estrategia: 'Planejamento Estratégico' };
+
 export default function PreDiagnosticos() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
@@ -54,6 +56,31 @@ export default function PreDiagnosticos() {
           </div>
         ))}
       </section>
+      {d.conferencia?.length > 0 && (
+        <section className="panel">
+          <h3>Conferência</h3>
+          <p className="muted">Complementos que não casaram exatos com uma empresa (aproximada, ambígua, pendente ou repetida). Confira os dois nomes lado a lado.</p>
+          <ul className="criticas-lista">
+            {d.conferencia.map((c) => (
+              <li key={c.id} className="critica-linha">
+                <span className="critica-cod">{formatDate(c.criadoEm)}</span>
+                <span className="critica-txt">
+                  <b>
+                    {AREA[c.area] || c.area} · {c.respondente}
+                  </b>
+                  <small>
+                    Declarado: “{c.empresaDeclarada}”{c.empresa ? ` · ligado a: “${c.empresa}”` : ' · sem empresa ligada'}
+                    {c.nota ? ` · ${c.nota}` : ''}
+                  </small>
+                </span>
+                <span className="critica-tags">
+                  <Pill tone="warn">{c.situacao}</Pill>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {d.lista.length === 0 ? (
         <section className="panel">
           <EmptyState title="Nenhum pré-diagnóstico ainda" text="Quando alguém responder no site (/pre-diagnostico), aparece aqui." />
@@ -78,6 +105,10 @@ export default function PreDiagnosticos() {
                     {x.resultado?.rota && <Pill>{ROTA[x.resultado.rota] || x.resultado.rota}</Pill>}
                     {x.escolha ? <Pill tone="ok">Escolheu {NOME[x.escolha]}</Pill> : <Pill tone="warn">Sem escolha</Pill>}
                     {x.cliente && <Pill tone="ok">Conta: {x.cliente}</Pill>}
+                    {x.resultado?.area && <Pill>Trava: {AREA[x.resultado.area] || x.resultado.area}</Pill>}
+                    {x.resultado?.divergencia && <Pill tone="warn">Divergência</Pill>}
+                    {x.resultado?.faltaUmPasso && <Pill tone="warn">Complemento pendente</Pill>}
+                    {x.resultado?.relatorio > 1 && <Pill tone="ok">{x.resultado.relatorio}ª versão</Pill>}
                   </span>
                 </button>
                 {aberto === x.id && (
@@ -87,10 +118,12 @@ export default function PreDiagnosticos() {
                       {x.resultado.pontos.length === 0 && <p>Nenhum com âncora nas respostas.</p>}
                       {x.resultado.pontos.map((p) => (
                         <p key={p.codigo}>
-                          <Pill tone={GRAV[p.gravidade]}>{p.gravidade}</Pill> <b>{p.codigo}</b> {p.critica}
+                          <Pill tone={GRAV[p.gravidade]}>{p.gravidade}</Pill> {p.achado && <Pill tone="ok">Achado</Pill>} <b>{p.codigo}</b> {p.critica}
                           <br />
                           <small className="muted">
-                            Âncora ({p.ancora.sobre}): “{p.ancora.trecho}”{p.proximaPergunta ? ` · Próxima pergunta: ${p.proximaPergunta}` : ''}
+                            Âncora ({p.ancora.sobre}): “{p.ancora.trecho}”
+                            {p.notas ? ` · Dinheiro ${p.notas.dinheiro}, Tempo ${p.notas.tempo}, Alcance ${p.notas.alcance} = ${p.notas.soma}` : ''}
+                            {p.proximaPergunta ? ` · Próxima pergunta: ${p.proximaPergunta}` : ''}
                           </small>
                         </p>
                       ))}
@@ -98,6 +131,11 @@ export default function PreDiagnosticos() {
                     <div>
                       <h4>Por que recomendou</h4>
                       <p>{x.resultado.motivo}</p>
+                      {x.resultado.divergencia && (
+                        <p className="muted">
+                          Área marcada: {AREA[x.resultado.areaDeclarada]} · dor declarada: {AREA[x.resultado.areaDaDor]} · área que trava (do achado): {AREA[x.resultado.area]}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <h4>Respostas</h4>

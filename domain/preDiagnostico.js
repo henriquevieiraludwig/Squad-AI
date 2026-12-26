@@ -1,11 +1,14 @@
 // Pré-diagnóstico do método EC11, no formato do formulário da EC11: três telas (a empresa e a área que mais dói,
 // as 5 perguntas dessa área e o fecho) e até 3 dores confirmadas tiradas do Banco de Críticas.
+// Regras do handover de 26/12/2026: a área marcada não decide, o fecho decide (divergência); o complemento é um bloco
+// só, que adiciona e não substitui; o achado é um só, escolhido por Dinheiro, Tempo e Alcance; a área que trava sai
+// do achado; a empresa é reconhecida só pelo nome da empresa.
 // O motor é determinístico (código testado, sem modelo): cada dor tem âncora numa resposta do cliente, e dor sem
 // âncora não sai. No fim, o motor recomenda uma saída (PENN com teste de 7 dias na área que trava, Diagnóstico
 // Consultivo ou a conversa de 30 minutos), com a frase-âncora "você disse que…".
 import { semAcento, raizes, palavrasDaCritica } from './bancoCriticas.js';
 
-export const VERSAO = 'pre-diagnostico-3';
+export const VERSAO = 'pre-diagnostico-4';
 // Áreas do MVP: o motor dá preferência a elas no empate.
 export const AREAS_MVP = ['financeiro', 'comercial', 'marketing'];
 
@@ -77,13 +80,134 @@ export const EMPRESA = {
 export const INTRO = 'Três telas. Responda do jeito que é hoje — não existe resposta errada, existe resposta útil. Ao final você recebe um relatório com as dores confirmadas e o teste de 7 dias na área que trava.';
 export const CONSENTIMENTO = 'Autorizo o uso destas respostas para elaboração do meu pré-diagnóstico empresarial.';
 
-export const areaPorId = (id) => AREAS.find((a) => a.id === id) || null;
+// Complemento: as 5 perguntas abertas de uma área, quando a dor declarada caiu em outra área que não a respondida.
+export const complementoDescricao = (areaId) => `Complemento de ${areaPorId(areaId)?.nome || ''} — 5 perguntas abertas, 2 a 3 minutos. Responda do jeito que é hoje.`;
+
+// Textos do relatório (handover, Anexo A). A degustação é descrita pelo ganho da área, nunca pela ferramenta.
+export const PENN_APP_TEXTO = 'O Penn App é uma plataforma de gestão que organiza os setores com planejamento, processos e ferramentas, com IA embarcada operando junto com as pessoas. Não é sistema genérico com módulos soltos: é um ecossistema onde a empresa enxerga onde trava e executa o que muda o resultado.';
+export const GANHO = {
+  financeiro: 'organizar o controle do dinheiro: o mês fechado, o caixa à vista, quanto vender para não ter prejuízo.',
+  comercial: 'organizar a entrada de cliente: cada contato com próximo passo, retomada e quantos orçamentos viram venda.',
+  marketing: 'organizar a presença: o que se publica, com que frequência, o que o concorrente faz e o que isso traz.',
+  estrategia: 'organizar a direção: mercado com fonte, concorrentes com preço, meta de 12 meses e o que justifica o seu preço.',
+};
+const junto = (id) => (id === 'estrategia' ? 'junto com o dono' : `junto com o responsável do ${areaPorId(id).nome}`);
+export const AREAS_PENN = [
+  { id: 'financeiro', rotina: 'Fecha o mês, diz quanto sobrou e onde está o vazamento, cobra a correção e leva o fechamento ao dono todo mês.', opera: 'contas a pagar e a receber, painel dos números do mês, caixa dos próximos 90 dias, despesas por tipo, custo real de cada produto, quanto vender para não ter prejuízo e metas.' },
+  { id: 'comercial', rotina: 'Cuida de quantos orçamentos viram venda, do jeito de vender e do resultado contra a meta.', opera: 'busca de cliente novo por ramo e região, lista de empresas com nome, telefone e e-mail e quem decide, mensagem pronta para WhatsApp e e-mail, quadro com cada contato e a etapa em que está, proposta personalizada e agendamento.' },
+  { id: 'marketing', rotina: 'Cuida da imagem, do produto, do mercado e do que dá valor à marca.', opera: 'agência virtual, análise do mercado e dos concorrentes, pauta e postagens, avatar, e-mail marketing e medição de resultado.' },
+  { id: 'estrategia', rotina: 'Constrói a direção com você: tamanho do mercado com fonte, concorrentes com preço, meta de 12 meses e o que justifica o seu preço.', opera: 'diagnóstico 360, objetivo por área, árvore de metas, painel de números e ciclo de revisão.' },
+].map((a) => ({ ...a, nome: areaPorId(a.id).nome, abre: `Um Gerente de IA atuando ${junto(a.id)}` }));
+export const DEGUSTACAO = {
+  kicker: 'Bônus especial',
+  titulo: 'Sete dias de acesso ao Penn App — Grátis para testar',
+  momentos: [
+    ['Dia 1', 'Acesso liberado'],
+    ['Dias 2 a 5', 'Uso livre, na sua operação'],
+    ['Dia 7', 'Conversa de leitura: a decisão é sua'],
+  ],
+  naoE: 'O que esta degustação não é: não é projeto de implantação. Não tem resultado prometido, número garantido nem garantia de retorno.',
+};
+export const ACEITE = {
+  titulo: 'Quer experimentar?',
+  texto: 'Toque no botão. Ele abre uma conversa no WhatsApp com a primeira frase já escrita: «quero experimentar o Penn App». Você só confirma o envio.',
+  botao: 'Quero experimentar o Penn App',
+  mensagem: 'quero experimentar o Penn App',
+};
+export const degustacaoTexto = (areaId) => (areaId ? `Sete dias em que a área ${areaPorId(areaId).nome} organiza os seus processos e busca mais resultado com mais eficiência, na sua operação: ${GANHO[areaId]} É degustação de uso, não projeto de implantação.` : '');
+// "O que muda o resultado": prepara a oferta sem prometer número, ganho ou prazo.
+export const oQueMuda = (areaId) =>
+  areaId ? `O que muda o resultado não é mais esforço. É ${GANHO[areaId]} É isso que a área ${areaPorId(areaId).nome} do Penn App coloca de pé, com um Gerente de IA atuando ${junto(areaId)}. Os sete dias de degustação existem para você ver o seu próprio número antes de decidir.` : '';
+
+export function areaPorId(id) {
+  return AREAS.find((a) => a.id === id) || null;
+}
 // A área que trava: a escolhida, ou a do sintoma quando a pessoa marcou "Não sei".
 export function areaDasRespostas(r) {
   const a = AREAS.find((x) => x.nome === r.area);
   if (a) return a.id;
   return SINTOMAS.find((x) => x.texto === r.sintoma)?.area || null;
 }
+
+// A área da dor declarada, lida no fecho pelas palavras de cada área (a maior dor pesa 2). Empate ou nada: sem área.
+const PALAVRAS_AREA = {
+  financeiro: /\b(lucro|margem|caixa|dinheiro|custo|despesa|pagar|pagamento|boleto|imposto|divida|emprest|juros|preco|cmv|dre|prejuizo|financ|sobra|banco|fluxo)/g,
+  comercial: /\b(vend|vendedor|cliente|orcamento|proposta|negocia|fechar|fechamento de venda|crm|comercial|atendimento|follow|indicacao|carteira)/g,
+  marketing: /\b(marca|instagram|rede social|redes sociais|post|divulg|anuncio|marketing|propaganda|conhecid|lembra|google|site|seguidor|avalia|conteudo|agencia|visibilidade)/g,
+  estrategia: /\b(mercado|concorr|posicion|estrateg|cresc|direcao|rumo|futuro|diferencial|nicho|expandir|planejamento|celular|valoriz)/g,
+};
+export function areaDaDor(r = {}) {
+  const pesos = { f1: 2, f2: 1, f5: 1 };
+  const placar = Object.fromEntries(Object.keys(PALAVRAS_AREA).map((a) => [a, 0]));
+  for (const [k, peso] of Object.entries(pesos)) {
+    const t = semAcento(r[k] || '');
+    for (const [a, re] of Object.entries(PALAVRAS_AREA)) placar[a] += (t.match(re) || []).length * peso;
+  }
+  const max = Math.max(...Object.values(placar));
+  if (max === 0) return null;
+  const top = Object.keys(placar).filter((a) => placar[a] === max);
+  if (top.length === 1) return top[0];
+  return top.includes(r.areaId) ? r.areaId : null;
+}
+// Divergência: a área marcada (ou a do sintoma) não é a área da dor declarada. Prioriza-se a dor.
+export const divergencia = (r) => {
+  const d = areaDaDor(r);
+  return Boolean(d && r.areaId && d !== r.areaId);
+};
+
+// Empresa: o id vem só do nome da empresa, comparado sem acento, maiúscula ou pontuação. O nome de quem respondeu
+// não define a empresa: dois sócios caem na mesma.
+export const normalizarEmpresa = (s) => semAcento(String(s || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+export function semelhanca(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) return 0.9;
+  const ta = a.split(' ');
+  const tb = b.split(' ');
+  return ta.filter((t) => tb.includes(t)).length / Math.max(ta.length, tb.length);
+}
+// candidatos: [{ id, empresa }] do mais recente para o mais antigo. Devolve o registro mais recente da empresa.
+export function resolverEmpresa(empresa, candidatos = []) {
+  const e = normalizarEmpresa(empresa);
+  if (!e) return { id: null, situacao: 'PENDENTE — sem nome de empresa', nota: '' };
+  const grupos = new Map();
+  for (const c of candidatos) {
+    const k = normalizarEmpresa(c.empresa);
+    if (k && !grupos.has(k)) grupos.set(k, c);
+  }
+  if (grupos.has(e)) return { id: grupos.get(e).id, situacao: 'OK', nota: '' };
+  const parecidas = [...grupos.entries()].filter(([k]) => semelhanca(k, e) >= 0.5);
+  if (parecidas.length === 1) return { id: parecidas[0][1].id, situacao: 'OK — empresa aproximada', nota: `declarado "${empresa}" / cadastro "${parecidas[0][1].empresa}"` };
+  if (parecidas.length > 1) return { id: null, situacao: 'AMBÍGUO — conferir', nota: `parecida com ${parecidas.map(([, c]) => `"${c.empresa}"`).join(', ')}` };
+  return { id: null, situacao: 'PENDENTE — conferir', nota: 'empresa não encontrada' };
+}
+
+// O complemento: as 5 perguntas abertas de uma área, todas obrigatórias.
+export function lerComplemento(areaId, r = {}) {
+  if (!PERGUNTAS_AREA[areaId]) throw new PreDiagnosticoError('Área do complemento inválida.', { area: 'Escolha a área do complemento.' });
+  const x = {};
+  const fields = {};
+  for (const p of PERGUNTAS_AREA[areaId]) {
+    x[p.id] = limpa(r[p.id]);
+    if (x[p.id].length < 2) fields[p.id] = 'Responda do jeito que é hoje.';
+  }
+  if (Object.keys(fields).length) throw new PreDiagnosticoError('Faltam respostas.', fields);
+  return x;
+}
+// O complemento adiciona, não substitui. Mesma pessoa na mesma área: vale a última. Outra pessoa: as duas ficam.
+export function incorporarComplemento(respostas, areaId, entrada, respondente, em = new Date().toISOString()) {
+  const complementos = { ...(respostas.complementos || {}) };
+  const lista = [...(complementos[areaId] || [])];
+  const quem = normalizarEmpresa(respondente);
+  const i = lista.findIndex((c) => normalizarEmpresa(c.respondente) === quem);
+  const repetida = i < 0 && lista.length > 0;
+  const item = { respondente: String(respondente || '').slice(0, 120), em, ...entrada };
+  if (i >= 0) lista[i] = item;
+  else lista.push(item);
+  complementos[areaId] = lista;
+  return { respostas: { ...respostas, complementos }, repetida };
+}
+export const versaoDoRelatorio = (r = {}) => 1 + Object.values(r.complementos || {}).reduce((n, l) => n + l.length, 0);
 
 const MAX_TEXTO = 1500;
 const limpa = (v, max = MAX_TEXTO) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, max);
@@ -131,8 +255,14 @@ export const quantificada = (t) => /r\$\s*\d|\d+\s*(mil|k\b|reais|%|por cento|ho
 const DO_FECHO = ['f1', 'f2', 'f3', 'f5'];
 function fontes(r) {
   const area = r.areaId ? PERGUNTAS_AREA[r.areaId] : [];
-  return [...FECHO.filter((p) => DO_FECHO.includes(p.id)), ...area, FECHO.find((p) => p.id === 'f4'), { id: 'descricao', sobre: 'o seu negócio' }].map((p) => [p.id, p.sobre]);
+  const base = [...FECHO.filter((p) => DO_FECHO.includes(p.id)), ...area].map((p) => [p.id, p.sobre, r[p.id]]);
+  // Todas as fontes entram: cada complemento recebido soma as suas 5 respostas.
+  for (const [areaId, lista] of Object.entries(r.complementos || {}))
+    for (const c of lista || []) for (const p of PERGUNTAS_AREA[areaId] || []) base.push([`${areaId}.${p.id}`, p.sobre, c[p.id]]);
+  return [...base, ['f4', FECHO.find((p) => p.id === 'f4').sobre, r.f4], ['descricao', 'o seu negócio', r.descricao]];
 }
+const ehDaDor = (id) => (/^[fa][1-5]$/.test(id) && id !== 'f4') || /\.a[1-5]$/.test(id);
+export const areaDoSetor = (setor) => AREAS.find((a) => setorChave(setor).startsWith(a.setor))?.id || null;
 
 // Trecho da resposta em volta da palavra (para a âncora), sem cortar no meio da palavra.
 const mesmoTamanho = (t) => String(t).toLowerCase().normalize('NFC').replace(/[áàâãä]/g, 'a').replace(/[éèêë]/g, 'e').replace(/[íìîï]/g, 'i').replace(/[óòôõö]/g, 'o').replace(/[úùûü]/g, 'u').replace(/ç/g, 'c');
@@ -152,10 +282,11 @@ const ehMvp = (c) => AREAS_MVP.some((a) => setorChave(c.setor).startsWith(a.slic
 
 // Os 3 pontos cegos: pontuação pelas palavras da crítica encontradas nas respostas (fortes x3), com âncora.
 export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
-  const porFonte = fontes(respostas).map(([id, nome]) => ({ id, nome, texto: String(respostas[id] || ''), raizes: new Set(raizes(respostas[id])) }));
+  const porFonte = fontes(respostas).map(([id, nome, texto]) => ({ id, nome, texto: String(texto || ''), raizes: new Set(raizes(texto)) }));
   // Dor que pesa: o custo dito em número, ou o dono marcou 4 ou 5 na escala.
   const dorQuant = quantificada(respostas.f2) || quantificada(respostas.f1) || respostas.dor >= 4;
   const area = areaPorId(respostas.areaId);
+  const dorArea = areaPorId(areaDaDor(respostas));
   const candidatos = [];
   for (const c of criticas) {
     if (c.ativa === false) continue;
@@ -177,10 +308,11 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
     // Âncora obrigatória: uma palavra-chave escrita pela EC11 ou duas palavras diferentes da crítica nas respostas.
     if (!ancora || (fortesAchadas === 0 && distintas.size < 2)) continue;
     if (ehMvp(c)) pontos += 0.5;
-    // A área que trava vem primeiro: é nela que o teste de 7 dias acontece.
-    if (area && setorChave(c.setor).startsWith(area.setor)) pontos += 2;
-    // Dita na dor (fecho) ou confirmada nas perguntas da área.
-    const naDor = /^[fa][1-5]$/.test(ancora.pergunta) && ancora.pergunta !== 'f4';
+    // A dor declarada pesa mais que a área marcada (a área marcada não decide; o fecho decide).
+    if (dorArea && setorChave(c.setor).startsWith(dorArea.setor)) pontos += 2;
+    if (area && setorChave(c.setor).startsWith(area.setor)) pontos += dorArea && dorArea.id !== area.id ? 1 : 2;
+    // Dita na dor (fecho), confirmada nas perguntas da área ou num complemento.
+    const naDor = ehDaDor(ancora.pergunta);
     const gravidade = naDor && dorQuant && c.estrutural ? 'alta' : naDor ? 'media' : 'baixa';
     candidatos.push({ c, pontos, ancora, gravidade });
   }
@@ -201,6 +333,20 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
     }
   }
   escolhidos.sort((a, b) => ordem[a.gravidade] - ordem[b.gravidade] || b.pontos - a.pontos);
+  // O achado é um só: o fato de maior consequência, não o mais recente. Nota 1 a 3 em Dinheiro, Tempo e Alcance;
+  // vence a maior soma; empate vai para o que o cliente escreveu na maior dor, com as próprias palavras.
+  const horas = Number((String(respostas.f3 || '').match(/(\d+)\s*(h\b|hora)/i) || [])[1] || 0);
+  const antigo = /\b(sempre|anos|desde)\b/.test(semAcento(`${respostas.f1 || ''} ${respostas.f3 || ''}`));
+  const dinheiroDito = quantificada(respostas.f2);
+  for (const k of escolhidos) {
+    const doFecho = DO_FECHO.includes(k.ancora.pergunta);
+    const setorArea = areaDoSetor(k.c.setor);
+    const dinheiro = ehDaDor(k.ancora.pergunta) && (dinheiroDito || quantificada(k.ancora.trecho)) ? 3 : k.c.estrutural || setorArea === 'financeiro' ? 2 : 1;
+    const tempo = doFecho ? Math.min(3, (horas >= 10 ? 3 : horas > 0 ? 2 : 1) + (antigo ? 1 : 0)) : 1;
+    const alcance = k.c.estrutural ? 3 : setorArea && (setorArea === dorArea?.id || setorArea === area?.id) ? 2 : 1;
+    k.notas = { dinheiro, tempo, alcance, soma: dinheiro + tempo + alcance };
+  }
+  const achado = [...escolhidos].sort((a, b) => b.notas.soma - a.notas.soma || (b.ancora.pergunta === 'f1') - (a.ancora.pergunta === 'f1') || b.pontos - a.pontos)[0];
   const saida = [];
   for (const k of escolhidos) {
     saida.push({
@@ -211,6 +357,8 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
       gravidade: k.gravidade,
       estrutural: Boolean(k.c.estrutural),
       ancora: k.ancora,
+      notas: k.notas,
+      achado: k === achado,
       // Para quem conduz: a próxima pergunta (implicação) e o que a solução traz.
       proximaPergunta: primeiraLinha(k.c.perguntasImplicacao),
       beneficio: primeiraLinha(k.c.beneficios),
@@ -257,15 +405,28 @@ export function usaErp(respostas) {
 //   dor de dado COM ERP em uso         -> PENN, teste de 7 dias na área que trava
 //   dor ampla, empresa estabelecida    -> Diagnóstico Consultivo
 //   dor de uma área                    -> PENN, teste de 7 dias com o gerente dessa área
+// A área que trava sai do achado, nunca da área marcada; sem achado de uma das 4 áreas, vale a dor declarada.
+export function areaQueTrava(respostas, pontos) {
+  const achado = pontos.find((p) => p.achado);
+  return (achado && areaDoSetor(achado.setor)) || areaDaDor(respostas) || respostas.areaId || null;
+}
 export function recomendar(respostas, pontos) {
   const porte = FATURAMENTO.indexOf(respostas.faturamento);
   const setores = new Set(pontos.map((p) => setorChave(p.setor)));
-  const area = areaPorId(respostas.areaId);
-  const dor = pontos[0]?.ancora?.trecho || String(respostas.f1 || '').slice(0, 140);
-  const disse = `Você disse que "${dor}".`;
+  const area = areaPorId(areaQueTrava(respostas, pontos));
+  const achado = pontos.find((p) => p.achado) || pontos[0];
+  const dor = achado?.ancora?.trecho || String(respostas.f1 || '').slice(0, 140);
+  const marcada = areaPorId(respostas.areaId);
+  const dorArea = areaPorId(areaDaDor(respostas));
+  const diverge = Boolean(dorArea && marcada && dorArea.id !== marcada.id);
+  const disse = diverge
+    ? `Você marcou a área ${marcada.nome}, mas a dor que você declarou é ${dorArea.nome}: "${dor}". A degustação de 7 dias mostra com número se é isso mesmo — e aí sim vale investir.`
+    : `Você disse que "${dor}".`;
   const urg = urgente(respostas);
   const quem = !area ? 'o PENN' : area.id === 'estrategia' ? 'o capítulo de mercado e posicionamento do PENN' : `o gerente de ${area.nome} do PENN`;
-  const saida = (recomendado, rota, motivo) => ({ recomendado, rota, urgente: urg, area: area?.id || null, motivo });
+  // O fecho do relatório (handover): só a fala do cliente e, na divergência, "você marcou X, mas a dor é Y".
+  const fecho = pontos.length ? disse : '';
+  const saida = (recomendado, rota, motivo) => ({ recomendado, rota, urgente: urg, area: area?.id || null, areaDeclarada: marcada?.id || null, areaDaDor: dorArea?.id || null, divergencia: diverge, fecho, motivo });
   if (pontos.length === 0)
     return saida('consultivo', 'sem_clareza', 'As respostas não apontaram uma dor clara. O Diagnóstico Consultivo é o método investigativo completo: ele vai achar a dor com você antes de propor qualquer solução.');
   if (!urg)
@@ -281,7 +442,20 @@ export function recomendar(respostas, pontos) {
 
 export function resultado(respostas, criticas) {
   const pontos = pontosCegos(respostas, criticas);
-  return { versao: VERSAO, pontos, ...recomendar(respostas, pontos) };
+  const rec = recomendar(respostas, pontos);
+  // "Falta um passo": houve divergência, o bloco respondido não é o da área que trava e o complemento dela não chegou.
+  // Assim que o complemento chega, o bloco sai.
+  const falta = rec.divergencia && rec.area && rec.area !== respostas.areaId && !(respostas.complementos?.[rec.area] || []).length;
+  return {
+    versao: VERSAO,
+    relatorio: versaoDoRelatorio(respostas),
+    complementos: Object.entries(respostas.complementos || {}).map(([area, l]) => ({ area, em: l[l.length - 1]?.em, pessoas: l.length })),
+    pontos,
+    ...rec,
+    faltaUmPasso: falta ? { area: rec.area, descricao: complementoDescricao(rec.area) } : null,
+    oQueMuda: falta ? '' : oQueMuda(rec.area),
+    degustacao: degustacaoTexto(rec.area),
+  };
 }
 
 // Respostas legíveis para o console da EC11 (formulário atual e o anterior, de 7 perguntas).
@@ -297,6 +471,9 @@ export function respostasLegiveis(r = {}) {
     ['Área que mais dói', r.area === NAO_SEI ? `Não sei → sintoma: ${r.sintoma}` : r.area],
     ...(area ? PERGUNTAS_AREA[area.id].map((p) => [p.texto, r[p.id]]) : []),
     ...FECHO.map((p) => [p.texto, p.escala && r.dor ? `${r[p.id]} (dor ${r.dor} de 5)` : r[p.id]]),
+    ...Object.entries(r.complementos || {}).flatMap(([areaId, lista]) =>
+      (lista || []).flatMap((c) => (PERGUNTAS_AREA[areaId] || []).map((p) => [`Complemento ${areaPorId(areaId)?.nome} (${c.respondente}): ${p.texto}`, c[p.id]])),
+    ),
   ];
   return linhas.filter(([, t]) => t).map(([rotulo, texto]) => ({ rotulo, texto: String(texto) }));
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
 import { startPlatform } from './helpers.js';
-import { lerRespostas, pontosCegos, recomendar, quantificada, usaErp, respostasLegiveis, PERGUNTAS_AREA, FECHO, PreDiagnosticoError } from '../domain/preDiagnostico.js';
+import { lerRespostas, pontosCegos, recomendar, resultado, quantificada, usaErp, respostasLegiveis, areaDaDor, resolverEmpresa, incorporarComplemento, lerComplemento, PERGUNTAS_AREA, FECHO, PreDiagnosticoError } from '../domain/preDiagnostico.js';
 import { limparCritica } from '../domain/bancoCriticas.js';
 import { verificarWebhook } from '../server/billing/stripe.js';
 
@@ -107,6 +107,67 @@ describe('pré-diagnóstico: motor', () => {
     assert.match(m.motivo, /gerente de Marketing/);
   });
 
+  it('o achado é um só: a maior soma de Dinheiro, Tempo e Alcance; a área que trava sai dele', () => {
+    const pontos = pontosCegos(ler(), CRITICAS);
+    assert.equal(pontos.filter((p) => p.achado).length, 1);
+    const a = pontos.find((p) => p.achado);
+    assert.equal(a.codigo, 'FIN-001', 'custo dito em número, 10 horas por semana e crítica estrutural');
+    assert.deepEqual(a.notas, { dinheiro: 3, tempo: 3, alcance: 3, soma: 9 });
+    for (const p of pontos) assert.ok(p.notas.soma >= 3 && p.notas.soma <= 9);
+  });
+
+  it('divergência: a área marcada não decide, o fecho decide; "Falta um passo" até o complemento chegar', () => {
+    const MKT = { area: 'Marketing', a1: 'Só o Instagram, minha filha posta', a2: 'Não tenho agência', a3: 'Não sei o que o concorrente cobra', a4: 'Publico quando dá', a5: 'Não meço nada' };
+    const r = ler(MKT);
+    assert.equal(r.areaId, 'marketing');
+    assert.equal(areaDaDor(r), 'financeiro', 'a maior dor fala de margem e lucro');
+    const res = resultado(r, CRITICAS);
+    assert.equal(res.divergencia, true);
+    assert.equal(res.areaDeclarada, 'marketing');
+    assert.equal(res.area, 'financeiro', 'a área que trava sai do achado, não da área marcada');
+    assert.match(res.motivo, /Você marcou a área Marketing, mas a dor que você declarou é Financeiro/);
+    assert.match(res.fecho, /^Você marcou a área Marketing/);
+    assert.doesNotMatch(res.fecho, /ERP/, 'o fecho não traz a rota nem jargão');
+    assert.deepEqual(res.faltaUmPasso?.area, 'financeiro');
+    assert.equal(res.oQueMuda, '', 'sem o complemento, "O que muda o resultado" sai');
+    assert.equal(res.relatorio, 1);
+    // O complemento chega: adiciona, não substitui; o bloco sai e o relatório vira a 2ª versão.
+    const fin = lerComplemento('financeiro', { a1: 'Caderno', a2: 'Só o saldo', a3: 'Não fecho', a4: 'Não sei', a5: 'Pelo concorrente' });
+    assert.throws(() => lerComplemento('financeiro', { a1: 'Caderno' }), PreDiagnosticoError);
+    const { respostas, repetida } = incorporarComplemento(r, 'financeiro', fin, 'Lia');
+    assert.equal(repetida, false);
+    assert.equal(respostas.a1, MKT.a1, 'as respostas antigas continuam');
+    const v2 = resultado(respostas, CRITICAS);
+    assert.equal(v2.faltaUmPasso, null);
+    assert.equal(v2.relatorio, 2);
+    assert.match(v2.oQueMuda, /área Financeiro do Penn App/);
+    assert.doesNotMatch(v2.oQueMuda, /\d+ ?%|garant/i, 'sem prometer número');
+    // Mesma pessoa: vale a última. Outra pessoa da mesma empresa: as duas leituras ficam.
+    const mesma = incorporarComplemento(respostas, 'financeiro', { ...fin, a1: 'Planilha' }, 'lia');
+    assert.equal(mesma.respostas.complementos.financeiro.length, 1);
+    assert.equal(mesma.respostas.complementos.financeiro[0].a1, 'Planilha');
+    const outra = incorporarComplemento(respostas, 'financeiro', fin, 'Sócio da Lia');
+    assert.equal(outra.repetida, true);
+    assert.equal(outra.respostas.complementos.financeiro.length, 2);
+    assert.ok(respostasLegiveis(outra.respostas).some((l) => l.rotulo.startsWith('Complemento Financeiro (Sócio da Lia)')));
+  });
+
+  it('empresa: o id vem só do nome da empresa, sem acento, maiúscula ou pontuação', () => {
+    const cad = [
+      { id: 9, empresa: 'Sorveteria Amandita' },
+      { id: 7, empresa: 'Clube da Criança' },
+      { id: 5, empresa: 'clube da crianca' },
+      { id: 4, empresa: 'Padaria Sol' },
+      { id: 3, empresa: 'Padaria Lua' },
+    ];
+    assert.deepEqual(resolverEmpresa('CLUBE DA CRIANÇA!', cad), { id: 7, situacao: 'OK', nota: '' }, 'dois sócios caem na mesma empresa; vale o registro mais recente');
+    assert.equal(resolverEmpresa('Sorveteria Amandita Ltda', cad).situacao, 'OK — empresa aproximada');
+    assert.equal(resolverEmpresa('Sorveteria Amandita Ltda', cad).id, 9);
+    assert.equal(resolverEmpresa('Padaria', cad).situacao, 'AMBÍGUO — conferir');
+    assert.equal(resolverEmpresa('Oficina do Zé', cad).situacao, 'PENDENTE — conferir');
+    assert.equal(resolverEmpresa('', cad).id, null);
+  });
+
   it('crítica desativada não entra', () => {
     const pontos = pontosCegos(ler(), CRITICAS.map((c) => ({ ...c, ativa: c.codigo !== 'FIN-001' })));
     assert.ok(!pontos.some((p) => p.codigo === 'FIN-001'));
@@ -174,14 +235,20 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     assert.equal(perguntas.body.fecho.length, 5);
     assert.equal(perguntas.body.perguntasArea.comercial.length, 5);
     assert.equal(perguntas.body.sintomas.length, 4);
-    assert.equal((await anon.post('/api/pre-diagnostico', { nome: 'Lia', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', respostas: RESP })).status, 400, 'sem aceite');
+    assert.equal(perguntas.body.penn.areas.length, 4);
+    assert.match(perguntas.body.penn.areas.find((a) => a.id === 'estrategia').abre, /junto com o dono/);
+    assert.equal(perguntas.body.aceite.link, '', 'sem o número na variável do Render, o aceite por WhatsApp fica desligado');
+    assert.equal((await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', respostas: RESP })).status, 400, 'sem aceite');
     const semZap = await anon.post('/api/pre-diagnostico', { nome: 'Lia', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
     assert.equal(semZap.status, 400);
     assert.ok(semZap.body.fields.telefone, 'o WhatsApp com DDD é obrigatório, como no formulário');
-    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', aceite: true, respostas: { ...RESP, a1: 'Usamos o VHSYS, a financeira lança todo dia' } });
+    assert.ok(semZap.body.fields.email, 'o e-mail é cadastro obrigatório (handover)');
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', aceite: true, respostas: { ...RESP, a1: 'Usamos o VHSYS, a financeira lança todo dia' } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     token = r.body.token;
-    assert.ok(r.body.resultado.pontos.some((p) => p.codigo === 'FIN-001'));
+    assert.ok(r.body.resultado.pontos.some((p) => p.critica === 'Margem de lucro desconhecida por produto' && p.achado));
+    assert.ok(r.body.resultado.pontos.every((p) => p.codigo === undefined && p.notas === undefined), 'sem código de crítica na versão do cliente');
+    assert.equal(r.body.aceite, null);
     assert.equal(r.body.resultado.recomendado, 'penn');
     assert.equal(r.body.resultado.area, 'financeiro');
     assert.deepEqual(r.body.opcoes.map((o) => o.id), ['penn', 'consultivo', 'conversa']);
@@ -191,13 +258,13 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     const e = await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'penn' });
     assert.equal(e.status, 200);
     assert.equal(e.body.cadastro.nome, 'Lia');
-    assert.equal(e.body.cadastro.email, '', 'o formulário não pede e-mail: ele vem no cadastro');
+    assert.equal(e.body.cadastro.email, 'lia@rest.com');
   });
 
   it('uma oferta por mês: quem volta no mês vê os pontos cegos e só a conversa; a conversa não cria conta', async () => {
     const anon = P.client();
     // O mesmo WhatsApp, escrito de outro jeito.
-    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', telefone: '+55 11 988887777', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'outro@rest.com', telefone: '+55 11 988887777', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
     assert.equal(r.status, 201);
     assert.equal(r.body.resultado.recomendado, 'conversa');
     assert.deepEqual(r.body.opcoes.map((o) => o.id), ['conversa']);
@@ -286,6 +353,32 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     assert.equal((await lead.get('/api/metodo/pre-diagnosticos')).status, 403);
     // O token já foi usado para criar a conta: não serve de novo.
     assert.equal((await P.client().post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'consultivo' })).status, 404);
+  });
+
+  it('complemento de um bloco só: com o token volta a nova versão; pelo nome da empresa, a EC11 confere', async () => {
+    const anon = P.client();
+    const MKT = { area: 'Marketing', a1: 'Só o Instagram, minha filha posta', a2: 'Não tenho agência', a3: 'Não sei o que o concorrente cobra', a4: 'Publico quando dá', a5: 'Não meço nada' };
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Rui', email: 'rui@doces.com', telefone: '(21) 97777-0000', empresa: 'Doceria do Rui', aceite: true, respostas: { ...RESP, ...MKT } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.resultado.divergencia, true);
+    assert.equal(r.body.resultado.faltaUmPasso.area, 'financeiro');
+    const respostas = { a1: 'Caderno', a2: 'Só o saldo', a3: 'Não fecho', a4: 'Não sei', a5: 'Pelo concorrente' };
+    assert.equal((await anon.post('/api/pre-diagnostico/complemento', { area: 'financeiro', empresa: 'Doceria do Rui', nome: 'Rui', respostas: { a1: 'x' } })).status, 400);
+    const c = await anon.post('/api/pre-diagnostico/complemento', { area: 'financeiro', empresa: 'Doceria do Rui', nome: 'Rui', token: r.body.token, respostas });
+    assert.equal(c.status, 201, JSON.stringify(c.body));
+    assert.equal(c.body.resultado.faltaUmPasso, null, 'o complemento chegou: o bloco sai');
+    assert.equal(c.body.resultado.relatorio, 2);
+    // Sem token: pelo nome da empresa. Quem digitou o nome não recebe o resultado da empresa.
+    const aprox = await anon.post('/api/pre-diagnostico/complemento', { area: 'comercial', empresa: 'DOCERIA DO RUI LTDA', nome: 'Ana', respostas });
+    assert.equal(aprox.status, 201);
+    assert.equal(aprox.body.resultado, undefined);
+    assert.equal((await anon.post('/api/pre-diagnostico/complemento', { area: 'comercial', empresa: 'Oficina do Zé', nome: 'Zé', respostas })).status, 201);
+    const l = (await dono.get('/api/metodo/pre-diagnosticos')).body;
+    const rui = l.lista.find((x) => x.empresa === 'Doceria do Rui');
+    assert.equal(rui.resultado.relatorio, 3, 'os dois complementos entraram na mesma empresa');
+    assert.deepEqual(l.conferencia.map((x) => x.situacao).sort(), ['OK — empresa aproximada', 'PENDENTE — conferir']);
+    assert.equal(l.conferencia.find((x) => x.situacao.startsWith('OK')).empresa, 'Doceria do Rui');
+    assert.equal((await lead.get('/api/metodo/pre-diagnosticos')).status, 403);
   });
 
   it('console da EC11 mostra o que está ligado no Stripe, sem nenhum valor de chave', async () => {

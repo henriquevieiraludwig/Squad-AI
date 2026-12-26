@@ -1,5 +1,6 @@
 // Pré-diagnóstico público do site (método EC11), no formato do formulário da EC11: três telas, até 3 dores confirmadas
-// do Banco de Críticas e a escolha entre o PENN (teste de 7 dias na área que trava), o Consultivo e a conversa. Sem login. O registro fica na empresa da EC11; o lead só volta ao próprio
+// do Banco de Críticas, um achado, o complemento de um bloco só quando a dor diverge da área marcada e o aceite
+// (WhatsApp da EC11, quando configurado) ou a escolha entre o PENN, o Consultivo e a conversa. Sem login. O registro fica na empresa da EC11; o lead só volta ao próprio
 // resultado pelo token que recebeu (guardado como hash). Cálculo em domain/preDiagnostico.js.
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '../db.js';
@@ -8,7 +9,10 @@ import { requireOrg } from '../auth.js';
 import { h } from './org.js';
 import { audit } from '../audit.js';
 import { soProprietario, criticaView } from './metodo.js';
-import { INTRO, CONSENTIMENTO, EMPRESA, AREAS, SINTOMAS, PERGUNTAS_AREA, FECHO, PreDiagnosticoError, lerRespostas, resultado, respostasLegiveis, perfilDoLead } from '../../domain/preDiagnostico.js';
+import {
+  INTRO, CONSENTIMENTO, EMPRESA, AREAS, SINTOMAS, PERGUNTAS_AREA, FECHO, PENN_APP_TEXTO, AREAS_PENN, DEGUSTACAO, ACEITE, PreDiagnosticoError,
+  lerRespostas, lerComplemento, incorporarComplemento, resolverEmpresa, complementoDescricao, resultado, respostasLegiveis, perfilDoLead,
+} from '../../domain/preDiagnostico.js';
 
 const HOUR = 3_600_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -46,6 +50,24 @@ export const OPCOES = {
 // Uma oferta por mês (doc 07, regra 7): quem já recebeu oferta nos últimos 30 dias vê os pontos cegos e, como próximo
 // passo, só a conversa. Nunca a repetição da oferta.
 const DIAS_ENTRE_OFERTAS = 30;
+// Aceite por WhatsApp (handover): o número da EC11 fica na variável do Render, não no código.
+const whatsappAceite = () => String(process.env.PRE_DIAGNOSTICO_WHATSAPP || '').replace(/\D/g, '');
+const linkAceite = () => (whatsappAceite() ? `https://wa.me/${whatsappAceite()}?text=${encodeURIComponent(ACEITE.mensagem)}` : '');
+// O que o lead vê do resultado: sem códigos de crítica nem notas internas (isso fica no console da EC11).
+const paraOLead = (r) => ({
+  pontos: r.pontos.map(({ setor, critica, gravidade, ancora, beneficio, achado }) => ({ setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, beneficio, achado: Boolean(achado) })),
+  recomendado: r.recomendado,
+  motivo: r.motivo,
+  fecho: r.fecho || '',
+  area: r.area,
+  areaDeclarada: r.areaDeclarada,
+  divergencia: Boolean(r.divergencia),
+  relatorio: r.relatorio || 1,
+  complementos: r.complementos || [],
+  faltaUmPasso: r.faltaUmPasso || null,
+  oQueMuda: r.oQueMuda || '',
+  degustacao: r.degustacao || '',
+});
 
 async function estudioDoParceiro(partnerId) {
   return (await db.get('SELECT id FROM organizations WHERE partner_id = $1 AND is_studio ORDER BY id LIMIT 1', [partnerId]))?.id || null;
@@ -53,14 +75,18 @@ async function estudioDoParceiro(partnerId) {
 
 export function registerPreDiagnosticoRoutes(app) {
   app.get('/api/pre-diagnostico/perguntas', (_req, res) => {
-    res.json({ intro: INTRO, consentimento: CONSENTIMENTO, empresa: EMPRESA, areas: AREAS, sintomas: SINTOMAS, perguntasArea: PERGUNTAS_AREA, fecho: FECHO, opcoes: Object.values(OPCOES) });
+    res.json({
+      intro: INTRO, consentimento: CONSENTIMENTO, empresa: EMPRESA, areas: AREAS, sintomas: SINTOMAS, perguntasArea: PERGUNTAS_AREA, fecho: FECHO, opcoes: Object.values(OPCOES),
+      complementos: Object.fromEntries(AREAS.map((a) => [a.id, complementoDescricao(a.id)])),
+      penn: { texto: PENN_APP_TEXTO, areas: AREAS_PENN }, degustacao: DEGUSTACAO, aceite: { ...ACEITE, link: linkAceite() },
+    });
   });
 
   app.post('/api/pre-diagnostico', h(async (req, res) => {
     if (!rateLimit({ key: `prediag:${req.ip}`, max: 8, windowMs: HOUR })) return res.status(429).json({ error: 'Muitos pré-diagnósticos seguidos. Tente mais tarde.' });
     const orgId = await estudioDoParceiro(req.partner.id);
     if (!orgId) return res.status(503).json({ error: 'O pré-diagnóstico está indisponível agora. Fale com a gente pelo contato.' });
-    // Como no formulário: nome, empresa e WhatsApp (com DDD) obrigatórios; o e-mail é opcional.
+    // Cadastro do formulário: e-mail, nome, empresa, WhatsApp (com DDD) e o consentimento, todos obrigatórios.
     const nome = clean(req.body?.nome, 120);
     const email = clean(req.body?.email, 160).toLowerCase();
     const empresa = clean(req.body?.empresa, 120);
@@ -70,7 +96,7 @@ export function registerPreDiagnosticoRoutes(app) {
     if (!nome) fields.nome = 'Informe seu nome.';
     if (!empresa) fields.empresa = 'Informe o nome da empresa.';
     if (digitos.length < 10 || digitos.length > 11) fields.telefone = 'Informe o WhatsApp com DDD.';
-    if (email && !EMAIL_RE.test(email)) fields.email = 'Use um e-mail válido ou deixe em branco.';
+    if (!EMAIL_RE.test(email)) fields.email = 'Informe um e-mail válido.';
     if (req.body?.aceite !== true) fields.aceite = 'Para receber o pré-diagnóstico, autorize o uso destas respostas.';
     let respostas;
     try {
@@ -96,13 +122,69 @@ export function registerPreDiagnosticoRoutes(app) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) RETURNING id`,
       [orgId, hashToken(token), nome, email, empresa, digitos, JSON.stringify(respostas), JSON.stringify(r), r.versao, r.recomendado],
     );
-    await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: 'recebeu um pré-diagnóstico do site', entity: 'pre_diagnostico', entityId: row.id, after: { recomendado: r.recomendado, rota: r.rota, pontos: r.pontos.map((p) => p.codigo) } });
+    await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: 'recebeu um pré-diagnóstico do site', entity: 'pre_diagnostico', entityId: row.id, after: { recomendado: r.recomendado, rota: r.rota, pontos: r.pontos.map((p) => p.codigo), area: r.area, divergencia: r.divergencia } });
     // Para o lead: o ponto cego com âncora e gravidade; a pergunta seguinte do roteiro fica com a EC11.
     res.status(201).json({
       token,
-      resultado: { pontos: r.pontos.map(({ codigo, setor, critica, gravidade, ancora, beneficio }) => ({ codigo, setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, beneficio })), recomendado: r.recomendado, motivo: r.motivo, area: r.area },
+      resultado: paraOLead(r),
       opcoes,
+      aceite: recente ? null : linkAceite() || null,
     });
+  }));
+
+  // Complemento de um bloco só (as 5 perguntas de uma área). Mesmo endereço para todos, sem id na URL: a empresa é
+  // reconhecida pelo nome da empresa. Quem tem o token do próprio resultado recebe a nova versão na hora; os outros
+  // só recebem a confirmação (o resultado de uma empresa não sai para quem digitou o nome dela).
+  // Linha que não é "OK" fica na Conferência do console da EC11.
+  app.post('/api/pre-diagnostico/complemento', h(async (req, res) => {
+    if (!rateLimit({ key: `prediag-compl:${req.ip}`, max: 12, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas respostas seguidas. Tente mais tarde.' });
+    const orgId = await estudioDoParceiro(req.partner.id);
+    if (!orgId) return res.status(503).json({ error: 'O complemento está indisponível agora. Fale com a gente pelo contato.' });
+    const area = String(req.body?.area || '');
+    const empresa = clean(req.body?.empresa, 120);
+    const nome = clean(req.body?.nome, 120);
+    const fields = {};
+    if (!empresa) fields.empresa = 'Informe o nome da empresa.';
+    if (!nome) fields.nome = 'Informe seu nome.';
+    let entrada;
+    try {
+      entrada = lerComplemento(area, req.body?.respostas);
+    } catch (err) {
+      if (!(err instanceof PreDiagnosticoError)) throw err;
+      Object.assign(fields, err.fields);
+    }
+    if (Object.keys(fields).length) return res.status(400).json({ error: 'Revise as respostas destacadas.', fields });
+    const token = String(req.body?.token || '');
+    let alvo = null;
+    let situacao;
+    let nota = '';
+    if (token) {
+      alvo = await db.get('SELECT id, empresa, respostas FROM pre_diagnosticos WHERE org_id = $1 AND token_hash = $2', [orgId, hashToken(token)]);
+      situacao = alvo ? 'OK' : 'PENDENTE — conferir';
+      if (!alvo) nota = 'resultado não encontrado';
+    }
+    if (!alvo && !token) {
+      const candidatos = await db.all('SELECT id, empresa FROM pre_diagnosticos WHERE org_id = $1 ORDER BY criado_em DESC LIMIT 2000', [orgId]);
+      const achou = resolverEmpresa(empresa, candidatos);
+      ({ situacao, nota } = achou);
+      if (achou.id) alvo = await db.get('SELECT id, empresa, respostas FROM pre_diagnosticos WHERE id = $1 AND org_id = $2', [achou.id, orgId]);
+    }
+    let novo = null;
+    if (alvo) {
+      const { respostas, repetida } = incorporarComplemento(alvo.respostas, area, entrada, nome);
+      if (repetida && situacao === 'OK') situacao = 'REPETIDA — conferir';
+      if (repetida) nota = [nota, 'outra pessoa da mesma empresa já respondeu esta área: as duas leituras ficam'].filter(Boolean).join('; ');
+      const criticas = (await db.all('SELECT * FROM metodo_criticas WHERE org_id = $1 AND ativa', [orgId])).map(criticaView);
+      novo = resultado(respostas, criticas);
+      await db.run('UPDATE pre_diagnosticos SET respostas = $2, resultado = $3, versao = $4 WHERE id = $1', [alvo.id, JSON.stringify(respostas), JSON.stringify(novo), novo.versao]);
+    }
+    const row = await db.get(
+      `INSERT INTO pre_diagnostico_complementos (org_id, pre_diagnostico_id, area, empresa_declarada, respondente, respostas, situacao, nota)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [orgId, alvo?.id || null, area, empresa, nome, JSON.stringify(entrada), situacao, nota],
+    );
+    await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: `recebeu o complemento de ${area}`, entity: 'pre_diagnostico', entityId: alvo?.id || null, after: { complemento: row.id, situacao } });
+    res.status(201).json({ ok: true, resultado: token && novo ? paraOLead(novo) : undefined });
   }));
 
   // A escolha: PENN ou Diagnóstico Consultivo. Segue para criar a conta com o plano escolhido.
@@ -128,10 +210,17 @@ export function registerPreDiagnosticoRoutes(app) {
         WHERE p.org_id = $1 ORDER BY p.criado_em DESC LIMIT 500`,
       [req.user.orgId],
     );
+    const conferencia = await db.all(
+      `SELECT c.id, c.area, c.empresa_declarada, c.respondente, c.situacao, c.nota, c.criado_em, p.empresa
+         FROM pre_diagnostico_complementos c LEFT JOIN pre_diagnosticos p ON p.id = c.pre_diagnostico_id
+        WHERE c.org_id = $1 AND c.situacao <> 'OK' ORDER BY c.criado_em DESC LIMIT 200`,
+      [req.user.orgId],
+    );
     const n = rows.length;
     const conta = (f) => rows.filter(f).length;
     res.json({
       metricas: { total: n, escolheuPenn: conta((r) => r.escolha === 'penn'), escolheuConsultivo: conta((r) => r.escolha === 'consultivo'), escolheuConversa: conta((r) => r.escolha === 'conversa'), semEscolha: conta((r) => !r.escolha), contas: conta((r) => r.convertido_em) },
+      conferencia: conferencia.map((c) => ({ id: c.id, area: c.area, empresaDeclarada: c.empresa_declarada, respondente: c.respondente, situacao: c.situacao, nota: c.nota, empresa: c.empresa, criadoEm: c.criado_em })),
       lista: rows.map((r) => ({ id: r.id, nome: r.nome, email: r.email, empresa: r.empresa, telefone: r.telefone, respostas: r.respostas, legiveis: respostasLegiveis(r.respostas), perfil: perfilDoLead(r.respostas), resultado: r.resultado, recomendado: r.recomendado, escolha: r.escolha, escolhaEm: r.escolha_em, convertidoEm: r.convertido_em, cliente: r.cliente, criadoEm: r.criado_em })),
     });
   }));

@@ -200,6 +200,17 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   sintoma em "Não sei"; as 5 perguntas da área; o fecho com a escala de 1 a 5). Dores confirmadas com âncora, a área que
   trava pesa no empate, ERP lido das respostas, oferta "teste de 7 dias na área que trava". WhatsApp obrigatório e e-mail
   opcional; uma oferta por mês pelo WhatsApp. O console lê o formato novo e o antigo. Teste: `test/pre-diagnostico.test.js`.
+- Regras do handover do pré-diagnóstico (26/12/2026, `domain/preDiagnostico.js` v4): e-mail volta ao cadastro
+  (obrigatório). A área marcada não decide, o fecho decide: área da dor lida no fecho e divergência registrada. O achado
+  é um só (nota 1 a 3 em Dinheiro, Tempo e Alcance; empate vai para a maior dor nas palavras do cliente) e a área que
+  trava sai dele. "Falta um passo" com o complemento de um bloco só (as 5 perguntas da área), dentro do resultado ou em
+  `/pre-diagnostico/complemento/<área>` (sem id na URL; a empresa é reconhecida só pelo nome, sem acento nem
+  pontuação). O complemento adiciona e não substitui; mesma pessoa vale a última, outra pessoa ficam as duas. Linha
+  que não casa exata vai para a Conferência do console (tabela `pre_diagnostico_complementos`). Relatório no site: o
+  achado, as dores, "O que muda o resultado", as quatro áreas do Penn App, o bônus de 7 dias pelo ganho da área e o
+  aceite pelo WhatsApp. O número do aceite fica na variável `PRE_DIAGNOSTICO_WHATSAPP` do Render (só dígitos, com 55);
+  sem ela, o site mostra a escolha antiga (PENN, Consultivo ou conversa). Ainda não feito: filtro por ramo
+  (`ramo_aplicavel` não existe no Banco de Críticas), relatórios em PDF do consultor e do cliente, e CRM de leads.
 - Ficha do pré-diagnóstico presencial: retirada do sistema a pedido (23/12/2026). Tabela removida por migração;
   os registros de auditoria das ações feitas nela continuam (o log é imutável).
 - Menu lateral: os grupos retráteis foram desfeitos a pedido (23/12/2026); as abas de cada grupo voltaram ao topo da tela.

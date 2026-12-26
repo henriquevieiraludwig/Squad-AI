@@ -251,3 +251,29 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Relatório do handover (26/12/2026): achado, falta um passo, o que muda, as quatro áreas, bônus e aceite. */
+.pd-kicker { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 6px; }
+.pd-selo-versao { display: inline-block; margin: 6px 0 4px; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+.pd-nota-versao { color: var(--ink-soft); font-size: 0.9rem; margin-top: -4px; }
+.pd-achado { border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 12px; padding: 22px 24px; margin: 18px 0; background: var(--surface); }
+.pd-achado h3 { font-size: 1.2rem; margin: 0 0 8px; }
+.pd-falta { border: 1px solid var(--accent); border-radius: 12px; padding: 20px 22px; margin: 20px 0; background: var(--accent-wash); }
+.pd-falta p { margin: 0 0 14px; }
+.pd-largo { width: 100%; justify-content: center; text-align: center; }
+.pd-complemento { margin-top: 12px; }
+.pd-muda { border-left: 6px solid var(--accent); padding: 14px 18px; margin: 20px 0; background: var(--surface); border-radius: 0 12px 12px 0; }
+.pd-penn { margin-top: 32px; }
+.pd-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.pd-areas article { border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
+.pd-areas article.trava { border-left-color: var(--accent); }
+.pd-areas h3 { margin: 0 0 6px; font-size: 1rem; }
+.pd-areas p { margin: 0 0 8px; font-size: 0.92rem; }
+.pd-opera { color: var(--ink-soft); }
+.pd-bonus { margin-top: 32px; border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 12px; padding: 22px 24px; background: var(--surface); }
+.pd-momentos { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.pd-momentos th, .pd-momentos td { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.pd-momentos th { width: 30%; white-space: nowrap; }
+.pd-nao-e { color: var(--ink-soft); font-size: 0.9rem; }
+.pd-bonus h3 { margin: 18px 0 6px; }
+@media (max-width: 720px) { .pd-areas { grid-template-columns: 1fr; } }

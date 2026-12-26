@@ -1,8 +1,9 @@
 // Pré-diagnóstico do site no formato do formulário da EC11: três telas (a empresa e a área que mais dói, as 5 perguntas
-// dessa área e o fecho). No fim, até 3 dores confirmadas e a escolha entre o PENN (teste de 7 dias na área que trava),
-// o Diagnóstico Consultivo e a conversa de 30 minutos. As perguntas vêm do servidor (domain/preDiagnostico.js).
+// dessa área e o fecho). No fim, o relatório do handover de 26/12/2026: as dores confirmadas, o achado, "Falta um passo"
+// quando a dor diverge da área marcada (complemento de um bloco só), as quatro áreas do Penn App, os 7 dias de
+// degustação e o aceite pelo WhatsApp. As perguntas e os textos vêm do servidor (domain/preDiagnostico.js).
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { api } from '../../api.js';
 import { SitePage, SiteHero } from './SiteChrome.jsx';
 import './prediagnostico.css';
@@ -13,7 +14,8 @@ const GRAV = {
   baixa: 'Vale conferir',
 };
 const TELAS = ['Sua empresa', 'A área que mais dói', 'Fecho'];
-const CONTATO = ['nome', 'empresa', 'telefone', 'email', 'aceite'];
+const CONTATO = ['email', 'nome', 'empresa', 'telefone', 'aceite'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DA_EMPRESA = ['descricao', 'ramo', 'faturamento', 'tempoFuncionarios', 'area', 'sintoma'];
 // Em que tela está cada campo (para voltar até o erro que o servidor apontar).
 const telaDoCampo = (k) => (CONTATO.includes(k) || DA_EMPRESA.includes(k) ? 0 : /^a[1-5]$/.test(k) ? 1 : 2);
@@ -57,6 +59,7 @@ export default function PreDiagnostico() {
   function faltaNaTela(i) {
     const f = {};
     if (i === 0) {
+      if (!EMAIL_RE.test(contato.email.trim())) f.email = 'Informe um e-mail válido.';
       if (!contato.nome.trim()) f.nome = 'Informe seu nome.';
       if (!contato.empresa.trim()) f.empresa = 'Informe o nome da empresa.';
       const d = contato.telefone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -178,7 +181,15 @@ export default function PreDiagnostico() {
           {!meta ? (
             !error && <p>Carregando…</p>
           ) : res ? (
-            <Resultado res={res} area={meta.areas.find((a) => a.id === res.resultado.area)} busy={busy} onEscolher={escolher} />
+            <Resultado
+              res={res}
+              meta={meta}
+              contato={contato}
+              busy={busy}
+              onEscolher={escolher}
+              onAtualizar={(resultado) => setRes((x) => ({ ...x, resultado }))}
+              onAceite={() => api(`/pre-diagnostico/${res.token}/escolha`, { method: 'POST', body: { opcao: 'penn' } }).catch(() => {})}
+            />
           ) : passo === -1 ? (
             <div className="pd-card">
               <p className="pd-fala">{meta.intro}</p>
@@ -198,6 +209,7 @@ export default function PreDiagnostico() {
               {progresso}
               <h2 className="pd-pergunta">Sua empresa</h2>
               <div className="pd-campos">
+                {campo('email', 'E-mail', { type: 'email', valor: contato.email, onChange: setC('email'), max: 160 })}
                 {campo('nome', 'Nome do respondente', { valor: contato.nome, onChange: setC('nome'), max: 120 })}
                 {campo('empresa', 'Nome da empresa', { valor: contato.empresa, onChange: setC('empresa'), max: 120 })}
                 {campo('telefone', 'WhatsApp (com DDD)', { type: 'tel', valor: contato.telefone, onChange: setC('telefone'), max: 30, placeholder: '(11) 98888-7777' })}
@@ -312,16 +324,45 @@ function Opcoes({ id, titulo, ajuda, esconderTitulo, opcoes, valor, onChange, er
   );
 }
 
-function Resultado({ res, area, busy, onEscolher }) {
-  const { pontos, recomendado, motivo } = res.resultado;
+const ordinal = (n) => `${n}ª`;
+
+function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite }) {
+  const { pontos, recomendado, motivo, faltaUmPasso, oQueMuda, degustacao, relatorio, complementos } = res.resultado;
+  const nomeArea = (id) => meta.areas.find((a) => a.id === id)?.nome || '';
+  const area = meta.areas.find((a) => a.id === res.resultado.area);
+  const achado = pontos.find((p) => p.achado);
+  const diagnostico = pontos.filter((p) => !p.achado);
+  const [abrirComplemento, setAbrirComplemento] = useState(false);
+  const ultimo = complementos?.[complementos.length - 1];
   return (
     <div className="pd-resultado">
-      <span className="ss-eyebrow">Seu pré-diagnóstico</span>
+      <span className="ss-eyebrow">Pré-diagnóstico empresarial</span>
+      {relatorio > 1 && ultimo && (
+        <span className="pd-selo-versao">
+          {ordinal(relatorio)} versão — complemento {nomeArea(ultimo.area)} incorporado
+        </span>
+      )}
       <h2>{pontos.length ? (pontos.length === 1 ? 'Uma dor confirmada na sua empresa' : `${pontos.length} dores confirmadas na sua empresa`) : 'Precisamos olhar mais de perto'}</h2>
-      {pontos.length > 0 ? (
+      {relatorio > 1 && ultimo && (
+        <p className="pd-nota-versao">
+          O primeiro relatório pediu o complemento {nomeArea(ultimo.area)}; as respostas chegaram e estão aqui.
+        </p>
+      )}
+
+      {achado && (
+        <section className="pd-achado">
+          <span className="pd-kicker">O achado</span>
+          <h3>{achado.critica}</h3>
+          <p className="pd-ancora">
+            Sobre {achado.ancora.sobre}, você disse: <q>{achado.ancora.trecho}</q>
+          </p>
+          {achado.beneficio && <p>Quando isso se resolve: {achado.beneficio}</p>}
+        </section>
+      )}
+      {diagnostico.length > 0 && (
         <ol className="pd-pontos">
-          {pontos.map((p) => (
-            <li key={p.codigo} className={`g-${p.gravidade}`}>
+          {diagnostico.map((p) => (
+            <li key={p.critica} className={`g-${p.gravidade}`}>
               <span className="pd-grav">
                 {GRAV[p.gravidade]} · {p.setor}
               </span>
@@ -333,42 +374,229 @@ function Resultado({ res, area, busy, onEscolher }) {
             </li>
           ))}
         </ol>
-      ) : (
-        <p>Suas respostas não confirmaram uma dor clara. Isso não quer dizer que não exista: quer dizer que vale investigar com calma.</p>
       )}
-      <p className="pd-motivo">{motivo}</p>
-      {res.conversaPedida ? (
+      {!pontos.length && <p>Suas respostas não confirmaram uma dor clara. Isso não quer dizer que não exista: quer dizer que vale investigar com calma.</p>}
+      {/* Com o aceite por WhatsApp, o relatório fecha na fala do cliente; sem ele, segue a rota da oferta (doc 07). */}
+      {(res.aceite ? res.resultado.fecho : motivo) && <p className="pd-motivo">{res.aceite ? res.resultado.fecho : motivo}</p>}
+
+      {faltaUmPasso && (
+        <section className="pd-falta">
+          <span className="pd-kicker">Falta um passo</span>
+          <p>
+            Você respondeu o bloco de {nomeArea(res.resultado.areaDeclarada)}, mas a dor que você declarou é de {nomeArea(faltaUmPasso.area)}. Faltam as 5 perguntas de{' '}
+            {nomeArea(faltaUmPasso.area)} — 2 a 3 minutos.
+          </p>
+          {abrirComplemento ? (
+            <Complemento
+              areaId={faltaUmPasso.area}
+              meta={meta}
+              inicial={{ empresa: contato.empresa, nome: contato.nome }}
+              token={res.token}
+              onPronto={(out) => {
+                setAbrirComplemento(false);
+                if (out.resultado) onAtualizar(out.resultado);
+              }}
+            />
+          ) : (
+            <button className="ss-btn ss-btn-gold btn pd-largo" onClick={() => setAbrirComplemento(true)}>
+              Responder o complemento {nomeArea(faltaUmPasso.area)} →
+            </button>
+          )}
+        </section>
+      )}
+      {oQueMuda && <p className="pd-muda">{oQueMuda}</p>}
+
+      <section className="pd-penn">
+        <h2 className="pd-escolha-titulo">As quatro áreas do Penn App</h2>
+        <p>{meta.penn.texto}</p>
+        <div className="pd-areas">
+          {meta.penn.areas.map((a) => (
+            <article key={a.id} className={a.id === res.resultado.area ? 'trava' : ''}>
+              <h3>{a.nome}</h3>
+              <p>
+                <strong>{a.abre}.</strong> {a.rotina}
+              </p>
+              <p className="pd-opera">Ele opera: {a.opera}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {res.aceite ? (
+        <section className="pd-bonus">
+          <span className="pd-kicker">{meta.degustacao.kicker}</span>
+          <h2 className="pd-escolha-titulo">{meta.degustacao.titulo}</h2>
+          {degustacao && <p>{degustacao}</p>}
+          <table className="pd-momentos">
+            <tbody>
+              {meta.degustacao.momentos.map(([quando, o]) => (
+                <tr key={quando}>
+                  <th scope="row">{quando}</th>
+                  <td>{o}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="pd-nao-e">{meta.degustacao.naoE}</p>
+          <h3>{meta.aceite.titulo}</h3>
+          <p>{meta.aceite.texto}</p>
+          <a className="ss-btn ss-btn-gold btn pd-largo" href={res.aceite} target="_blank" rel="noopener noreferrer" onClick={onAceite}>
+            {meta.aceite.botao}
+          </a>
+        </section>
+      ) : res.conversaPedida ? (
         <div className="pd-card" role="status">
           <h2 className="pd-escolha-titulo">Combinado.</h2>
           <p>A EC11 vai chamar você no WhatsApp que deixou para combinar a conversa. Suas dores confirmadas ficam guardadas: se quiser seguir depois, você não responde de novo.</p>
         </div>
       ) : (
-      <>
-      <h2 className="pd-escolha-titulo">Como você quer seguir?</h2>
-      <div className={`pd-opcoes-finais ${res.opcoes.length === 3 ? 'pd-tres' : ''}`}>
-        {res.opcoes.map((o) => (
-          <article key={o.id} className={`pd-oferta ${o.id === recomendado ? 'recomendada' : ''}`}>
-            {o.id === recomendado && <span className="pd-selo">Recomendado para você</span>}
-            <h3>{o.nome}</h3>
-            <p>{o.resumo}</p>
-            <ul>
-              {o.itens.map((i) => (
-                <li key={i}>{i}</li>
-              ))}
-            </ul>
-            {o.id === 'penn' && (
-              <p className="pd-teste">
-                {area ? `Teste de 7 dias em ${area.nome}, a área que trava. ` : '7 dias grátis. '}O cartão é pedido no início e a cobrança só começa no 8º dia; cancele antes e não paga nada.
-              </p>
-            )}
-            <button className={`ss-btn btn ${o.id === recomendado ? 'ss-btn-ink' : 'pd-voltar'}`} disabled={busy} onClick={() => onEscolher(o.id)}>
-              {o.id === 'penn' ? (area ? `Começar os 7 dias em ${area.nome}` : 'Começar os 7 dias do PENN') : o.id === 'conversa' ? 'Quero a conversa de 30 minutos' : 'Quero o Diagnóstico Consultivo'}
-            </button>
-          </article>
-        ))}
-      </div>
-      </>
+        <>
+          <h2 className="pd-escolha-titulo">Como você quer seguir?</h2>
+          <div className={`pd-opcoes-finais ${res.opcoes.length === 3 ? 'pd-tres' : ''}`}>
+            {res.opcoes.map((o) => (
+              <article key={o.id} className={`pd-oferta ${o.id === recomendado ? 'recomendada' : ''}`}>
+                {o.id === recomendado && <span className="pd-selo">Recomendado para você</span>}
+                <h3>{o.nome}</h3>
+                <p>{o.resumo}</p>
+                <ul>
+                  {o.itens.map((i) => (
+                    <li key={i}>{i}</li>
+                  ))}
+                </ul>
+                {o.id === 'penn' && (
+                  <p className="pd-teste">
+                    {area ? `Teste de 7 dias em ${area.nome}, a área que trava. ` : '7 dias grátis. '}O cartão é pedido no início e a cobrança só começa no 8º dia; cancele antes e não paga nada.
+                  </p>
+                )}
+                <button className={`ss-btn btn ${o.id === recomendado ? 'ss-btn-ink' : 'pd-voltar'}`} disabled={busy} onClick={() => onEscolher(o.id)}>
+                  {o.id === 'penn' ? (area ? `Começar os 7 dias em ${area.nome}` : 'Começar os 7 dias do PENN') : o.id === 'conversa' ? 'Quero a conversa de 30 minutos' : 'Quero o Diagnóstico Consultivo'}
+                </button>
+              </article>
+            ))}
+          </div>
+        </>
       )}
     </div>
+  );
+}
+
+// Formulário do complemento: nome da empresa, seu nome e as 5 perguntas abertas da área.
+function Complemento({ areaId, meta, inicial = {}, token, onPronto }) {
+  const [v, setV] = useState({ empresa: inicial.empresa || '', nome: inicial.nome || '' });
+  const [fields, setFields] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const perguntas = meta.perguntasArea[areaId] || [];
+  const set = (k) => (e) => {
+    setV((x) => ({ ...x, [k]: e.target.value }));
+    setFields((f) => ({ ...f, [k]: undefined }));
+  };
+  async function enviar(e) {
+    e.preventDefault();
+    const f = {};
+    if (!v.empresa.trim()) f.empresa = 'Informe o nome da empresa.';
+    if (!v.nome.trim()) f.nome = 'Informe seu nome.';
+    for (const p of perguntas) if (String(v[p.id] || '').trim().length < 2) f[p.id] = 'Responda do jeito que é hoje.';
+    setFields(f);
+    if (Object.keys(f).length) return;
+    setBusy(true);
+    setError('');
+    try {
+      const respostas = Object.fromEntries(perguntas.map((p) => [p.id, v[p.id]]));
+      const out = await api('/pre-diagnostico/complemento', { method: 'POST', body: { area: areaId, empresa: v.empresa, nome: v.nome, token, respostas } });
+      onPronto(out);
+    } catch (err) {
+      setError(err.message);
+      setFields(err.fields || {});
+    }
+    setBusy(false);
+  }
+  const erro = (k) =>
+    fields[k] && (
+      <span id={`c-${k}-erro`} className="field-error">
+        {fields[k]}
+      </span>
+    );
+  return (
+    <form className="pd-card pd-complemento" onSubmit={enviar} noValidate>
+      <p className="pd-ajuda">{meta.complementos[areaId]}</p>
+      {error && (
+        <div className="form-alert" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="pd-campos">
+        {!token && (
+          <>
+            <div className="field">
+              <label htmlFor="c-empresa">Nome da empresa</label>
+              <input id="c-empresa" value={v.empresa} onChange={set('empresa')} maxLength={120} aria-invalid={Boolean(fields.empresa)} />
+              {erro('empresa')}
+            </div>
+            <div className="field">
+              <label htmlFor="c-nome">Seu nome</label>
+              <input id="c-nome" value={v.nome} onChange={set('nome')} maxLength={120} aria-invalid={Boolean(fields.nome)} />
+              {erro('nome')}
+            </div>
+          </>
+        )}
+        {perguntas.map((p) => (
+          <div className="field" key={p.id}>
+            <label htmlFor={`c-${p.id}`}>{p.texto}</label>
+            <textarea id={`c-${p.id}`} rows={4} value={v[p.id] || ''} onChange={set(p.id)} maxLength={1500} placeholder="Escreva do seu jeito" aria-invalid={Boolean(fields[p.id])} />
+            {erro(p.id)}
+          </div>
+        ))}
+      </div>
+      <div className="pd-nav">
+        <span />
+        <button type="submit" className="ss-btn ss-btn-ink btn" disabled={busy}>
+          {busy ? 'Enviando…' : 'Enviar o complemento'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Página pública do complemento: o mesmo endereço para todos, sem id na URL (/pre-diagnostico/complemento/financeiro).
+export function PreDiagnosticoComplemento() {
+  const { area } = useParams();
+  const { state } = useLocation();
+  const [meta, setMeta] = useState(null);
+  const [error, setError] = useState('');
+  const [pronto, setPronto] = useState(false);
+  useEffect(() => {
+    api('/pre-diagnostico/perguntas')
+      .then(setMeta)
+      .catch((err) => setError(err.message));
+  }, []);
+  const nome = meta?.areas.find((a) => a.id === area)?.nome;
+  return (
+    <SitePage title="PENN App · Complemento do pré-diagnóstico" cta={false}>
+      <SiteHero eyebrow="Complemento do pré-diagnóstico" title={nome ? `Complemento de ${nome}` : 'Complemento do pré-diagnóstico'} lede="Cinco perguntas abertas, 2 a 3 minutos. Responda do jeito que é hoje." />
+      <section className="ss-section ss-paper">
+        <div className="ss-wrap pd-wrap">
+          {error && (
+            <div className="form-alert" role="alert">
+              {error}
+            </div>
+          )}
+          {!meta ? (
+            !error && <p>Carregando…</p>
+          ) : !nome ? (
+            <p>
+              Este complemento não existe. <Link to="/pre-diagnostico">Faça o pré-diagnóstico</Link>.
+            </p>
+          ) : pronto ? (
+            <div className="pd-card" role="status">
+              <h2 className="pd-escolha-titulo">Recebido.</h2>
+              <p>As respostas entram junto com o seu pré-diagnóstico. A EC11 envia a nova versão do relatório pelo WhatsApp que você deixou.</p>
+            </div>
+          ) : (
+            <Complemento areaId={area} meta={meta} inicial={state || {}} onPronto={() => setPronto(true)} />
+          )}
+        </div>
+      </section>
+    </SitePage>
   );
 }
