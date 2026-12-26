@@ -208,8 +208,8 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   pontuação). O complemento adiciona e não substitui; mesma pessoa vale a última, outra pessoa ficam as duas. Linha
   que não casa exata vai para a Conferência do console (tabela `pre_diagnostico_complementos`). Relatório no site: o
   achado, as dores, "O que muda o resultado", as quatro áreas do Penn App, o bônus de 7 dias pelo ganho da área e o
-  aceite pelo WhatsApp. O número do aceite fica na variável `PRE_DIAGNOSTICO_WHATSAPP` do Render (só dígitos, com 55);
-  sem ela, o site mostra a escolha antiga (PENN, Consultivo ou conversa). Ainda não feito: filtro por ramo
+  aceite pelo WhatsApp. O aceite abre o WhatsApp (51) 98242-2707 (escolhido pela EC11); a variável `PRE_DIAGNOSTICO_WHATSAPP`
+  do Render troca o número e "0" desliga o botão (aí o site mostra a escolha antiga: PENN, Consultivo ou conversa). Ainda não feito: filtro por ramo
   (`ramo_aplicavel` não existe no Banco de Críticas), relatórios em PDF do consultor e do cliente, e CRM de leads.
 - Ficha do pré-diagnóstico presencial: retirada do sistema a pedido (23/12/2026). Tabela removida por migração;
   os registros de auditoria das ações feitas nela continuam (o log é imutável).
