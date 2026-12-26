@@ -211,6 +211,10 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   aceite pelo WhatsApp. O aceite abre o WhatsApp (51) 98242-2707 (escolhido pela EC11); a variável `PRE_DIAGNOSTICO_WHATSAPP`
   do Render troca o número e "0" desliga o botão (aí o site mostra a escolha antiga: PENN, Consultivo ou conversa). Ainda não feito: filtro por ramo
   (`ramo_aplicavel` não existe no Banco de Críticas), relatórios em PDF do consultor e do cliente, e CRM de leads.
+  Conferência contra o handover (26/12/2026): Tela 1 na ordem do questionário (Email, nome, empresa, WhatsApp,
+  consentimento, descrição, ramo, faturamento, tempo e funcionários, área); Tela 1-B própria, só em "Não sei"; as 20
+  perguntas das áreas e as 5 do fecho com o texto da seção 4.3; a nota de 1 a 5 é escrita na última resposta do fecho
+  (sem campo à parte); o cliente não vê código de crítica nem lista de benefícios; o aceite pelo WhatsApp é o único CTA.
 - Ficha do pré-diagnóstico presencial: retirada do sistema a pedido (23/12/2026). Tabela removida por migração;
   os registros de auditoria das ações feitas nela continuam (o log é imutável).
 - Menu lateral: os grupos retráteis foram desfeitos a pedido (23/12/2026); as abas de cada grupo voltaram ao topo da tela.

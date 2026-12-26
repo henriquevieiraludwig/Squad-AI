@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
 import { startPlatform } from './helpers.js';
-import { lerRespostas, pontosCegos, recomendar, resultado, quantificada, usaErp, respostasLegiveis, areaDaDor, resolverEmpresa, incorporarComplemento, lerComplemento, PERGUNTAS_AREA, FECHO, PreDiagnosticoError } from '../domain/preDiagnostico.js';
+import { lerRespostas, pontosCegos, recomendar, resultado, quantificada, notaDaDor, usaErp, respostasLegiveis, areaDaDor, resolverEmpresa, incorporarComplemento, lerComplemento, PERGUNTAS_AREA, FECHO, PreDiagnosticoError } from '../domain/preDiagnostico.js';
 import { limparCritica } from '../domain/bancoCriticas.js';
 import { verificarWebhook } from '../server/billing/stripe.js';
 
@@ -40,7 +40,13 @@ describe('pré-diagnóstico: motor', () => {
   it('segue o formulário: opções da lista, área escolhida ou pelo sintoma, 5 perguntas da área e o fecho', () => {
     assert.throws(() => ler({ ramo: 'Outra coisa' }), PreDiagnosticoError);
     assert.throws(() => ler({ f1: 'curto' }), PreDiagnosticoError);
-    assert.throws(() => ler({ dor: 7 }), PreDiagnosticoError);
+    // A nota de 1 a 5 vem escrita na última resposta do fecho, como no formulário (não é campo à parte).
+    assert.equal(ler({ dor: undefined, f5: 'Vou ter que pegar empréstimo. Dói 5.' }).dor, 5);
+    assert.equal(ler({ dor: 7, f5: 'Fecho as portas, nota 4' }).dor, 4);
+    assert.equal(notaDaDor('Em 6 meses perco R$ 3 mil; 4 de 5'), 4);
+    assert.equal(notaDaDor('3'), 3);
+    assert.equal(notaDaDor('Em 6 meses fecho a loja'), null, '6 meses não é nota');
+    assert.equal(ler({ dor: undefined, f5: 'Fecho a loja' }).dor, null, 'sem nota escrita, segue sem nota');
     assert.throws(() => ler({ a3: '' }), PreDiagnosticoError, 'as 5 perguntas da área são obrigatórias');
     const r = ler();
     assert.equal(r.areaId, 'financeiro');
@@ -176,7 +182,7 @@ describe('pré-diagnóstico: motor', () => {
   it('console lê o formulário atual e o antigo de 7 perguntas', () => {
     const l = respostasLegiveis(ler());
     assert.ok(l.some((x) => x.rotulo === 'Ramo' && x.texto === 'Restaurante / Food service'));
-    assert.ok(l.some((x) => x.texto.includes('(dor 4 de 5)')));
+    assert.ok(l.some((x) => x.rotulo.startsWith('Se nada mudar em 6 meses')));
     assert.deepEqual(respostasLegiveis({ setor: 'Restaurante', p3: 'Margem' }), [{ rotulo: 'Setor', texto: 'Restaurante' }, { rotulo: 'Dores', texto: 'Margem' }]);
   });
 });

@@ -67,7 +67,7 @@ export const FECHO = [
   q('f2', 'o que já custou dinheiro', 'Nos últimos 12 meses, qual fato ligado a isso custou dinheiro? Quanto?', { ajuda: 'Se não souber o número, escreva "não sei". Não estime.' }),
   q('f3', 'o tempo e o que já tentou', 'Quantas horas por semana isso consome? O que você já tentou e não deu certo?'),
   q('f4', 'o uso de IA', 'Você usa IA hoje, no trabalho ou na vida pessoal? Onde? E o que ela resolveria aqui dentro, se resolvesse?'),
-  q('f5', 'o que acontece se nada mudar', 'Se nada mudar em 6 meses, o que acontece com a empresa? De 1 a 5, quanto isso dói hoje?', { escala: true }),
+  q('f5', 'o que acontece se nada mudar', 'Se nada mudar em 6 meses, o que acontece com a empresa? De 1 a 5, quanto isso dói hoje?'),
 ];
 export const EMPRESA = {
   descricao: { texto: 'Descreva o seu negócio. Com suas palavras, em poucas linhas: o que a sua empresa faz e quais são os principais produtos ou serviços.', ajuda: 'Opcional. Responda do jeito que você falaria com um amigo.' },
@@ -233,8 +233,9 @@ export function lerRespostas(r = {}) {
   x.areaId = areaDasRespostas(x);
   for (const p of x.areaId ? PERGUNTAS_AREA[x.areaId] : []) x[p.id] = limpa(r[p.id]);
   for (const p of FECHO) x[p.id] = limpa(r[p.id]);
+  // A nota de 1 a 5 vem escrita na resposta do fecho, como no formulário ("…De 1 a 5, quanto isso dói hoje?").
   const dor = Number(r.dor);
-  x.dor = Number.isInteger(dor) && dor >= 1 && dor <= 5 ? dor : null;
+  x.dor = Number.isInteger(dor) && dor >= 1 && dor <= 5 ? dor : notaDaDor(x.f5);
   const fields = {};
   if (!x.ramo) fields.ramo = 'Escolha o ramo de atuação.';
   if (!x.faturamento) fields.faturamento = 'Escolha o faturamento mensal médio.';
@@ -243,9 +244,17 @@ export function lerRespostas(r = {}) {
   else if (!x.areaId) fields.sintoma = 'Escolha o sintoma que mais se parece com o seu dia.';
   for (const p of x.areaId ? PERGUNTAS_AREA[x.areaId] : []) if (x[p.id].length < 2) fields[p.id] = 'Responda do jeito que é hoje.';
   for (const p of FECHO) if (x[p.id].length < (p.min || 2)) fields[p.id] = p.min ? 'Conte com um pouco mais de detalhe.' : 'Responda do jeito que é hoje.';
-  if (!x.dor) fields.dor = 'Escolha de 1 a 5 quanto isso dói hoje.';
   if (Object.keys(fields).length) throw new PreDiagnosticoError('Faltam respostas.', fields);
   return x;
+}
+
+// A nota de 1 a 5 escrita na resposta: "4", "nota 4", "4 de 5", "4/5". Número com unidade (6 meses, R$ 3 mil) não conta.
+export function notaDaDor(t) {
+  const s = semAcento(String(t || ''));
+  const explicita = s.match(/\b([1-5])\s*(de 5|\/\s*5)\b/) || s.match(/\bnota\s*([1-5])\b/) || s.match(/\bdoi\s*([1-5])\b/);
+  if (explicita) return Number(explicita[1]);
+  const soltas = [...s.matchAll(/(^|[^\d.,$])([1-5])(?![\d.,])(?!\s*(mes|meses|ano|anos|mil|k\b|%|dia|dias|semana|semanas|hora|horas|h\b|funcionari|pessoa|cliente|vez|vezes|reais))/g)];
+  return soltas.length ? Number(soltas[soltas.length - 1][2]) : null;
 }
 
 // Dor quantificada: valor, número com unidade ou proporção.
@@ -470,7 +479,7 @@ export function respostasLegiveis(r = {}) {
     ['Tempo e funcionários', r.tempoFuncionarios],
     ['Área que mais dói', r.area === NAO_SEI ? `Não sei → sintoma: ${r.sintoma}` : r.area],
     ...(area ? PERGUNTAS_AREA[area.id].map((p) => [p.texto, r[p.id]]) : []),
-    ...FECHO.map((p) => [p.texto, p.escala && r.dor ? `${r[p.id]} (dor ${r.dor} de 5)` : r[p.id]]),
+    ...FECHO.map((p) => [p.texto, r[p.id]]),
     ...Object.entries(r.complementos || {}).flatMap(([areaId, lista]) =>
       (lista || []).flatMap((c) => (PERGUNTAS_AREA[areaId] || []).map((p) => [`Complemento ${areaPorId(areaId)?.nome} (${c.respondente}): ${p.texto}`, c[p.id]])),
     ),

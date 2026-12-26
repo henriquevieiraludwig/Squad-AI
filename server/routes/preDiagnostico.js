@@ -57,7 +57,8 @@ const whatsappAceite = () => String(process.env.PRE_DIAGNOSTICO_WHATSAPP ?? ACEI
 const linkAceite = () => (whatsappAceite() ? `https://wa.me/${whatsappAceite()}?text=${encodeURIComponent(ACEITE.mensagem)}` : '');
 // O que o lead vê do resultado: sem códigos de crítica nem notas internas (isso fica no console da EC11).
 const paraOLead = (r) => ({
-  pontos: r.pontos.map(({ setor, critica, gravidade, ancora, beneficio, achado }) => ({ setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, beneficio, achado: Boolean(achado) })),
+  // Sem lista de benefícios nem promessa (handover): a crítica e a fala do cliente.
+  pontos: r.pontos.map(({ setor, critica, gravidade, ancora, achado }) => ({ setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, achado: Boolean(achado) })),
   recomendado: r.recomendado,
   motivo: r.motivo,
   fecho: r.fecho || '',
@@ -130,7 +131,8 @@ export function registerPreDiagnosticoRoutes(app) {
       token,
       resultado: paraOLead(r),
       opcoes,
-      aceite: recente ? null : linkAceite() || null,
+      // O aceite pelo WhatsApp é o único CTA do relatório: aparece sempre que o número está configurado.
+      aceite: linkAceite() || null,
     });
   }));
 

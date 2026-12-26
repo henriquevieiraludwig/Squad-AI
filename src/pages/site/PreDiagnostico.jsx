@@ -16,15 +16,16 @@ const GRAV = {
 const TELAS = ['Sua empresa', 'A área que mais dói', 'Fecho'];
 const CONTATO = ['email', 'nome', 'empresa', 'telefone', 'aceite'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DA_EMPRESA = ['descricao', 'ramo', 'faturamento', 'tempoFuncionarios', 'area', 'sintoma'];
+const DA_EMPRESA = ['descricao', 'ramo', 'faturamento', 'tempoFuncionarios', 'area'];
 // Em que tela está cada campo (para voltar até o erro que o servidor apontar).
-const telaDoCampo = (k) => (CONTATO.includes(k) || DA_EMPRESA.includes(k) ? 0 : /^a[1-5]$/.test(k) ? 1 : 2);
+// Passos: 0 Tela 1 · 1 Tela 1-B (só em "Não sei") · 2 bloco da área · 3 fecho.
+const telaDoCampo = (k) => (k === 'sintoma' ? 1 : CONTATO.includes(k) || DA_EMPRESA.includes(k) ? 0 : /^a[1-5]$/.test(k) ? 2 : 3);
 
 export default function PreDiagnostico() {
   const navigate = useNavigate();
   const [meta, setMeta] = useState(null);
-  const [passo, setPasso] = useState(-1); // -1 abertura · 0, 1, 2 as três telas
-  const [r, setR] = useState({ descricao: '', ramo: '', faturamento: '', tempoFuncionarios: '', area: '', sintoma: '', dor: null });
+  const [passo, setPasso] = useState(-1); // -1 abertura · 0 Tela 1 · 1 Tela 1-B · 2 bloco da área · 3 fecho
+  const [r, setR] = useState({ descricao: '', ramo: '', faturamento: '', tempoFuncionarios: '', area: '', sintoma: '' });
   const [contato, setContato] = useState({ nome: '', empresa: '', telefone: '', email: '', aceite: false });
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
@@ -69,23 +70,26 @@ export default function PreDiagnostico() {
       if (!r.faturamento) f.faturamento = 'Escolha uma opção.';
       if (!txt('tempoFuncionarios')) f.tempoFuncionarios = 'Responda do jeito que é hoje.';
       if (!r.area) f.area = 'Escolha uma opção.';
-      else if (!areaId) f.sintoma = 'Escolha o sintoma que mais se parece com o seu dia.';
     } else if (i === 1) {
+      if (!areaId) f.sintoma = 'Escolha o sintoma que mais se parece com o seu dia.';
+    } else if (i === 2) {
       for (const p of perguntasArea) if (txt(p.id).length < 2) f[p.id] = 'Responda do jeito que é hoje.';
     } else {
       for (const p of meta.fecho) if (txt(p.id).length < (p.min || 2)) f[p.id] = p.min ? 'Conte com um pouco mais de detalhe.' : 'Responda do jeito que é hoje.';
-      if (!r.dor) f.dor = 'Escolha de 1 a 5.';
     }
     return f;
   }
+  // Como no formulário: a Tela 1-B (os sintomas) só aparece para quem marcou "Não sei".
+  const naoSei = r.area === 'Não sei';
   function avancar() {
     const f = faltaNaTela(passo);
     setFields(f);
-    if (!Object.keys(f).length) setPasso(passo + 1);
+    if (!Object.keys(f).length) setPasso(passo === 0 && !naoSei ? 2 : passo + 1);
   }
+  const voltar = () => setPasso(passo === 2 && !naoSei ? 0 : passo - 1);
 
   async function enviar() {
-    const f = faltaNaTela(2);
+    const f = faltaNaTela(3);
     setFields(f);
     if (Object.keys(f).length) return;
     setError('');
@@ -147,7 +151,7 @@ export default function PreDiagnostico() {
   );
   const nav = (ultimo) => (
     <div className="pd-nav">
-      <button type="button" className="ss-btn btn pd-voltar" onClick={() => setPasso(passo - 1)}>
+      <button type="button" className="ss-btn btn pd-voltar" onClick={voltar}>
         Voltar
       </button>
       <button type="submit" className="ss-btn ss-btn-ink btn" disabled={busy}>
@@ -155,16 +159,15 @@ export default function PreDiagnostico() {
       </button>
     </div>
   );
+  const tela = passo <= 1 ? 0 : passo - 1;
   const progresso = (
     <>
-      <div className="pd-progresso" aria-label={`Tela ${passo + 1} de 3`}>
+      <div className="pd-progresso" aria-label={`Tela ${tela + 1} de 3`}>
         {TELAS.map((t, i) => (
-          <span key={t} className={i < passo ? 'feito' : i === passo ? 'atual' : ''} />
+          <span key={t} className={i < tela ? 'feito' : i === tela ? 'atual' : ''} />
         ))}
       </div>
-      <span className="ss-eyebrow">
-        Tela {passo + 1} de 3 · {passo === 1 && area ? area.nome : TELAS[passo]}
-      </span>
+      <span className="ss-eyebrow">{passo === 1 ? `Tela 1-B · ${meta.empresa.sintoma.titulo}` : `Tela ${tela + 1} de 3 · ${passo === 2 && area ? area.nome : TELAS[tela]}`}</span>
     </>
   );
 
@@ -209,7 +212,7 @@ export default function PreDiagnostico() {
               {progresso}
               <h2 className="pd-pergunta">Sua empresa</h2>
               <div className="pd-campos">
-                {campo('email', 'E-mail', { type: 'email', valor: contato.email, onChange: setC('email'), max: 160 })}
+                {campo('email', 'Email', { type: 'email', valor: contato.email, onChange: setC('email'), max: 160 })}
                 {campo('nome', 'Nome do respondente', { valor: contato.nome, onChange: setC('nome'), max: 120 })}
                 {campo('empresa', 'Nome da empresa', { valor: contato.empresa, onChange: setC('empresa'), max: 120 })}
                 {campo('telefone', 'WhatsApp (com DDD)', { type: 'tel', valor: contato.telefone, onChange: setC('telefone'), max: 30, placeholder: '(11) 98888-7777' })}
@@ -236,12 +239,6 @@ export default function PreDiagnostico() {
                   }}
                   erro={erro('area')}
                 />
-                {r.area === 'Não sei' && (
-                  <div className="pd-secao">
-                    <h3>{meta.empresa.sintoma.titulo}</h3>
-                    <Opcoes id="sintoma" titulo={meta.empresa.sintoma.texto} ajuda={meta.empresa.sintoma.ajuda} opcoes={meta.empresa.sintoma.opcoes} valor={r.sintoma} onChange={set('sintoma')} erro={erro('sintoma')} />
-                  </div>
-                )}
               </div>
               <div className="pd-nav">
                 <button type="button" className="ss-btn btn pd-voltar" onClick={() => setPasso(-1)}>
@@ -253,6 +250,23 @@ export default function PreDiagnostico() {
               </div>
             </form>
           ) : passo === 1 ? (
+            <form
+              className="pd-card"
+              onSubmit={(e) => {
+                e.preventDefault();
+                avancar();
+              }}
+              noValidate
+            >
+              {progresso}
+              <h2 className="pd-pergunta">{meta.empresa.sintoma.titulo}</h2>
+              <p className="pd-ajuda">{meta.empresa.sintoma.ajuda}</p>
+              <div className="pd-campos">
+                <Opcoes id="sintoma" titulo={meta.empresa.sintoma.texto} opcoes={meta.empresa.sintoma.opcoes} valor={r.sintoma} onChange={set('sintoma')} erro={erro('sintoma')} />
+              </div>
+              {nav(false)}
+            </form>
+          ) : passo === 2 ? (
             <form
               className="pd-card"
               onSubmit={(e) => {
@@ -279,25 +293,7 @@ export default function PreDiagnostico() {
               {progresso}
               <h2 className="pd-pergunta">Fecho</h2>
               <div className="pd-campos">
-                {meta.fecho.map((p) =>
-                  p.escala ? (
-                    <div key={p.id} className="pd-campos">
-                      {texto(p)}
-                      <fieldset className="pd-opcoes pd-escala" aria-describedby={fields.dor ? 'dor-erro' : undefined}>
-                        <legend>De 1 a 5, quanto isso dói hoje?</legend>
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <label key={n} className={r.dor === n ? 'marcada' : ''}>
-                            <input type="radio" name="dor" value={n} checked={r.dor === n} onChange={() => set('dor')(n)} />
-                            <span>{n}</span>
-                          </label>
-                        ))}
-                        {erro('dor')}
-                      </fieldset>
-                    </div>
-                  ) : (
-                    texto(p)
-                  ),
-                )}
+                {meta.fecho.map((p) => texto(p))}
               </div>
               {nav(true)}
             </form>
@@ -356,7 +352,6 @@ function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite
           <p className="pd-ancora">
             Sobre {achado.ancora.sobre}, você disse: <q>{achado.ancora.trecho}</q>
           </p>
-          {achado.beneficio && <p>Quando isso se resolve: {achado.beneficio}</p>}
         </section>
       )}
       {diagnostico.length > 0 && (
@@ -370,7 +365,6 @@ function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite
               <p className="pd-ancora">
                 Sobre {p.ancora.sobre}, você disse: <q>{p.ancora.trecho}</q>
               </p>
-              {p.beneficio && <p>Quando isso se resolve: {p.beneficio}</p>}
             </li>
           ))}
         </ol>
