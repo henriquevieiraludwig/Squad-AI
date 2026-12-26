@@ -366,10 +366,10 @@ export default function Home() {
               <strong className="ss-diag-title">Descubra onde a sua empresa está perdendo dinheiro.</strong>
               <ul className="ss-diag-list">
                 <li>
-                  <Ico name="checklist" size={16} />7 perguntas
+                  <Ico name="checklist" size={16} />3 telas
                 </li>
                 <li>
-                  <Ico name="flag" size={16} />3 pontos cegos
+                  <Ico name="flag" size={16} />Dores confirmadas
                 </li>
                 <li>
                   <Ico name="scale" size={16} />Recomendação na hora

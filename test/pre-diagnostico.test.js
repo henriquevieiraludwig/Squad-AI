@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
 import { startPlatform } from './helpers.js';
-import { lerRespostas, pontosCegos, recomendar, quantificada, PreDiagnosticoError } from '../domain/preDiagnostico.js';
+import { lerRespostas, pontosCegos, recomendar, quantificada, usaErp, respostasLegiveis, PERGUNTAS_AREA, FECHO, PreDiagnosticoError } from '../domain/preDiagnostico.js';
 import { limparCritica } from '../domain/bancoCriticas.js';
 import { verificarWebhook } from '../server/billing/stripe.js';
 
@@ -15,67 +15,108 @@ const CRITICAS = [
   { codigo: 'LOG-001', setor: 'Logística', assunto: 'Frota', critica: 'Frota sem manutenção preventiva', sintomas: 'Caminhão quebrado', palavrasChave: 'caminhao, frota' },
 ].map((c) => limparCritica(c));
 
+// Respostas no formato do formulário da EC11: tela 1 (empresa e área), tela 2 (5 perguntas da área) e o fecho.
 const RESP = {
-  setor: 'Restaurante',
-  funcionarios: '10 a 49',
-  faturamento: 'Prefiro não dizer',
-  p2: 'Planilhas',
-  p3: 'Não sei a margem de lucro dos pratos e o vendedor não bate a meta',
-  p4: 'Uns R$ 12 mil por mês',
-  p5: 'Vou ter que pegar empréstimo',
-  p6: 'Dormiria tranquilo',
-  p7: 'Só eu',
+  descricao: 'Restaurante de comida caseira no centro: almoço executivo e marmitas',
+  ramo: 'Restaurante / Food service',
+  faturamento: 'R$ 80 a 200 mil',
+  tempoFuncionarios: '6 anos e 14 funcionários',
+  area: 'Financeiro',
+  a1: 'Planilha no Excel, eu mesmo lanço uma vez por semana',
+  a2: 'Só o saldo do banco',
+  a3: 'Não fecho DRE',
+  a4: 'Não sei',
+  a5: 'Preço pelo concorrente, CMV estimado',
+  f1: 'Não sei a margem de lucro dos pratos e o vendedor não bate a meta',
+  f2: 'Perdemos uns R$ 12 mil com desperdício',
+  f3: '10 horas por semana; já tentei contratar um contador',
+  f4: 'Uso o ChatGPT para textos',
+  f5: 'Vou ter que pegar empréstimo',
+  dor: 4,
 };
+const ler = (x = {}) => lerRespostas({ ...RESP, ...x });
 
 describe('pré-diagnóstico: motor', () => {
-  it('valida as respostas e recusa opção fora da lista', () => {
-    assert.throws(() => lerRespostas({ ...RESP, p2: 'Outra coisa' }), PreDiagnosticoError);
-    assert.throws(() => lerRespostas({ ...RESP, p3: 'curto' }), PreDiagnosticoError);
-    assert.equal(lerRespostas(RESP).p2, 'Planilhas');
+  it('segue o formulário: opções da lista, área escolhida ou pelo sintoma, 5 perguntas da área e o fecho', () => {
+    assert.throws(() => ler({ ramo: 'Outra coisa' }), PreDiagnosticoError);
+    assert.throws(() => ler({ f1: 'curto' }), PreDiagnosticoError);
+    assert.throws(() => ler({ dor: 7 }), PreDiagnosticoError);
+    assert.throws(() => ler({ a3: '' }), PreDiagnosticoError, 'as 5 perguntas da área são obrigatórias');
+    const r = ler();
+    assert.equal(r.areaId, 'financeiro');
+    assert.equal(r.dor, 4);
+    // "Não sei": o sintoma leva à área, que pede as próprias 5 respostas.
+    assert.throws(() => ler({ area: 'Não sei', sintoma: 'Vendo, mas o cliente não volta e não sei por quê', a1: '' }), (err) => Boolean(err.fields?.a1));
+    const c = ler({ area: 'Não sei', sintoma: 'Vendo, mas o cliente não volta e não sei por quê', a1: 'WhatsApp e memória' });
+    assert.equal(c.areaId, 'comercial');
+    assert.throws(() => ler({ area: 'Não sei', sintoma: '' }), PreDiagnosticoError, 'sem sintoma não há área');
+    assert.equal(PERGUNTAS_AREA.financeiro.length, 5);
+    assert.equal(FECHO.length, 5);
   });
 
-  it('ponto cego só com âncora: o que não foi dito não sai', () => {
-    const pontos = pontosCegos(lerRespostas(RESP), CRITICAS);
+  it('dor só com âncora: o que não foi dito não sai', () => {
+    const pontos = pontosCegos(ler(), CRITICAS);
     const codigos = pontos.map((p) => p.codigo);
     assert.ok(codigos.includes('FIN-001'));
     assert.ok(codigos.includes('COM-001'));
     assert.ok(!codigos.includes('LOG-001'), 'frota não aparece nas respostas');
     assert.ok(!codigos.includes('MKT-001'), 'instagram não aparece nas respostas');
     for (const p of pontos) assert.ok(p.ancora.trecho.length > 0);
+    assert.equal(pontos[0].ancora.sobre, 'a maior dor');
   });
 
-  it('gravidade: alta com dor quantificada e crítica estrutural; média sem estrutural', () => {
-    const pontos = pontosCegos(lerRespostas(RESP), CRITICAS);
+  it('gravidade: alta com dor que pesa (custo em número ou escala 4-5) e crítica estrutural; média sem estrutural', () => {
+    const pontos = pontosCegos(ler(), CRITICAS);
     assert.equal(pontos.find((p) => p.codigo === 'FIN-001').gravidade, 'alta');
     assert.equal(pontos.find((p) => p.codigo === 'COM-001').gravidade, 'media');
-    const semValor = pontosCegos(lerRespostas({ ...RESP, p4: 'não sei dizer' }), CRITICAS);
-    assert.equal(semValor.find((p) => p.codigo === 'FIN-001').gravidade, 'media');
+    const leve = pontosCegos(ler({ f2: 'não sei', dor: 3 }), CRITICAS);
+    assert.equal(leve.find((p) => p.codigo === 'FIN-001').gravidade, 'media');
     assert.ok(quantificada('uns R$ 12 mil'));
     assert.ok(!quantificada('bastante'));
   });
 
-  it('roteia a oferta como o doc 07: ERP primeiro, assinatura, conversa sem urgência, consultivo sem clareza', () => {
-    const r = lerRespostas(RESP);
+  it('a área que trava vem primeiro no empate', () => {
+    const r = ler({ area: 'Marketing', a1: 'Só o Instagram, eu mesmo posto', f1: 'Ninguém conhece a loja e o Instagram não traz cliente', f2: 'não sei', dor: 5 });
+    assert.equal(pontosCegos(r, CRITICAS)[0].codigo, 'MKT-001');
+  });
+
+  it('roteia a oferta como o doc 07: ERP primeiro, assinatura, conversa sem urgência, consultivo sem clareza, gerente da área', () => {
+    const r = ler();
     const rec = recomendar(r, pontosCegos(r, CRITICAS));
-    assert.equal(rec.rota, 'erp_primeiro', 'dor de margem controlada em planilha: o ERP é o trilho');
+    assert.equal(rec.rota, 'erp_primeiro', 'dor de financeiro controlada em planilha: o ERP é o trilho');
     assert.equal(rec.recomendado, 'conversa');
     assert.match(rec.motivo, /^Você disse que "/);
-    const comErp = lerRespostas({ ...RESP, p2: 'ERP implantado e usado' });
+    const comErp = ler({ a1: 'Usamos o VHSYS, a financeira lança todo dia' });
     const a = recomendar(comErp, pontosCegos(comErp, CRITICAS));
     assert.equal(a.recomendado, 'penn');
     assert.equal(a.rota, 'assinatura');
-    const calma = lerRespostas({ ...RESP, p4: 'não sei dizer', p5: 'Nada, continua igual' });
+    assert.equal(a.area, 'financeiro');
+    assert.match(a.motivo, /7 dias/);
+    assert.equal(usaErp(ler({ a1: 'Não tenho sistema, só planilha' })), false);
+    assert.equal(usaErp(ler({ a1: 'Sem ERP ainda' })), false);
+    const calma = ler({ f2: 'não sei', dor: 2, f5: 'Nada, continua igual' });
     const c = recomendar(calma, pontosCegos(calma, CRITICAS));
     assert.equal(c.urgente, false);
     assert.equal(c.rota, 'sem_urgencia');
     assert.equal(c.recomendado, 'conversa');
     assert.equal(recomendar(r, []).recomendado, 'consultivo');
     assert.equal(recomendar(r, []).rota, 'sem_clareza');
+    const mkt = ler({ area: 'Marketing', a1: 'Só o Instagram, eu mesmo posto', f1: 'Ninguém conhece a loja e o Instagram não traz cliente', f2: 'não sei', dor: 5 });
+    const m = recomendar(mkt, pontosCegos(mkt, CRITICAS));
+    assert.equal(m.rota, 'agente_area');
+    assert.match(m.motivo, /gerente de Marketing/);
   });
 
   it('crítica desativada não entra', () => {
-    const pontos = pontosCegos(lerRespostas(RESP), CRITICAS.map((c) => ({ ...c, ativa: c.codigo !== 'FIN-001' })));
+    const pontos = pontosCegos(ler(), CRITICAS.map((c) => ({ ...c, ativa: c.codigo !== 'FIN-001' })));
     assert.ok(!pontos.some((p) => p.codigo === 'FIN-001'));
+  });
+
+  it('console lê o formulário atual e o antigo de 7 perguntas', () => {
+    const l = respostasLegiveis(ler());
+    assert.ok(l.some((x) => x.rotulo === 'Ramo' && x.texto === 'Restaurante / Food service'));
+    assert.ok(l.some((x) => x.texto.includes('(dor 4 de 5)')));
+    assert.deepEqual(respostasLegiveis({ setor: 'Restaurante', p3: 'Margem' }), [{ rotulo: 'Setor', texto: 'Restaurante' }, { rotulo: 'Dores', texto: 'Margem' }]);
   });
 });
 
@@ -130,25 +171,33 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
   it('responde sem login, recebe os pontos cegos e a escolha entre PENN, Consultivo e conversa', async () => {
     const anon = P.client();
     const perguntas = await anon.get('/api/pre-diagnostico/perguntas');
-    assert.equal(perguntas.body.perguntas.length, 7);
-    assert.equal((await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', respostas: RESP })).status, 400, 'sem aceite');
-    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', aceite: true, respostas: { ...RESP, p2: 'ERP implantado e usado' } });
+    assert.equal(perguntas.body.fecho.length, 5);
+    assert.equal(perguntas.body.perguntasArea.comercial.length, 5);
+    assert.equal(perguntas.body.sintomas.length, 4);
+    assert.equal((await anon.post('/api/pre-diagnostico', { nome: 'Lia', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', respostas: RESP })).status, 400, 'sem aceite');
+    const semZap = await anon.post('/api/pre-diagnostico', { nome: 'Lia', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
+    assert.equal(semZap.status, 400);
+    assert.ok(semZap.body.fields.telefone, 'o WhatsApp com DDD é obrigatório, como no formulário');
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', aceite: true, respostas: { ...RESP, a1: 'Usamos o VHSYS, a financeira lança todo dia' } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     token = r.body.token;
     assert.ok(r.body.resultado.pontos.some((p) => p.codigo === 'FIN-001'));
     assert.equal(r.body.resultado.recomendado, 'penn');
+    assert.equal(r.body.resultado.area, 'financeiro');
     assert.deepEqual(r.body.opcoes.map((o) => o.id), ['penn', 'consultivo', 'conversa']);
     assert.equal(r.body.resultado.pontos[0].proximaPergunta, undefined, 'o roteiro do consultor não vai para o lead');
     assert.equal((await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'outra' })).status, 400);
     assert.equal((await anon.post('/api/pre-diagnostico/token-falso/escolha', { opcao: 'penn' })).status, 404);
     const e = await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'penn' });
     assert.equal(e.status, 200);
-    assert.equal(e.body.cadastro.email, 'lia@rest.com');
+    assert.equal(e.body.cadastro.nome, 'Lia');
+    assert.equal(e.body.cadastro.email, '', 'o formulário não pede e-mail: ele vem no cadastro');
   });
 
   it('uma oferta por mês: quem volta no mês vê os pontos cegos e só a conversa; a conversa não cria conta', async () => {
     const anon = P.client();
-    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
+    // O mesmo WhatsApp, escrito de outro jeito.
+    const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', telefone: '+55 11 988887777', empresa: 'Restaurante da Lia', aceite: true, respostas: RESP });
     assert.equal(r.status, 201);
     assert.equal(r.body.resultado.recomendado, 'conversa');
     assert.deepEqual(r.body.opcoes.map((o) => o.id), ['conversa']);
@@ -230,6 +279,9 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     assert.equal(l.body.metricas.escolheuPenn, 1);
     assert.equal(l.body.metricas.contas, 1);
     assert.equal(l.body.lista.find((x) => x.convertidoEm).cliente, 'Restaurante da Lia');
+    assert.equal(l.body.lista[0].telefone, '11988887777');
+    assert.match(l.body.lista[0].perfil, /Restaurante \/ Food service/);
+    assert.ok(l.body.lista[0].legiveis.length > 10);
     assert.ok(l.body.lista.find((x) => x.convertidoEm).resultado.pontos[0].proximaPergunta !== undefined, 'o roteiro fica com a EC11');
     assert.equal((await lead.get('/api/metodo/pre-diagnosticos')).status, 403);
     // O token já foi usado para criar a conta: não serve de novo.

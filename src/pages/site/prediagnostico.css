@@ -28,7 +28,8 @@
 }
 .pd-progresso {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 6px;
 }
 .pd-progresso span {
@@ -41,6 +42,35 @@
 }
 .pd-progresso .atual {
   background: #c89b2c;
+}
+.pd-ajuda {
+  display: block;
+  margin: -2px 0 4px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #59606b;
+}
+.pd-secao {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 12px;
+  background: #f6f6f3;
+}
+.pd-secao h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.pd-escala {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.pd-escala legend,
+.pd-escala .field-error {
+  grid-column: 1 / -1;
+}
+.pd-escala label {
+  justify-content: center;
+  font-weight: 600;
 }
 .pd-campos {
   display: grid;

@@ -13,7 +13,7 @@ const NAV = [
   ['Dúvidas', '/duvidas'],
 ];
 
-// Chamada principal do site: o Pré-Diagnóstico de 7 perguntas, que termina na escolha entre PENN e Consultivo.
+// Chamada principal do site: o Pré-Diagnóstico de três telas (formulário da EC11), que termina na escolha entre PENN, Consultivo e conversa.
 export const PRE_DIAGNOSTICO = '/pre-diagnostico';
 export const CONTATO = '/contato';
 export const VER_APP = '/#dia-a-dia';
@@ -64,7 +64,7 @@ export function SiteCta() {
     <section className="ss-cta">
       <div className="ss-wrap ss-cta-inner rv">
         <h2>Descubra o que a sua gestão ainda não está vendo.</h2>
-        <p>Responda 7 perguntas e receba os 3 pontos cegos da sua empresa, de graça.</p>
+        <p>Responda três telas e receba as dores confirmadas da sua empresa, de graça.</p>
         <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
           Fazer o pré-diagnóstico grátis
         </Link>

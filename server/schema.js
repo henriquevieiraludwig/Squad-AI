@@ -1623,4 +1623,9 @@ export const MIGRATIONS = [
   -- A ficha do pré-diagnóstico presencial saiu do sistema a pedido da EC11 (23/12/2026).
   DROP TABLE IF EXISTS fichas_presenciais;
   `,
+  `
+  -- Pré-diagnóstico no formato do formulário da EC11: o WhatsApp é obrigatório e o e-mail opcional; a regra de uma
+  -- oferta por mês passa a procurar pelo WhatsApp (só dígitos, DDD + número).
+  CREATE INDEX IF NOT EXISTS pre_diagnosticos_telefone ON pre_diagnosticos (org_id, telefone, criado_em DESC);
+  `,
 ];

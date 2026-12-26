@@ -8,18 +8,11 @@ import './metodo.css';
 const NOME = { penn: 'PENN', consultivo: 'Diagnóstico Consultivo', conversa: 'Conversa de 30 minutos' };
 const ROTA = { sem_clareza: 'Sem clareza da dor', sem_urgencia: 'Dor sem urgência', erp_primeiro: 'Dado sem ERP: ERP primeiro', assinatura: 'Dado com ERP: assinatura', dor_ampla: 'Dor ampla', agente_area: 'Dor de uma área', oferta_do_mes: 'Já recebeu oferta no mês' };
 const GRAV = { alta: 'danger', media: 'warn', baixa: 'neutral' };
-const ROTULO = {
-  setor: 'Setor',
-  funcionarios: 'Pessoas',
-  faturamento: 'Faturamento',
-  p2: 'Controle dos números',
-  p3: 'Dores',
-  p4: 'Custo da dor',
-  p5: 'Se nada mudar',
-  p6: 'Se resolver',
-  p7: 'Quem cuida da gestão',
+// WhatsApp guardado só com dígitos: (11) 98888-7777.
+const fone = (t) => {
+  const d = String(t || '').replace(/\D/g, '');
+  return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t;
 };
-
 export default function PreDiagnosticos() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
@@ -42,7 +35,7 @@ export default function PreDiagnosticos() {
   const pct = (n) => (m.total ? `${Math.round((n / m.total) * 100)}%` : '0%');
   return (
     <>
-      <PageHead title="Pré-diagnósticos" lede="Quem respondeu as 7 perguntas no site, os pontos cegos que o motor apontou e o que a pessoa escolheu. Os pontos cegos saem do Banco de Críticas." />
+      <PageHead title="Pré-diagnósticos" lede="Quem respondeu o pré-diagnóstico no site (as três telas do formulário da EC11), as dores que o motor confirmou e o que a pessoa escolheu. As dores saem do Banco de Críticas." />
       <section className="panel metodo-metricas">
         {[
           ['Respondidos', m.total, ''],
@@ -77,8 +70,7 @@ export default function PreDiagnosticos() {
                       {x.empresa} · {x.nome}
                     </b>
                     <small>
-                      {x.respostas.setor} · {x.respostas.funcionarios} · {x.email}
-                      {x.telefone ? ` · ${x.telefone}` : ''}
+                      {[x.perfil, x.telefone && `WhatsApp ${fone(x.telefone)}`, x.email].filter(Boolean).join(' · ')}
                     </small>
                   </span>
                   <span className="critica-tags">
@@ -91,7 +83,7 @@ export default function PreDiagnosticos() {
                 {aberto === x.id && (
                   <div className="critica-detalhe">
                     <div>
-                      <h4>Pontos cegos</h4>
+                      <h4>Dores confirmadas</h4>
                       {x.resultado.pontos.length === 0 && <p>Nenhum com âncora nas respostas.</p>}
                       {x.resultado.pontos.map((p) => (
                         <p key={p.codigo}>
@@ -109,13 +101,13 @@ export default function PreDiagnosticos() {
                     </div>
                     <div>
                       <h4>Respostas</h4>
-                      {Object.entries(ROTULO)
-                        .filter(([k]) => x.respostas[k])
-                        .map(([k, l]) => (
-                          <p key={k}>
-                            <b>{l}:</b> {x.respostas[k]}
-                          </p>
-                        ))}
+                      {(x.legiveis || []).map((l, i) => (
+                        <p key={i}>
+                          <b>{l.rotulo}</b>
+                          <br />
+                          {l.texto}
+                        </p>
+                      ))}
                     </div>
                   </div>
                 )}

@@ -195,6 +195,11 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   pelas perguntas 4 e 5. Terceira saída "conversa" (sem venda, não cria conta). Uma oferta por mês por e-mail: quem volta vê os
   pontos cegos e só a conversa (o servidor recusa outra escolha). Console mostra a rota e "Pediram a conversa".
   Teste: `test/pre-diagnostico.test.js`. A ficha do presencial (seção 12 do doc) ainda não foi construída.
+- Pré-diagnóstico do site no formato do formulário da EC11 (26/12/2026, `domain/preDiagnostico.js` v3): três telas
+  (empresa, WhatsApp e consentimento LGPD, ramo, faturamento mensal, tempo e funcionários, área que mais dói ou o
+  sintoma em "Não sei"; as 5 perguntas da área; o fecho com a escala de 1 a 5). Dores confirmadas com âncora, a área que
+  trava pesa no empate, ERP lido das respostas, oferta "teste de 7 dias na área que trava". WhatsApp obrigatório e e-mail
+  opcional; uma oferta por mês pelo WhatsApp. O console lê o formato novo e o antigo. Teste: `test/pre-diagnostico.test.js`.
 - Ficha do pré-diagnóstico presencial: retirada do sistema a pedido (23/12/2026). Tabela removida por migração;
   os registros de auditoria das ações feitas nela continuam (o log é imutável).
 - Menu lateral: os grupos retráteis foram desfeitos a pedido (23/12/2026); as abas de cada grupo voltaram ao topo da tela.
