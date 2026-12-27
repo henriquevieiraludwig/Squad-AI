@@ -215,6 +215,8 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   consentimento, descrição, ramo, faturamento, tempo e funcionários, área); Tela 1-B própria, só em "Não sei"; as 20
   perguntas das áreas e as 5 do fecho com o texto da seção 4.3; a nota de 1 a 5 é escrita na última resposta do fecho
   (sem campo à parte); o cliente não vê código de crítica nem lista de benefícios; o aceite pelo WhatsApp é o único CTA.
+  Os 4 sintomas da Tela 1-B usam o texto do formulário publicado (mais longo que o resumo da seção 4.3 do handover),
+  por decisão da EC11 em 27/12/2026.
 - Ficha do pré-diagnóstico presencial: retirada do sistema a pedido (23/12/2026). Tabela removida por migração;
   os registros de auditoria das ações feitas nela continuam (o log é imutável).
 - Menu lateral: os grupos retráteis foram desfeitos a pedido (23/12/2026); as abas de cada grupo voltaram ao topo da tela.
