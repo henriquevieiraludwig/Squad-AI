@@ -13,6 +13,7 @@ import {
   INTRO, CONSENTIMENTO, EMPRESA, AREAS, SINTOMAS, PERGUNTAS_AREA, FECHO, PENN_APP_TEXTO, AREAS_PENN, DEGUSTACAO, ACEITE, PreDiagnosticoError,
   lerRespostas, lerComplemento, incorporarComplemento, resolverEmpresa, complementoDescricao, resultado, respostasLegiveis, perfilDoLead,
 } from '../../domain/preDiagnostico.js';
+import { relatorioCliente } from '../../domain/relatorioPreDiagnostico.js';
 
 const HOUR = 3_600_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -56,7 +57,8 @@ const ACEITE_PADRAO = process.env.NODE_ENV === 'test' ? '' : '5551982422707';
 const whatsappAceite = () => String(process.env.PRE_DIAGNOSTICO_WHATSAPP ?? ACEITE_PADRAO).replace(/\D/g, '').replace(/^0$/, '');
 const linkAceite = () => (whatsappAceite() ? `https://wa.me/${whatsappAceite()}?text=${encodeURIComponent(ACEITE.mensagem)}` : '');
 // O que o lead vê do resultado: sem códigos de crítica nem notas internas (isso fica no console da EC11).
-const paraOLead = (r) => ({
+// documento: o relatório do cliente (6 páginas), montado das respostas e do resultado.
+const paraOLead = (r, respostas, ctx) => ({
   // Sem lista de benefícios nem promessa (handover): a crítica e a fala do cliente.
   pontos: r.pontos.map(({ setor, critica, gravidade, ancora, achado }) => ({ setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, achado: Boolean(achado) })),
   recomendado: r.recomendado,
@@ -70,6 +72,7 @@ const paraOLead = (r) => ({
   faltaUmPasso: r.faltaUmPasso || null,
   oQueMuda: r.oQueMuda || '',
   degustacao: r.degustacao || '',
+  documento: respostas ? relatorioCliente(respostas, r, { ...ctx, whatsapp: linkAceite() }) : undefined,
 });
 
 async function estudioDoParceiro(partnerId) {
@@ -129,7 +132,7 @@ export function registerPreDiagnosticoRoutes(app) {
     // Para o lead: o ponto cego com âncora e gravidade; a pergunta seguinte do roteiro fica com a EC11.
     res.status(201).json({
       token,
-      resultado: paraOLead(r),
+      resultado: paraOLead(r, respostas, { empresa, nome, coletaEm: new Date() }),
       opcoes,
       // O aceite pelo WhatsApp é o único CTA do relatório: aparece sempre que o número está configurado.
       aceite: linkAceite() || null,
@@ -163,7 +166,7 @@ export function registerPreDiagnosticoRoutes(app) {
     let situacao;
     let nota = '';
     if (token) {
-      alvo = await db.get('SELECT id, empresa, respostas FROM pre_diagnosticos WHERE org_id = $1 AND token_hash = $2', [orgId, hashToken(token)]);
+      alvo = await db.get('SELECT id, empresa, nome, criado_em, respostas FROM pre_diagnosticos WHERE org_id = $1 AND token_hash = $2', [orgId, hashToken(token)]);
       situacao = alvo ? 'OK' : 'PENDENTE — conferir';
       if (!alvo) nota = 'resultado não encontrado';
     }
@@ -171,15 +174,17 @@ export function registerPreDiagnosticoRoutes(app) {
       const candidatos = await db.all('SELECT id, empresa FROM pre_diagnosticos WHERE org_id = $1 ORDER BY criado_em DESC LIMIT 2000', [orgId]);
       const achou = resolverEmpresa(empresa, candidatos);
       ({ situacao, nota } = achou);
-      if (achou.id) alvo = await db.get('SELECT id, empresa, respostas FROM pre_diagnosticos WHERE id = $1 AND org_id = $2', [achou.id, orgId]);
+      if (achou.id) alvo = await db.get('SELECT id, empresa, nome, criado_em, respostas FROM pre_diagnosticos WHERE id = $1 AND org_id = $2', [achou.id, orgId]);
     }
     let novo = null;
+    let novasRespostas = null;
     if (alvo) {
       const { respostas, repetida } = incorporarComplemento(alvo.respostas, area, entrada, nome);
       if (repetida && situacao === 'OK') situacao = 'REPETIDA — conferir';
       if (repetida) nota = [nota, 'outra pessoa da mesma empresa já respondeu esta área: as duas leituras ficam'].filter(Boolean).join('; ');
       const criticas = (await db.all('SELECT * FROM metodo_criticas WHERE org_id = $1 AND ativa', [orgId])).map(criticaView);
       novo = resultado(respostas, criticas);
+      novasRespostas = respostas;
       await db.run('UPDATE pre_diagnosticos SET respostas = $2, resultado = $3, versao = $4 WHERE id = $1', [alvo.id, JSON.stringify(respostas), JSON.stringify(novo), novo.versao]);
     }
     const row = await db.get(
@@ -188,7 +193,7 @@ export function registerPreDiagnosticoRoutes(app) {
       [orgId, alvo?.id || null, area, empresa, nome, JSON.stringify(entrada), situacao, nota],
     );
     await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: `recebeu o complemento de ${area}`, entity: 'pre_diagnostico', entityId: alvo?.id || null, after: { complemento: row.id, situacao } });
-    res.status(201).json({ ok: true, resultado: token && novo ? paraOLead(novo) : undefined });
+    res.status(201).json({ ok: true, resultado: token && novo ? paraOLead(novo, novasRespostas, { empresa: alvo.empresa, nome: alvo.nome, coletaEm: alvo.criado_em }) : undefined });
   }));
 
   // A escolha: PENN ou Diagnóstico Consultivo. Segue para criar a conta com o plano escolhido.
@@ -204,6 +209,14 @@ export function registerPreDiagnosticoRoutes(app) {
     // A conversa não cria conta: o lead fica registrado e a EC11 combina o encontro pelo contato deixado.
     if (opcao === 'conversa') return res.json({ ok: true, opcao, conversa: true });
     res.json({ ok: true, opcao, cadastro: { nome: row.nome, email: row.email || '', empresa: row.empresa } });
+  }));
+
+  // Console da EC11: o relatório do cliente de um pré-diagnóstico (o mesmo que o cliente viu, na versão atual).
+  app.get('/api/metodo/pre-diagnosticos/:id/relatorio', requireOrg(), soProprietario, h(async (req, res) => {
+    const row = await db.get('SELECT empresa, nome, criado_em, respostas, resultado FROM pre_diagnosticos WHERE id = $1 AND org_id = $2', [Number(req.params.id) || 0, req.user.orgId]);
+    if (!row) return res.status(404).json({ error: 'Pré-diagnóstico não encontrado.' });
+    if (!row.respostas?.ramo || !row.resultado?.pontos) return res.status(409).json({ error: 'Este pré-diagnóstico é do formato antigo e não tem o relatório do cliente.' });
+    res.json({ documento: relatorioCliente(row.respostas, row.resultado, { empresa: row.empresa, nome: row.nome, coletaEm: row.criado_em, whatsapp: linkAceite() }) });
   }));
 
   // Console da EC11: os pré-diagnósticos recebidos e as métricas do funil.

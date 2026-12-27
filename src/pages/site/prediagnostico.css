@@ -277,3 +277,8 @@
 .pd-nao-e { color: var(--ink-soft); font-size: 0.9rem; }
 .pd-bonus h3 { margin: 18px 0 6px; }
 @media (max-width: 720px) { .pd-areas { grid-template-columns: 1fr; } }
+
+/* Relatório do cliente: a folha A4 precisa de mais largura que o formulário. */
+.pd-wrap:has(.pd-resultado-doc) {
+  max-width: 860px;
+}

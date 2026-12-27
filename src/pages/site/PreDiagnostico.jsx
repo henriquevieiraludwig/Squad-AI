@@ -7,12 +7,8 @@ import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { api } from '../../api.js';
 import { SitePage, SiteHero } from './SiteChrome.jsx';
 import './prediagnostico.css';
+import RelatorioCliente from './RelatorioCliente.jsx';
 
-const GRAV = {
-  alta: 'Gravidade alta',
-  media: 'Gravidade média',
-  baixa: 'Vale conferir',
-};
 const TELAS = ['Sua empresa', 'A área que mais dói', 'Fecho'];
 const CONTATO = ['email', 'nome', 'empresa', 'telefone', 'aceite'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -320,125 +316,27 @@ function Opcoes({ id, titulo, ajuda, esconderTitulo, opcoes, valor, onChange, er
   );
 }
 
-const ordinal = (n) => `${n}ª`;
-
+// Ao terminar, o cliente recebe o relatório no modelo da EC11 (6 páginas, layout escuro), com o aceite por WhatsApp.
 function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite }) {
-  const { pontos, recomendado, motivo, faltaUmPasso, oQueMuda, degustacao, relatorio, complementos } = res.resultado;
-  const nomeArea = (id) => meta.areas.find((a) => a.id === id)?.nome || '';
+  const { recomendado, faltaUmPasso, documento } = res.resultado;
   const area = meta.areas.find((a) => a.id === res.resultado.area);
-  const achado = pontos.find((p) => p.achado);
-  const diagnostico = pontos.filter((p) => !p.achado);
   const [abrirComplemento, setAbrirComplemento] = useState(false);
-  const ultimo = complementos?.[complementos.length - 1];
+  const complemento = abrirComplemento && faltaUmPasso && (
+    <Complemento
+      areaId={faltaUmPasso.area}
+      meta={meta}
+      inicial={{ empresa: contato.empresa, nome: contato.nome }}
+      token={res.token}
+      onPronto={(out) => {
+        setAbrirComplemento(false);
+        if (out.resultado) onAtualizar(out.resultado);
+      }}
+    />
+  );
   return (
-    <div className="pd-resultado">
-      <span className="ss-eyebrow">Pré-diagnóstico empresarial</span>
-      {relatorio > 1 && ultimo && (
-        <span className="pd-selo-versao">
-          {ordinal(relatorio)} versão — complemento {nomeArea(ultimo.area)} incorporado
-        </span>
-      )}
-      <h2>{pontos.length ? (pontos.length === 1 ? 'Uma dor confirmada na sua empresa' : `${pontos.length} dores confirmadas na sua empresa`) : 'Precisamos olhar mais de perto'}</h2>
-      {relatorio > 1 && ultimo && (
-        <p className="pd-nota-versao">
-          O primeiro relatório pediu o complemento {nomeArea(ultimo.area)}; as respostas chegaram e estão aqui.
-        </p>
-      )}
-
-      {achado && (
-        <section className="pd-achado">
-          <span className="pd-kicker">O achado</span>
-          <h3>{achado.critica}</h3>
-          <p className="pd-ancora">
-            Sobre {achado.ancora.sobre}, você disse: <q>{achado.ancora.trecho}</q>
-          </p>
-        </section>
-      )}
-      {diagnostico.length > 0 && (
-        <ol className="pd-pontos">
-          {diagnostico.map((p) => (
-            <li key={p.critica} className={`g-${p.gravidade}`}>
-              <span className="pd-grav">
-                {GRAV[p.gravidade]} · {p.setor}
-              </span>
-              <h3>{p.critica}</h3>
-              <p className="pd-ancora">
-                Sobre {p.ancora.sobre}, você disse: <q>{p.ancora.trecho}</q>
-              </p>
-            </li>
-          ))}
-        </ol>
-      )}
-      {!pontos.length && <p>Suas respostas não confirmaram uma dor clara. Isso não quer dizer que não exista: quer dizer que vale investigar com calma.</p>}
-      {/* Com o aceite por WhatsApp, o relatório fecha na fala do cliente; sem ele, segue a rota da oferta (doc 07). */}
-      {(res.aceite ? res.resultado.fecho : motivo) && <p className="pd-motivo">{res.aceite ? res.resultado.fecho : motivo}</p>}
-
-      {faltaUmPasso && (
-        <section className="pd-falta">
-          <span className="pd-kicker">Falta um passo</span>
-          <p>
-            Você respondeu o bloco de {nomeArea(res.resultado.areaDeclarada)}, mas a dor que você declarou é de {nomeArea(faltaUmPasso.area)}. Faltam as 5 perguntas de{' '}
-            {nomeArea(faltaUmPasso.area)} — 2 a 3 minutos.
-          </p>
-          {abrirComplemento ? (
-            <Complemento
-              areaId={faltaUmPasso.area}
-              meta={meta}
-              inicial={{ empresa: contato.empresa, nome: contato.nome }}
-              token={res.token}
-              onPronto={(out) => {
-                setAbrirComplemento(false);
-                if (out.resultado) onAtualizar(out.resultado);
-              }}
-            />
-          ) : (
-            <button className="ss-btn ss-btn-gold btn pd-largo" onClick={() => setAbrirComplemento(true)}>
-              Responder o complemento {nomeArea(faltaUmPasso.area)} →
-            </button>
-          )}
-        </section>
-      )}
-      {oQueMuda && <p className="pd-muda">{oQueMuda}</p>}
-
-      <section className="pd-penn">
-        <h2 className="pd-escolha-titulo">As quatro áreas do Penn App</h2>
-        <p>{meta.penn.texto}</p>
-        <div className="pd-areas">
-          {meta.penn.areas.map((a) => (
-            <article key={a.id} className={a.id === res.resultado.area ? 'trava' : ''}>
-              <h3>{a.nome}</h3>
-              <p>
-                <strong>{a.abre}.</strong> {a.rotina}
-              </p>
-              <p className="pd-opera">Ele opera: {a.opera}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {res.aceite ? (
-        <section className="pd-bonus">
-          <span className="pd-kicker">{meta.degustacao.kicker}</span>
-          <h2 className="pd-escolha-titulo">{meta.degustacao.titulo}</h2>
-          {degustacao && <p>{degustacao}</p>}
-          <table className="pd-momentos">
-            <tbody>
-              {meta.degustacao.momentos.map(([quando, o]) => (
-                <tr key={quando}>
-                  <th scope="row">{quando}</th>
-                  <td>{o}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="pd-nao-e">{meta.degustacao.naoE}</p>
-          <h3>{meta.aceite.titulo}</h3>
-          <p>{meta.aceite.texto}</p>
-          <a className="ss-btn ss-btn-gold btn pd-largo" href={res.aceite} target="_blank" rel="noopener noreferrer" onClick={onAceite}>
-            {meta.aceite.botao}
-          </a>
-        </section>
-      ) : res.conversaPedida ? (
+    <div className="pd-resultado pd-resultado-doc">
+      <RelatorioCliente doc={documento} complemento={complemento} onComplemento={() => setAbrirComplemento(true)} onAceite={onAceite} />
+      {res.aceite ? null : res.conversaPedida ? (
         <div className="pd-card" role="status">
           <h2 className="pd-escolha-titulo">Combinado.</h2>
           <p>A EC11 vai chamar você no WhatsApp que deixou para combinar a conversa. Suas dores confirmadas ficam guardadas: se quiser seguir depois, você não responde de novo.</p>

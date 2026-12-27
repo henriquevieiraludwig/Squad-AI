@@ -93,10 +93,10 @@ export const GANHO = {
 };
 const junto = (id) => (id === 'estrategia' ? 'junto com o dono' : `junto com o responsável do ${areaPorId(id).nome}`);
 export const AREAS_PENN = [
-  { id: 'financeiro', rotina: 'Fecha o mês, diz quanto sobrou e onde está o vazamento, cobra a correção e leva o fechamento ao dono todo mês.', opera: 'contas a pagar e a receber, painel dos números do mês, caixa dos próximos 90 dias, despesas por tipo, custo real de cada produto, quanto vender para não ter prejuízo e metas.' },
-  { id: 'comercial', rotina: 'Cuida de quantos orçamentos viram venda, do jeito de vender e do resultado contra a meta.', opera: 'busca de cliente novo por ramo e região, lista de empresas com nome, telefone e e-mail e quem decide, mensagem pronta para WhatsApp e e-mail, quadro com cada contato e a etapa em que está, proposta personalizada e agendamento.' },
-  { id: 'marketing', rotina: 'Cuida da imagem, do produto, do mercado e do que dá valor à marca.', opera: 'agência virtual, análise do mercado e dos concorrentes, pauta e postagens, avatar, e-mail marketing e medição de resultado.' },
-  { id: 'estrategia', rotina: 'Constrói a direção com você: tamanho do mercado com fonte, concorrentes com preço, meta de 12 meses e o que justifica o seu preço.', opera: 'diagnóstico 360, objetivo por área, árvore de metas, painel de números e ciclo de revisão.' },
+  { id: 'financeiro', rotina: 'fecha o mês, diz quanto sobrou e onde está o vazamento, cobra a correção e leva o fechamento ao dono todo mês.', opera: 'contas a pagar e a receber, painel dos números do mês, caixa dos próximos 90 dias, despesas por tipo, custo real de cada produto, quanto vender para não ter prejuízo e metas.' },
+  { id: 'comercial', rotina: 'cuida de transformar orçamento em venda, cobra a meta de falar com cliente novo, acompanha cada contato até fechar, mede quantos orçamentos viram venda e retoma o que ficou parado.', opera: 'busca de cliente novo por ramo e região, mensagem pronta, quadro com cada contato e a etapa em que está, proposta personalizada e agendamento.' },
+  { id: 'marketing', rotina: 'cuida da imagem e do mercado, acompanha o concorrente, define pauta e frequência e mede o que publica.', opera: 'agência virtual, análise do mercado e dos concorrentes, pauta e postagens, avatar, e-mail marketing e medição de resultado.' },
+  { id: 'estrategia', rotina: 'constrói a direção com você — tamanho do mercado com fonte, concorrentes com preço, meta de 12 meses e o que justifica o seu preço.', opera: 'diagnóstico 360, objetivo por área, árvore de metas, painel de números e ciclo de revisão.' },
 ].map((a) => ({ ...a, nome: areaPorId(a.id).nome, abre: `Um Gerente de IA atuando ${junto(a.id)}` }));
 export const DEGUSTACAO = {
   kicker: 'Bônus especial',

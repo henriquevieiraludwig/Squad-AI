@@ -1,0 +1,351 @@
+/* Relatório do cliente do pré-diagnóstico: layout escuro da EC11 (handover, Anexo A: fundo #070A0F, cards #0B1017 e
+   #111822, faixa de título #C89B2C com texto #070A0F, títulos #E0A43A, corpo #E8E8E8, secundário #A0AEC0, bordas
+   #2A364A). Na tela, folhas A4 empilhadas; na impressão, uma folha por página. */
+.rel {
+  --rel-fundo: #070a0f;
+  --rel-card: #111822;
+  --rel-card2: #0b1017;
+  --rel-ouro: #c89b2c;
+  --rel-titulo: #e0a43a;
+  --rel-corpo: #e8e8e8;
+  --rel-sec: #a0aec0;
+  --rel-borda: #2a364a;
+  display: grid;
+  gap: 24px;
+  justify-items: center;
+  font-family: Helvetica, Arial, sans-serif;
+}
+.rel-acoes {
+  width: min(100%, 794px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.rel-pagina {
+  width: min(100%, 794px);
+  aspect-ratio: 210 / 297;
+  display: flex;
+  flex-direction: column;
+  padding: 56px 62px 32px;
+  background: var(--rel-fundo);
+  color: var(--rel-corpo);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.rel-corpo {
+  flex: 1;
+}
+.rel-rodape {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rel-borda);
+  font-size: 10.5px;
+  color: var(--rel-sec);
+}
+.rel-kicker {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--rel-titulo);
+}
+.rel h2.rel-faixa {
+  margin: 0 0 28px;
+  letter-spacing: 0;
+  padding: 8px 16px;
+  background: var(--rel-ouro);
+  color: var(--rel-fundo);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.rel-texto {
+  margin: 0 0 22px;
+}
+.rel-nota {
+  margin: 10px 0 18px;
+  font-size: 12.5px;
+  color: var(--rel-sec);
+  overflow-wrap: anywhere;
+}
+
+/* Capa */
+.rel-capa-fio {
+  height: 12px;
+  margin-bottom: 36px;
+  background: var(--rel-ouro);
+}
+.rel .rel-capa h1 {
+  margin: 0 0 8px;
+  font-size: 54px;
+  line-height: 1.1;
+  color: #ffffff;
+}
+.rel-sub {
+  margin: 0 0 12px;
+  color: var(--rel-sec);
+}
+.rel-selo {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--rel-ouro);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--rel-titulo);
+}
+.rel-manchete {
+  margin: 28px 0 56px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--rel-titulo);
+}
+.rel-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.rel-tiles div {
+  min-height: 120px;
+  padding: 12px;
+  background: var(--rel-card);
+  border: 1px solid var(--rel-borda);
+}
+.rel-tiles span {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  color: var(--rel-sec);
+}
+.rel-tiles b {
+  display: block;
+  font-size: 19px;
+  line-height: 1.3;
+  color: var(--rel-titulo);
+  overflow-wrap: anywhere;
+}
+.rel-preparado {
+  margin-top: auto;
+  padding-top: 120px;
+}
+.rel-preparado p {
+  margin: 0 0 6px;
+}
+.rel-site {
+  color: var(--rel-titulo);
+}
+
+/* Tabelas */
+.rel-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.rel-tabela th,
+.rel-tabela td {
+  padding: 14px 12px 22px;
+  border: 1px solid var(--rel-borda);
+  text-align: left;
+  vertical-align: top;
+}
+.rel-tabela th {
+  padding-bottom: 14px;
+  background: var(--rel-card);
+  color: var(--rel-titulo);
+}
+.rel-tabela td:nth-child(-n + 2) {
+  background: var(--rel-card);
+}
+.rel-tabela td:first-child {
+  width: 22%;
+}
+.rel-tabela td:nth-child(2) {
+  width: 26%;
+}
+.rel-tabela small {
+  color: var(--rel-sec);
+}
+.rel-momentos td:first-child {
+  width: 30%;
+}
+.rel-momentos td:nth-child(2) {
+  width: auto;
+  background: transparent;
+}
+.rel-momentos {
+  margin: 36px 0 20px;
+}
+
+/* Achado e caixas */
+.rel-achado {
+  margin-bottom: 20px;
+  padding: 24px 28px 28px;
+  background: var(--rel-card);
+  border: 3px solid var(--rel-ouro);
+  border-left-width: 12px;
+  font-size: 16.5px;
+}
+.rel-achado h3 {
+  margin: 0 0 28px;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--rel-titulo);
+}
+.rel-achado p {
+  margin: 0 0 16px;
+}
+.rel-caixa {
+  margin: 0 0 22px;
+  padding: 24px 28px;
+  background: var(--rel-card);
+  border: 1px solid var(--rel-borda);
+  border-left: 10px solid var(--rel-ouro);
+}
+.rel-caixa h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--rel-titulo);
+}
+.rel-caixa p {
+  margin: 0;
+}
+.rel-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.rel-cards article {
+  min-height: 300px;
+  background: var(--rel-card);
+  border: 1px solid var(--rel-borda);
+  font-size: 13.5px;
+}
+.rel-cards h3 {
+  margin: 0;
+  padding: 8px 14px;
+  background: var(--rel-titulo);
+  color: var(--rel-fundo);
+  font-size: 16px;
+  text-transform: uppercase;
+}
+.rel-cards p {
+  margin: 0;
+  padding: 14px 18px;
+}
+.rel-fecho {
+  margin: 28px 0 0;
+  font-weight: 700;
+  color: var(--rel-titulo);
+}
+.rel-falta {
+  margin: 0 0 22px;
+  padding: 18px 22px;
+  border: 2px solid var(--rel-ouro);
+  background: var(--rel-card2);
+}
+.rel-falta h3,
+.rel-aceite h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--rel-titulo);
+}
+.rel-falta .pd-card {
+  margin-top: 14px;
+  color: var(--ink, #0b0f14);
+}
+.rel-botao {
+  display: block;
+  width: 100%;
+  margin: 18px 0 8px;
+  padding: 16px;
+  border: 0;
+  background: var(--rel-ouro);
+  color: var(--rel-fundo);
+  font: inherit;
+  font-weight: 700;
+  font-size: 16.5px;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.rel-botao:hover,
+.rel-botao:focus-visible {
+  filter: brightness(1.08);
+}
+.rel-botao:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Celular: a folha vira coluna corrida. */
+@media (max-width: 720px) {
+  .rel-pagina {
+    aspect-ratio: auto;
+    padding: 32px 22px 20px;
+  }
+  .rel .rel-capa h1 {
+    font-size: 38px;
+  }
+  .rel-manchete {
+    font-size: 23px;
+    margin-bottom: 32px;
+  }
+  .rel-tiles,
+  .rel-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rel-preparado {
+    padding-top: 40px;
+  }
+  .rel-tabela {
+    font-size: 12.5px;
+  }
+}
+
+/* Impressão: só o relatório, uma folha A4 por página, cores do fundo mantidas. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .rel,
+  .rel * {
+    visibility: visible;
+  }
+  html,
+  body {
+    margin: 0;
+    background: #070a0f;
+  }
+  .rel {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block;
+    width: 210mm;
+  }
+  .rel-acoes,
+  .rel-falta button,
+  .rel-falta form {
+    display: none !important;
+  }
+  .rel-pagina {
+    width: 210mm;
+    height: 296.5mm;
+    overflow: hidden;
+    aspect-ratio: auto;
+    box-shadow: none;
+    break-after: page;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

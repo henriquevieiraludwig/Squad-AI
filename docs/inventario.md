@@ -227,3 +227,13 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 - Telas do menu sem a faixa de título e frase (CSS em `src/pages/platform.css`): o título fica só para leitor de tela e os
   botões da tela continuam. Telas de detalhe com "voltar" (ou `PageHead manter`) seguem mostrando o título do item.
   O topo do conteúdo ficou mais enxuto (menos espaço acima das abas) para a tela render mais.
+
+### Relatório do cliente do pré-diagnóstico (modelo de 6 páginas, 27/12/2026)
+- Ao terminar, o site mostra o relatório no modelo do PDF da EC11 (exemplo Zadok): capa com 8 indicadores, leitura
+  executiva, diagnóstico em tabela, o achado e "O que muda o resultado", as quatro áreas do Penn App, bônus de 7 dias
+  com aceite por WhatsApp. Layout escuro, rodapé LGPD e numeração X/6. "Baixar PDF" imprime em A4 retrato com o nome
+  `pre-diagnostico_<empresa>_<DD-MM-YYYY>_cliente`.
+- Texto montado por código testado em `domain/relatorioPreDiagnostico.js`: citações literais, linha do diagnóstico só
+  para resposta com lacuna, sem código de crítica, sem jargão fora das citações, sem promessa de número.
+- O console da EC11 abre o mesmo relatório em `GET /api/metodo/pre-diagnosticos/:id/relatorio`.
+- Ainda não feito: relatório do consultor (8 páginas) e a linha de aprendizado (prompt "Pré-diagnóstico PENN").
