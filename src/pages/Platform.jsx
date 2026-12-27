@@ -437,7 +437,7 @@ function Portal({ user }) {
   const logo = logoDoPortal(user);
   return (
     <div className={`portal-id ${logo ? 'has-logo' : ''} ${ec11 ? 'is-ec11' : ''}`} role="group" aria-label={`Portal de ${user.orgName}`}>
-      {/* Barra recolhida: só o monograma da empresa (contorno em ouro no portal da EC11). */}
+      {/* Barra recolhida: a logo da empresa, quando há; sem logo, o monograma (contorno em ouro no portal da EC11). */}
       <span className="portal-mono" aria-hidden="true" title={user.orgName}>
         {monograma(user.orgName)}
       </span>

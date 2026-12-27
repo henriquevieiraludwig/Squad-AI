@@ -1896,6 +1896,21 @@
   .side-collapsed .portal-id.is-ec11 .portal-mono {
     border-color: var(--accent);
   }
+  /* Empresa com logo (qualquer uma, a EC11 inclusive): a barra recolhida mostra a logo no lugar das iniciais. */
+  .side-collapsed .portal-id.has-logo .portal-mono {
+    display: none;
+  }
+  .side-collapsed .portal-id.has-logo .portal-logo {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 44px;
+    padding: 0;
+  }
+  .side-collapsed .portal-id.has-logo .portal-logo img {
+    max-width: 52px;
+    max-height: 44px;
+  }
 }
 .chat-aviso {
   margin-bottom: 12px;
