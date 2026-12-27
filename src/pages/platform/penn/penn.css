@@ -2009,3 +2009,59 @@
 .marca-painel p {
   margin: 0;
 }
+
+/* KPIs padronizados pela arte do Plano de ação (27/12/2026): cartão com filete de 4px no topo na cor do resultado
+   (cinza quando neutro), rótulo discreto, número grande em tinta e a frase de status em pílula com ponto.
+   A cor de desempenho fica no filete e na pílula, não no número. A fonte segue em linha pequena embaixo. */
+.rkpi {
+  gap: 6px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--line-strong);
+  border-radius: 14px;
+}
+.rkpi.tone-ok { border-top-color: var(--ok-solid); }
+.rkpi.tone-warn { border-top-color: var(--warn-solid); }
+.rkpi.tone-danger { border-top-color: var(--danger-solid); }
+.rkpi span {
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+}
+.rkpi b,
+.rkpi.tone-danger b,
+.rkpi.tone-none b {
+  font-size: 1.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.rkpi em {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.35;
+  background: #f3f3f0;
+  color: var(--ink-soft);
+}
+.rkpi em::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.rkpi em:empty { display: none; }
+.rkpi.tone-ok em { background: var(--ok-wash); color: var(--ok); }
+.rkpi.tone-warn em { background: var(--warn-wash); color: var(--warn); }
+.rkpi.tone-danger em { background: var(--danger-wash); color: var(--danger); }
+.rkpi small { margin-top: 2px; }
+.fin-kpis strong { font-size: 1.8rem; }

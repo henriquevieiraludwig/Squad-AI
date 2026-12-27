@@ -121,3 +121,12 @@
 :root[data-theme='dark'] .pt-node { fill: var(--surface); stroke: var(--ink); }
 :root[data-theme='dark'] .pt-start, :root[data-theme='dark'] .pt-end { fill: var(--ink); }
 :root[data-theme='dark'] .pt-decision { fill: var(--accent-wash); }
+:root[data-theme='dark'] .rkpi { background: var(--surface); }
+:root[data-theme='dark'] .rkpi em { background: var(--soft); }
+:root[data-theme='dark'] .rkpi.tone-ok em { background: var(--ok-wash); }
+:root[data-theme='dark'] .rkpi.tone-warn em { background: var(--warn-wash); }
+:root[data-theme='dark'] .rkpi.tone-danger em { background: var(--danger-wash); }
+/* Pílulas de resultado mantêm a cor no escuro (a regra geral da .ppill acima apagava o tom). */
+:root[data-theme='dark'] .ppill-ok { background: var(--ok-wash); color: var(--ok); }
+:root[data-theme='dark'] .ppill-warn { background: var(--warn-wash); color: var(--warn); }
+:root[data-theme='dark'] .ppill-danger { background: var(--danger-wash); color: var(--danger); }
