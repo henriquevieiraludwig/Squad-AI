@@ -444,3 +444,41 @@
   font-weight: 600;
   cursor: default;
 }
+
+/* Pré-diagnósticos: relatórios do consultor e do cliente, e a linha de aprendizado. */
+.metodo-relatorios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.metodo-relatorio {
+  display: grid;
+  gap: 16px;
+}
+.metodo-relatorio > .btn {
+  justify-self: start;
+}
+.metodo-tabela-rolagem {
+  overflow-x: auto;
+}
+.metodo-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.metodo-tabela th,
+.metodo-tabela td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.metodo-tabela input,
+.metodo-tabela select {
+  min-width: 140px;
+}
+.metodo-sinal {
+  padding: 8px 12px;
+  border-left: 4px solid var(--accent, #c89b2c);
+  background: var(--surface-2, #f6f5f1);
+}

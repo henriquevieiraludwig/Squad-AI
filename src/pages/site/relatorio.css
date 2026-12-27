@@ -32,7 +32,7 @@
   background: var(--rel-fundo);
   color: var(--rel-corpo);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
-  font-size: 15px;
+  font-size: 15.5px;
   line-height: 1.5;
 }
 .rel-corpo {
@@ -45,13 +45,13 @@
   gap: 16px;
   padding-top: 8px;
   border-top: 1px solid var(--rel-borda);
-  font-size: 10.5px;
+  font-size: 10.7px;
   color: var(--rel-sec);
 }
 .rel-kicker {
   display: block;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -63,7 +63,7 @@
   padding: 8px 16px;
   background: var(--rel-ouro);
   color: var(--rel-fundo);
-  font-size: 23px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -72,7 +72,7 @@
 }
 .rel-nota {
   margin: 10px 0 18px;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--rel-sec);
   overflow-wrap: anywhere;
 }
@@ -85,7 +85,7 @@
 }
 .rel .rel-capa h1 {
   margin: 0 0 8px;
-  font-size: 54px;
+  font-size: 52px;
   line-height: 1.1;
   color: #ffffff;
 }
@@ -98,7 +98,7 @@
   margin-bottom: 12px;
   padding: 4px 10px;
   border: 1px solid var(--rel-ouro);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--rel-titulo);
@@ -124,7 +124,7 @@
 .rel-tiles span {
   display: block;
   margin-bottom: 10px;
-  font-size: 12.5px;
+  font-size: 14px;
   text-transform: uppercase;
   color: var(--rel-sec);
 }
@@ -150,7 +150,7 @@
 .rel-tabela {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .rel-tabela th,
 .rel-tabela td {
@@ -193,7 +193,7 @@
   padding: 24px 28px 28px;
   background: var(--rel-card);
   border: 3px solid var(--rel-ouro);
-  border-left-width: 12px;
+  border-left-width: 6px;
   font-size: 16.5px;
 }
 .rel-achado h3 {
@@ -210,7 +210,7 @@
   padding: 24px 28px;
   background: var(--rel-card);
   border: 1px solid var(--rel-borda);
-  border-left: 10px solid var(--rel-ouro);
+  border-left: 6px solid var(--rel-ouro);
 }
 .rel-caixa h3 {
   margin: 0 0 8px;
@@ -229,7 +229,7 @@
   min-height: 300px;
   background: var(--rel-card);
   border: 1px solid var(--rel-borda);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .rel-cards h3 {
   margin: 0;
@@ -309,7 +309,7 @@
     padding-top: 40px;
   }
   .rel-tabela {
-    font-size: 12.5px;
+    font-size: 14px;
   }
 }
 
@@ -326,12 +326,17 @@
   body {
     margin: 0;
     background: #070a0f;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
   .rel {
     position: absolute;
     inset: 0 auto auto 0;
     display: block;
     width: 210mm;
+  }
+  .rel-pagina:last-child {
+    break-after: auto;
   }
   .rel-acoes,
   .rel-falta button,
@@ -340,7 +345,7 @@
   }
   .rel-pagina {
     width: 210mm;
-    height: 296.5mm;
+    height: 297mm;
     overflow: hidden;
     aspect-ratio: auto;
     box-shadow: none;
@@ -348,4 +353,81 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+
+/* Prompt do pré-diagnóstico: chips, caixas de alerta, cards de uma frase e o relatório do consultor. */
+.rel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rel-chips li {
+  padding: 6px 10px;
+  border: 1px solid var(--rel-borda);
+  background: var(--rel-card2);
+  font-size: 14px;
+}
+.rel-chips span {
+  color: var(--rel-sec);
+}
+.rel .rel-caixa-alerta {
+  border-left-color: #ff4d4d;
+}
+.rel-destaque {
+  color: var(--rel-titulo);
+  font-weight: 700;
+}
+.rel-achado .rel-muda {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rel-borda);
+}
+.rel .rel-cards-curtos article {
+  min-height: 0;
+}
+.rel-cards-curtos {
+  gap: 14px;
+}
+.rel-cards article.trava {
+  border-color: var(--rel-ouro);
+}
+.rel-subtitulo {
+  margin: 22px 0 10px;
+  font-size: 16px;
+  color: var(--rel-titulo);
+}
+.rel-lista {
+  margin: 0 0 18px;
+  padding-left: 20px;
+}
+.rel-lista li {
+  margin-bottom: 8px;
+}
+.rel-bom {
+  color: #4caf50;
+  font-weight: 700;
+}
+.rel-ruim {
+  color: #ff4d4d;
+  font-weight: 700;
+}
+.rel .rel-tabela-densa th,
+.rel .rel-tabela-densa td {
+  padding: 8px 9px 10px;
+}
+.rel .rel-tabela-densa td:first-child,
+.rel .rel-tabela-densa td:nth-child(2) {
+  width: auto;
+}
+.rel-tiles div.alerta {
+  border-color: #ff4d4d;
+}
+.rel-tiles div.alerta b {
+  color: #ff4d4d;
+}
+.rel-achado .rel-chips {
+  margin-bottom: 14px;
 }

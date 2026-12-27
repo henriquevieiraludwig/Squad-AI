@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../../api.js';
 import { PageHead, ErrorState, LoadingRows, EmptyState, formatDate } from '../common.jsx';
 import { Pill } from '../penn/ui.jsx';
+import RelatorioCliente from '../../site/RelatorioCliente.jsx';
 import './metodo.css';
 
 const NOME = { penn: 'PENN', consultivo: 'Diagnóstico Consultivo', conversa: 'Conversa de 30 minutos' };
@@ -19,10 +20,23 @@ export default function PreDiagnosticos() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [aberto, setAberto] = useState(null);
+  // Relatório aberto por cima da lista: { id, tipo: 'cliente' | 'consultor', doc }.
+  const [doc, setDoc] = useState(null);
+  const [apr, setApr] = useState(null);
+  async function abrirRelatorio(id, tipo) {
+    try {
+      const r = await api(`/metodo/pre-diagnosticos/${id}/relatorio${tipo === 'consultor' ? '?tipo=consultor' : ''}`);
+      setDoc({ id, tipo, doc: r.documento });
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   const load = useCallback(async () => {
     setError('');
     try {
-      setD(await api('/metodo/pre-diagnosticos'));
+      const [lista, aprendizado] = await Promise.all([api('/metodo/pre-diagnosticos'), api('/metodo/aprendizado')]);
+      setD(lista);
+      setApr(aprendizado);
     } catch (err) {
       setError(err.message);
     }
@@ -33,6 +47,15 @@ export default function PreDiagnosticos() {
 
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!d) return <LoadingRows rows={4} />;
+  if (doc)
+    return (
+      <div className="metodo-relatorio">
+        <button className="btn" onClick={() => setDoc(null)}>
+          ← Voltar aos pré-diagnósticos
+        </button>
+        <RelatorioCliente doc={doc.doc} texto="Relatório do cliente: o mesmo que ele recebeu ao terminar." />
+      </div>
+    );
   const m = d.metricas;
   const pct = (n) => (m.total ? `${Math.round((n / m.total) * 100)}%` : '0%');
   return (
@@ -128,6 +151,14 @@ export default function PreDiagnosticos() {
                         </p>
                       ))}
                     </div>
+                    <div className="metodo-relatorios">
+                      <button className="btn" onClick={() => abrirRelatorio(x.id, 'consultor')}>
+                        Relatório do consultor (8 páginas)
+                      </button>
+                      <button className="btn" onClick={() => abrirRelatorio(x.id, 'cliente')}>
+                        Relatório do cliente (6 páginas)
+                      </button>
+                    </div>
                     <div>
                       <h4>Por que recomendou</h4>
                       <p>{x.resultado.motivo}</p>
@@ -154,6 +185,88 @@ export default function PreDiagnosticos() {
           </ul>
         </section>
       )}
+      {apr && <Aprendizado dados={apr} onSalvo={load} />}
     </>
+  );
+}
+
+// Linha de aprendizado de cada pré-diagnóstico (sem dado pessoal) e o que o histórico do ramo sugere.
+function Aprendizado({ dados, onSalvo }) {
+  const [erro, setErro] = useState('');
+  async function salvar(id, campos) {
+    setErro('');
+    try {
+      await api(`/metodo/aprendizado/${id}`, { method: 'PATCH', body: campos });
+      onSalvo();
+    } catch (err) {
+      setErro(err.message);
+    }
+  }
+  const sinais = dados.historico.filter((h) => h.subirPrioridade.length || h.perguntaFixa.length || h.objecoes.length);
+  return (
+    <section className="panel">
+      <h3>Linha de aprendizado</h3>
+      <p className="muted">
+        Uma linha por pré-diagnóstico, gravada sozinha. Sem nome, empresa, contato, valor em reais ou texto livre do cliente. Depois da degustação, preencha a ação executada e o resultado dos 7 dias.
+      </p>
+      {erro && (
+        <div className="form-alert" role="alert">
+          {erro}
+        </div>
+      )}
+      {sinais.map((h) => (
+        <p key={h.ramo} className="metodo-sinal">
+          <b>{h.ramo}</b> ({h.total} linhas)
+          {h.subirPrioridade.length > 0 && ` · subir a prioridade da pergunta: ${h.subirPrioridade.join(', ')} (8 de 10 recentes)`}
+          {h.perguntaFixa.length > 0 && ` · propor pergunta fixa: ${h.perguntaFixa.join(', ')} (mais de 80% do ramo)`}
+          {h.objecoes.length > 0 && ` · objeção recorrente para o script de atendimento ativo: ${h.objecoes.map((o) => `${o.objecao} (${o.vezes})`).join(', ')}`}
+        </p>
+      ))}
+      {dados.linhas.length === 0 ? (
+        <p className="muted">Nenhuma linha ainda.</p>
+      ) : (
+        <div className="metodo-tabela-rolagem">
+          <table className="metodo-tabela">
+            <thead>
+              <tr>
+                {['id_insight', 'ramo', 'faturamento', 'área declarada', 'dor (padrão)', 'confirmadas', 'não confirmadas', 'objeção', 'ação executada', 'resultado 7 dias', 'o que o diagnóstico errou', 'data'].map((c) => (
+                  <th key={c} scope="col">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dados.linhas.map((l) => (
+                <tr key={l.id}>
+                  <td>{l.idInsight}</td>
+                  <td>{l.ramo}</td>
+                  <td>{l.faturamentoFaixa}</td>
+                  <td>{l.areaDeclarada}</td>
+                  <td>{l.dorDeclaradaPadrao}</td>
+                  <td>{l.criticasConfirmadas || '—'}</td>
+                  <td>{l.criticasNaoConfirmadas || '—'}</td>
+                  <td>{l.objecaoRecorrente || '—'}</td>
+                  <td>
+                    <input aria-label={`Ação executada em ${l.idInsight}`} defaultValue={l.acaoExecutada} onBlur={(e) => e.target.value !== l.acaoExecutada && salvar(l.id, { acaoExecutada: e.target.value })} />
+                  </td>
+                  <td>
+                    <select aria-label={`Resultado dos 7 dias em ${l.idInsight}`} value={l.resultado7Dias} onChange={(e) => salvar(l.id, { resultado7Dias: e.target.value })}>
+                      {dados.resultados.map((r) => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input aria-label={`O que o diagnóstico errou em ${l.idInsight}`} defaultValue={l.oQueODiagnosticoErrou} onBlur={(e) => e.target.value !== l.oQueODiagnosticoErrou && salvar(l.id, { oQueODiagnosticoErrou: e.target.value })} />
+                  </td>
+                  <td>{l.data.split('-').reverse().join('/')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

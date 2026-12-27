@@ -23,6 +23,9 @@ export const CAMPOS = [
   { id: 'perguntasNecessidade', label: 'Perguntas de necessidade de solução', max: 3000, cab: ['perguntas de necessidade de solucao sugeridas (para o consultor)', 'perguntas de necessidade'] },
   { id: 'metricas', label: 'Métricas e KPIs associados', max: 2000, cab: ['metricas/kpis associadas', 'metricas'] },
   { id: 'solucoes', label: 'Soluções recomendadas', max: 2000, cab: ['solucoes recomendadas (gerais/categorias)', 'solucoes'] },
+  // Prompt do pré-diagnóstico: o ramo é o filtro mestre ("Todos" vale para qualquer ramo) e só entra crítica "Ativa".
+  { id: 'ramoAplicavel', label: 'Ramo aplicável (ou Todos)', max: 300, cab: ['ramo_aplicavel', 'ramo aplicavel', 'ramos', 'ramo'] },
+  { id: 'statusCorte', label: 'Situação (Ativa ou Cortada)', max: 20, cab: ['status_corte', 'status corte', 'status'] },
 ];
 export const CAMPO_IDS = CAMPOS.map((c) => c.id);
 const MAX_PALAVRAS = 600;
@@ -97,6 +100,8 @@ export function limparCritica(entrada = {}) {
   const c = {};
   for (const f of CAMPOS) c[f.id] = String(entrada[f.id] ?? '').replace(/\r/g, '').trim().slice(0, f.max);
   c.codigo = c.codigo.toUpperCase().replace(/\s+/g, '');
+  c.ramoAplicavel = c.ramoAplicavel || 'Todos';
+  c.statusCorte = /^cortad/.test(semAcento(c.statusCorte)) ? 'Cortada' : 'Ativa';
   const faltam = CAMPOS.filter((f) => f.obrigatorio && !c[f.id]);
   if (faltam.length) throw new CriticaError(`Preencha: ${faltam.map((f) => f.label).join(', ')}.`);
   if (!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(c.codigo)) throw new CriticaError('O ID da crítica usa letras, números e hífen (ex.: FIN-017).');
@@ -108,6 +113,17 @@ export function limparCritica(entrada = {}) {
     .join(', ')
     .slice(0, MAX_PALAVRAS);
   return c;
+}
+
+// O ramo é o filtro mestre: a crítica vale se o ramo_aplicavel contém o ramo da empresa ou "Todos". Crítica
+// "Cortada" nunca entra. Sem os campos (crítica antiga), vale para todos e está ativa.
+const RAIZ_RAMO = (ramo) => semAcento(ramo).split(/[ /]/)[0].slice(0, 6);
+export function criticaAplicavel(c = {}, ramo = '') {
+  if (/^cortad/.test(semAcento(c.statusCorte || ''))) return false;
+  const lista = semAcento(c.ramoAplicavel || 'todos');
+  if (!lista || /\btodos\b/.test(lista)) return true;
+  const raiz = RAIZ_RAMO(ramo);
+  return Boolean(raiz) && lista.split(/[,;|/\n]+/).some((r) => r.trim().startsWith(raiz) || r.includes(raiz));
 }
 
 // Planilha -> críticas. Acha a linha de cabeçalho pelos nomes; sem ela, usa a ordem das 12 colunas.

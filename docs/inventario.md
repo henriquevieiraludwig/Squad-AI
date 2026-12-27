@@ -236,4 +236,16 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 - Texto montado por código testado em `domain/relatorioPreDiagnostico.js`: citações literais, linha do diagnóstico só
   para resposta com lacuna, sem código de crítica, sem jargão fora das citações, sem promessa de número.
 - O console da EC11 abre o mesmo relatório em `GET /api/metodo/pre-diagnosticos/:id/relatorio`.
-- Ainda não feito: relatório do consultor (8 páginas) e a linha de aprendizado (prompt "Pré-diagnóstico PENN").
+- Atualizado no mesmo dia para o prompt "Pré-diagnóstico PENN" (regra geral para toda empresa que preencher):
+  - Críticas: `ramo_aplicavel` (filtro mestre; "Todos" vale para qualquer ramo) e `status_corte` (só "Ativa" entra).
+    Colunas novas no Banco de Críticas e na planilha de importação.
+  - Ordem: relatório do CONSULTOR (8 páginas, com códigos: divergência, matriz de dores, números ausentes, achado
+    silencioso, degustação com um KPI, o que o instrumento errou, linha de aprendizado) e o do CLIENTE derivado dele
+    (6 páginas: capa, leitura e inventário, diagnóstico, declarado e sem número, achado e quatro áreas em cards de uma
+    frase, sete dias). Teste confere que toda citação do cliente existe no consultor.
+  - Linha de aprendizado gravada a cada pré-diagnóstico (`pre_diagnostico_aprendizado`), sem dado pessoal nem valor
+    em reais; a EC11 completa ação executada e resultado dos 7 dias no console. O histórico por ramo sugere subir a
+    prioridade da pergunta (8 de 10), pergunta fixa (>80%) e objeção recorrente.
+  - Console: botões "Relatório do consultor" e "Relatório do cliente" em cada pré-diagnóstico, com Baixar PDF.
+  - Diferença do PDF da Zadok: o prompt pede o achado junto com as áreas (página 5) e uma página de "declarado e sem
+    número" (página 4); segui o prompt, mantendo o visual do PDF.

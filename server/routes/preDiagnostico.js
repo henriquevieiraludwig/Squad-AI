@@ -11,9 +11,48 @@ import { audit } from '../audit.js';
 import { soProprietario, criticaView } from './metodo.js';
 import {
   INTRO, CONSENTIMENTO, EMPRESA, AREAS, SINTOMAS, PERGUNTAS_AREA, FECHO, PENN_APP_TEXTO, AREAS_PENN, DEGUSTACAO, ACEITE, PreDiagnosticoError,
-  lerRespostas, lerComplemento, incorporarComplemento, resolverEmpresa, complementoDescricao, resultado, respostasLegiveis, perfilDoLead,
+  lerRespostas, lerComplemento, incorporarComplemento, resolverEmpresa, complementoDescricao, resultado, respostasLegiveis, perfilDoLead, areaDoSetor,
 } from '../../domain/preDiagnostico.js';
-import { relatorioCliente } from '../../domain/relatorioPreDiagnostico.js';
+import { relatorioCliente, consultorParaApi, linhaAprendizado, historicoPorRamo, RESULTADOS_7_DIAS } from '../../domain/relatorioPreDiagnostico.js';
+import { criticaAplicavel } from '../../domain/bancoCriticas.js';
+
+// Críticas do ramo, na área que trava, que poderiam ter sido confirmadas ("críticas_nao_confirmadas" do aprendizado).
+const candidatasDe = (criticas, respostas, area) =>
+  criticas.filter((c) => c.ativa !== false && criticaAplicavel(c, respostas.ramo) && areaDoSetor(c.setor) === area).map((c) => c.codigo);
+
+// Linha de aprendizado: uma por pré-diagnóstico, refeita a cada nova versão. O que a EC11 preenche depois (ação
+// executada, resultado dos 7 dias) não é sobrescrito; o "o que o diagnóstico errou" e a objeção só quando vazios.
+async function gravarAprendizado(orgId, pdId, respostas, r, criticas, coletaEm) {
+  const l = linhaAprendizado(respostas, r, { candidatas: candidatasDe(criticas, respostas, r.area), coletaEm });
+  await db.run(
+    `INSERT INTO pre_diagnostico_aprendizado (org_id, pre_diagnostico_id, ramo, faturamento_faixa, area_declarada, dor_declarada_padrao,
+        criticas_confirmadas, criticas_nao_confirmadas, objecao_recorrente, o_que_o_diagnostico_errou, data)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date)
+     ON CONFLICT (pre_diagnostico_id) DO UPDATE SET ramo = EXCLUDED.ramo, faturamento_faixa = EXCLUDED.faturamento_faixa,
+        area_declarada = EXCLUDED.area_declarada, dor_declarada_padrao = EXCLUDED.dor_declarada_padrao,
+        criticas_confirmadas = EXCLUDED.criticas_confirmadas, criticas_nao_confirmadas = EXCLUDED.criticas_nao_confirmadas,
+        objecao_recorrente = CASE WHEN pre_diagnostico_aprendizado.objecao_recorrente = '' THEN EXCLUDED.objecao_recorrente ELSE pre_diagnostico_aprendizado.objecao_recorrente END,
+        o_que_o_diagnostico_errou = CASE WHEN pre_diagnostico_aprendizado.o_que_o_diagnostico_errou = '' THEN EXCLUDED.o_que_o_diagnostico_errou ELSE pre_diagnostico_aprendizado.o_que_o_diagnostico_errou END,
+        atualizado_em = now()`,
+    [orgId, pdId, l.ramo, l.faturamentoFaixa, l.areaDeclarada, l.dorDeclaradaPadrao, l.criticasConfirmadas, l.criticasNaoConfirmadas, l.objecaoRecorrente, l.oQueODiagnosticoErrou, new Date(coletaEm || Date.now()).toISOString().slice(0, 10)],
+  );
+}
+const aprendizadoView = (x) => ({
+  id: x.id,
+  idInsight: `PD-${String(x.id).padStart(4, '0')}`,
+  preDiagnosticoId: x.pre_diagnostico_id,
+  ramo: x.ramo,
+  faturamentoFaixa: x.faturamento_faixa,
+  areaDeclarada: x.area_declarada,
+  dorDeclaradaPadrao: x.dor_declarada_padrao,
+  criticasConfirmadas: x.criticas_confirmadas,
+  criticasNaoConfirmadas: x.criticas_nao_confirmadas,
+  objecaoRecorrente: x.objecao_recorrente,
+  acaoExecutada: x.acao_executada,
+  resultado7Dias: x.resultado_7_dias,
+  oQueODiagnosticoErrou: x.o_que_o_diagnostico_errou,
+  data: x.data instanceof Date ? x.data.toISOString().slice(0, 10) : String(x.data).slice(0, 10),
+});
 
 const HOUR = 3_600_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -128,6 +167,7 @@ export function registerPreDiagnosticoRoutes(app) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) RETURNING id`,
       [orgId, hashToken(token), nome, email, empresa, digitos, JSON.stringify(respostas), JSON.stringify(r), r.versao, r.recomendado],
     );
+    await gravarAprendizado(orgId, row.id, respostas, r, criticas, new Date());
     await audit({ orgId, actorType: 'sistema', actorLabel: 'Pré-diagnóstico do site', action: 'recebeu um pré-diagnóstico do site', entity: 'pre_diagnostico', entityId: row.id, after: { recomendado: r.recomendado, rota: r.rota, pontos: r.pontos.map((p) => p.codigo), area: r.area, divergencia: r.divergencia } });
     // Para o lead: o ponto cego com âncora e gravidade; a pergunta seguinte do roteiro fica com a EC11.
     res.status(201).json({
@@ -186,6 +226,7 @@ export function registerPreDiagnosticoRoutes(app) {
       novo = resultado(respostas, criticas);
       novasRespostas = respostas;
       await db.run('UPDATE pre_diagnosticos SET respostas = $2, resultado = $3, versao = $4 WHERE id = $1', [alvo.id, JSON.stringify(respostas), JSON.stringify(novo), novo.versao]);
+      await gravarAprendizado(orgId, alvo.id, respostas, novo, criticas, alvo.criado_em);
     }
     const row = await db.get(
       `INSERT INTO pre_diagnostico_complementos (org_id, pre_diagnostico_id, area, empresa_declarada, respondente, respostas, situacao, nota)
@@ -212,11 +253,42 @@ export function registerPreDiagnosticoRoutes(app) {
   }));
 
   // Console da EC11: o relatório do cliente de um pré-diagnóstico (o mesmo que o cliente viu, na versão atual).
+  // ?tipo=consultor: o relatório do consultor (8 páginas, com códigos); sem tipo, o do cliente (o mesmo que ele viu).
   app.get('/api/metodo/pre-diagnosticos/:id/relatorio', requireOrg(), soProprietario, h(async (req, res) => {
-    const row = await db.get('SELECT empresa, nome, criado_em, respostas, resultado FROM pre_diagnosticos WHERE id = $1 AND org_id = $2', [Number(req.params.id) || 0, req.user.orgId]);
+    const row = await db.get('SELECT id, empresa, nome, criado_em, respostas, resultado FROM pre_diagnosticos WHERE id = $1 AND org_id = $2', [Number(req.params.id) || 0, req.user.orgId]);
     if (!row) return res.status(404).json({ error: 'Pré-diagnóstico não encontrado.' });
-    if (!row.respostas?.ramo || !row.resultado?.pontos) return res.status(409).json({ error: 'Este pré-diagnóstico é do formato antigo e não tem o relatório do cliente.' });
-    res.json({ documento: relatorioCliente(row.respostas, row.resultado, { empresa: row.empresa, nome: row.nome, coletaEm: row.criado_em, whatsapp: linkAceite() }) });
+    if (!row.respostas?.ramo || !row.resultado?.pontos) return res.status(409).json({ error: 'Este pré-diagnóstico é do formato antigo e não tem os relatórios.' });
+    const ctx = { empresa: row.empresa, nome: row.nome, coletaEm: row.criado_em, whatsapp: linkAceite() };
+    if (req.query.tipo !== 'consultor') return res.json({ documento: relatorioCliente(row.respostas, row.resultado, ctx) });
+    const criticas = (await db.all('SELECT * FROM metodo_criticas WHERE org_id = $1 AND ativa', [req.user.orgId])).map(criticaView);
+    const linha = await db.get('SELECT id FROM pre_diagnostico_aprendizado WHERE pre_diagnostico_id = $1 AND org_id = $2', [row.id, req.user.orgId]);
+    res.json({ documento: consultorParaApi(row.respostas, row.resultado, { ...ctx, candidatas: candidatasDe(criticas, row.respostas, row.resultado.area), idInsight: linha ? `PD-${String(linha.id).padStart(4, '0')}` : '' }) });
+  }));
+
+  // Linhas de aprendizado ("Insights e Aprendizado") e o uso do histórico por ramo. Só a EC11.
+  app.get('/api/metodo/aprendizado', requireOrg(), soProprietario, h(async (req, res) => {
+    const linhas = (await db.all('SELECT * FROM pre_diagnostico_aprendizado WHERE org_id = $1 ORDER BY data DESC, id DESC LIMIT 2000', [req.user.orgId])).map(aprendizadoView);
+    res.json({ linhas, historico: historicoPorRamo(linhas), resultados: RESULTADOS_7_DIAS });
+  }));
+  // A EC11 completa depois: ação executada, resultado dos 7 dias, objeção e o que o diagnóstico errou. Texto curto,
+  // sem dado pessoal (a tela avisa); valor em reais não é aceito.
+  app.patch('/api/metodo/aprendizado/:id', requireOrg(), soProprietario, h(async (req, res) => {
+    const atual = await db.get('SELECT * FROM pre_diagnostico_aprendizado WHERE id = $1 AND org_id = $2', [Number(req.params.id) || 0, req.user.orgId]);
+    if (!atual) return res.status(404).json({ error: 'Linha de aprendizado não encontrada.' });
+    const b = req.body || {};
+    const campos = { acaoExecutada: 'acao_executada', resultado7Dias: 'resultado_7_dias', objecaoRecorrente: 'objecao_recorrente', oQueODiagnosticoErrou: 'o_que_o_diagnostico_errou' };
+    const sets = {};
+    for (const [k, col] of Object.entries(campos)) if (b[k] !== undefined) sets[col] = clean(b[k], 300);
+    if (sets.resultado_7_dias !== undefined && !RESULTADOS_7_DIAS.includes(sets.resultado_7_dias)) return res.status(400).json({ error: 'Resultado dos 7 dias: subiu, ficou igual, caiu ou não medido.' });
+    if (Object.values(sets).some((v) => /r\$\s*\d|\d+\s*(mil|reais)\b|@|\d{8,}/i.test(v))) return res.status(400).json({ error: 'Sem valor em reais, e-mail ou telefone na linha de aprendizado: use faixa e tipo de custo.' });
+    if (!Object.keys(sets).length) return res.status(400).json({ error: 'Nada para salvar.' });
+    const cols = Object.keys(sets);
+    const r = await db.get(
+      `UPDATE pre_diagnostico_aprendizado SET ${cols.map((c, i) => `${c} = $${i + 3}`).join(', ')}, atualizado_em = now() WHERE id = $1 AND org_id = $2 RETURNING *`,
+      [atual.id, req.user.orgId, ...cols.map((c) => sets[c])],
+    );
+    await audit({ orgId: req.user.orgId, actorType: 'pessoa', actorId: req.user.id, actorLabel: req.user.name, action: 'atualizou uma linha de aprendizado do pré-diagnóstico', entity: 'pre_diagnostico_aprendizado', entityId: r.id, before: Object.fromEntries(cols.map((c) => [c, atual[c]])), after: sets });
+    res.json({ linha: aprendizadoView(r) });
   }));
 
   // Console da EC11: os pré-diagnósticos recebidos e as métricas do funil.

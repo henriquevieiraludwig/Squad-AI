@@ -36,6 +36,8 @@ const COLUNAS = {
   solucoes: 'solucoes',
   estrutural: 'estrutural',
   palavrasChave: 'palavras_chave',
+  ramoAplicavel: 'ramo_aplicavel',
+  statusCorte: 'status_corte',
 };
 export const criticaView = (r) => ({
   id: r.id,

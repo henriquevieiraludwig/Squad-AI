@@ -1644,4 +1644,30 @@ export const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS pre_diagnostico_complementos_org ON pre_diagnostico_complementos (org_id, criado_em DESC);
   ALTER TABLE pre_diagnostico_complementos ENABLE ROW LEVEL SECURITY;`,
+  // Prompt do pré-diagnóstico PENN (27/12/2026): ramo como filtro mestre das críticas e só crítica "Ativa".
+  `ALTER TABLE metodo_criticas ADD COLUMN IF NOT EXISTS ramo_aplicavel TEXT NOT NULL DEFAULT 'Todos';
+  ALTER TABLE metodo_criticas ADD COLUMN IF NOT EXISTS status_corte TEXT NOT NULL DEFAULT 'Ativa';`,
+  // Linha de aprendizado de cada pré-diagnóstico (aba "Insights e Aprendizado"): sem nome, empresa, contato, valor em
+  // reais nem texto livre do cliente. Uma por pré-diagnóstico; o resultado dos 7 dias é preenchido depois pela EC11.
+  `CREATE TABLE IF NOT EXISTS pre_diagnostico_aprendizado (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    pre_diagnostico_id INT REFERENCES pre_diagnosticos(id) ON DELETE SET NULL,
+    ramo TEXT NOT NULL DEFAULT '',
+    faturamento_faixa TEXT NOT NULL DEFAULT '',
+    area_declarada TEXT NOT NULL DEFAULT '',
+    dor_declarada_padrao TEXT NOT NULL DEFAULT '',
+    criticas_confirmadas TEXT NOT NULL DEFAULT '',
+    criticas_nao_confirmadas TEXT NOT NULL DEFAULT '',
+    objecao_recorrente TEXT NOT NULL DEFAULT '',
+    acao_executada TEXT NOT NULL DEFAULT '',
+    resultado_7_dias TEXT NOT NULL DEFAULT 'não medido',
+    o_que_o_diagnostico_errou TEXT NOT NULL DEFAULT '',
+    data DATE NOT NULL DEFAULT CURRENT_DATE,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (pre_diagnostico_id)
+  );
+  CREATE INDEX IF NOT EXISTS pre_diagnostico_aprendizado_org ON pre_diagnostico_aprendizado (org_id, ramo, data DESC);
+  ALTER TABLE pre_diagnostico_aprendizado ENABLE ROW LEVEL SECURITY;`,
 ];

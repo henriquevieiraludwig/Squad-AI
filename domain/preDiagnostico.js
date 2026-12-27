@@ -6,7 +6,7 @@
 // O motor é determinístico (código testado, sem modelo): cada dor tem âncora numa resposta do cliente, e dor sem
 // âncora não sai. No fim, o motor recomenda uma saída (PENN com teste de 7 dias na área que trava, Diagnóstico
 // Consultivo ou a conversa de 30 minutos), com a frase-âncora "você disse que…".
-import { semAcento, raizes, palavrasDaCritica } from './bancoCriticas.js';
+import { semAcento, raizes, palavrasDaCritica, criticaAplicavel } from './bancoCriticas.js';
 
 export const VERSAO = 'pre-diagnostico-4';
 // Áreas do MVP: o motor dá preferência a elas no empate.
@@ -106,7 +106,7 @@ export const DEGUSTACAO = {
     ['Dias 2 a 5', 'Uso livre, na sua operação'],
     ['Dia 7', 'Conversa de leitura: a decisão é sua'],
   ],
-  naoE: 'O que esta degustação não é: não é projeto de implantação. Não tem resultado prometido, número garantido nem garantia de retorno.',
+  naoE: 'Não há resultado prometido, número garantido nem garantia de retorno.',
 };
 export const ACEITE = {
   titulo: 'Quer experimentar?',
@@ -114,7 +114,8 @@ export const ACEITE = {
   botao: 'Quero experimentar o Penn App',
   mensagem: 'quero experimentar o Penn App',
 };
-export const degustacaoTexto = (areaId) => (areaId ? `Sete dias em que a área ${areaPorId(areaId).nome} organiza os seus processos e busca mais resultado com mais eficiência, na sua operação: ${GANHO[areaId]} É degustação de uso, não projeto de implantação.` : '');
+// Prompt do pré-diagnóstico: uma linha do que é, sem lista de benefício nem promessa.
+export const degustacaoTexto = (areaId) => (areaId ? `Sete dias de uso das ferramentas de ${areaPorId(areaId).nome}, a área que trava, na sua operação. É degustação de uso: você experimenta e decide depois. Não é projeto de implantação.` : '');
 // "O que muda o resultado": prepara a oferta sem prometer número, ganho ou prazo.
 export const oQueMuda = (areaId) =>
   areaId ? `O que muda o resultado não é mais esforço. É ${GANHO[areaId]} É isso que a área ${areaPorId(areaId).nome} do Penn App coloca de pé, com um Gerente de IA atuando ${junto(areaId)}. Os sete dias de degustação existem para você ver o seu próprio número antes de decidir.` : '';
@@ -298,7 +299,7 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
   const dorArea = areaPorId(areaDaDor(respostas));
   const candidatos = [];
   for (const c of criticas) {
-    if (c.ativa === false) continue;
+    if (c.ativa === false || !criticaAplicavel(c, respostas.ramo)) continue;
     const { fortes, fracas } = palavrasDaCritica(c);
     let pontos = 0;
     let ancora = null;
@@ -372,6 +373,7 @@ export function pontosCegos(respostas, criticas = [], { max = 3 } = {}) {
       proximaPergunta: primeiraLinha(k.c.perguntasImplicacao),
       beneficio: primeiraLinha(k.c.beneficios),
       metrica: primeiraLinha(k.c.metricas),
+      implicacao: primeiraLinha(k.c.implicacoes),
     });
   }
   return saida;
