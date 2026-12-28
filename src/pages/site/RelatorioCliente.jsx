@@ -189,7 +189,7 @@ export default function RelatorioCliente({ doc, onComplemento, complemento, onAc
             {complemento ||
               (onComplemento && (
                 <button type="button" className="rel-botao" onClick={onComplemento}>
-                  Responder o complemento {areas.faltaUmPasso.nome} →
+                  Responder o complemento do {areas.faltaUmPasso.nome} →
                 </button>
               ))}
           </div>
@@ -216,16 +216,14 @@ export default function RelatorioCliente({ doc, onComplemento, complemento, onAc
           <h3>O que esta degustação não é</h3>
           <p>{bonus.naoE}</p>
         </div>
-        {bonus.aceite.link && (
+        {onAceite && (
           <div className="rel-aceite">
             <h3>{bonus.aceite.titulo}</h3>
             <p className="rel-texto">{bonus.aceite.texto}</p>
-            <a className="rel-botao" href={bonus.aceite.link} target="_blank" rel="noopener noreferrer" onClick={onAceite}>
+            <button type="button" className="rel-botao" onClick={onAceite}>
               {bonus.aceite.botao}
-            </a>
-            <p className="rel-nota">
-              WhatsApp {bonus.aceite.numero} · Se o botão não abrir: {bonus.aceite.link}
-            </p>
+            </button>
+            <p className="rel-nota">O cartão é cadastrado num ambiente de pagamento seguro (Stripe). Para cancelar, use o botão "Gerenciar assinatura", em Conta › Assinatura, dentro do app.</p>
           </div>
         )}
       </Pagina>
@@ -308,7 +306,7 @@ export function RelatorioConsultor({ doc }) {
             ))}
           </ul>
         ) : (
-          <p className="rel-texto">Nada a registrar: área marcada, dor declarada e números batem.</p>
+          <p className="rel-texto">Nada a registrar: a área marcada, a dor declarada e os números estão coerentes.</p>
         )}
         <div className="rel-caixa">
           <h3>Frentes da área {degustacao.area} (definição fechada)</h3>

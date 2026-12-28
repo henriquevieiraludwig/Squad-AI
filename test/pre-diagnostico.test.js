@@ -133,8 +133,8 @@ describe('pré-diagnóstico: motor', () => {
     assert.equal(res.divergencia, true);
     assert.equal(res.areaDeclarada, 'marketing');
     assert.equal(res.area, 'financeiro', 'a área que trava sai do achado, não da área marcada');
-    assert.match(res.motivo, /Você marcou a área Marketing, mas a dor que você declarou é Financeiro/);
-    assert.match(res.fecho, /^Você marcou a área Marketing/);
+    assert.match(res.motivo, /Você marcou a área de Marketing, mas a dor que você declarou é do Financeiro/);
+    assert.match(res.fecho, /^Você marcou a área de Marketing/);
     assert.doesNotMatch(res.fecho, /ERP/, 'o fecho não traz a rota nem jargão');
     assert.deepEqual(res.faltaUmPasso?.area, 'financeiro');
     assert.equal(res.oQueMuda, '', 'sem o complemento, "O que muda o resultado" sai');
@@ -148,7 +148,7 @@ describe('pré-diagnóstico: motor', () => {
     const v2 = resultado(respostas, CRITICAS);
     assert.equal(v2.faltaUmPasso, null);
     assert.equal(v2.relatorio, 2);
-    assert.match(v2.oQueMuda, /área Financeiro do Penn App/);
+    assert.match(v2.oQueMuda, /o Financeiro do Penn App/);
     assert.doesNotMatch(v2.oQueMuda, /\d+ ?%|garant/i, 'sem prometer número');
     // Mesma pessoa: vale a última. Outra pessoa da mesma empresa: as duas leituras ficam.
     const mesma = incorporarComplemento(respostas, 'financeiro', { ...fin, a1: 'Planilha' }, 'lia');
@@ -184,7 +184,7 @@ describe('pré-diagnóstico: motor', () => {
   it('console lê o formulário atual e o antigo de 7 perguntas', () => {
     const l = respostasLegiveis(ler());
     assert.ok(l.some((x) => x.rotulo === 'Ramo' && x.texto === 'Restaurante / Food service'));
-    assert.ok(l.some((x) => x.rotulo.startsWith('Se nada mudar em 6 meses')));
+    assert.ok(l.some((x) => x.rotulo.startsWith('Se nada mudar nos próximos 6 meses')));
     assert.deepEqual(respostasLegiveis({ setor: 'Restaurante', p3: 'Margem' }), [{ rotulo: 'Setor', texto: 'Restaurante' }, { rotulo: 'Dores', texto: 'Margem' }]);
   });
 });
@@ -458,9 +458,9 @@ describe('pré-diagnóstico: relatório do cliente (modelo de 6 páginas)', () =
 
   it('leitura executiva: primeiro a empresa, depois "Agora o ponto" com a fala literal', () => {
     const [p1, p2] = doc.leitura.paragrafos;
-    assert.match(p1, /^A Restaurante da Lia tem 6 anos\./);
+    assert.match(p1, /^A empresa Restaurante da Lia tem 6 anos de operação\./);
     assert.doesNotMatch(p1, /\bmas\b/i, 'o primeiro parágrafo não aponta problema');
-    assert.match(p2, /^Agora o ponto\. /);
+    assert.match(p2, /^O ponto central é a dor/);
     assert.ok(p2.includes(`«${RESP.f1}»`), 'citação literal');
   });
 
@@ -484,7 +484,7 @@ describe('pré-diagnóstico: relatório do cliente (modelo de 6 páginas)', () =
     assert.deepEqual(doc.areas.cards.map((c) => c.titulo), ['Financeiro', 'Comercial', 'Marketing', 'Planejamento Estratégico']);
     assert.ok(doc.areas.cards.every((c) => c.texto.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length === 1), 'card de uma frase');
     assert.equal(JSON.stringify(doc).split(doc.areas.texto).length - 1, 1, 'parágrafo canônico uma única vez');
-    assert.equal(doc.areas.fecho, 'A que trava o seu resultado hoje é o Financeiro.');
+    assert.equal(doc.areas.fecho, 'Hoje, a área que trava o seu resultado é o Financeiro.');
     assert.equal(doc.bonus.momentos.length, 3);
     assert.match(doc.bonus.momentos[2][1], /A decisão de continuar é sua\.$/);
     assert.equal(doc.bonus.aceite.numero, '(51) 98242-2707');
@@ -503,8 +503,8 @@ describe('pré-diagnóstico: relatório do cliente (modelo de 6 páginas)', () =
     assert.equal(dd.achado.oQueMuda, '');
   });
 
-  it('operação e equipe vêm do texto livre; "sozinho" vira "você, sozinho"', () => {
-    assert.deepEqual([operacaoEquipe('1 mês, só eu').operacao, operacaoEquipe('1 mês, só eu').equipe], ['1 mês', 'você, sozinho']);
+  it('operação e equipe vêm do texto livre; "sozinho" vira "só você"', () => {
+    assert.deepEqual([operacaoEquipe('1 mês, só eu').operacao, operacaoEquipe('1 mês, só eu').equipe], ['1 mês', 'só você']);
     assert.equal(operacaoEquipe('12 anos, 3 colaboradores').equipe, '3 funcionários');
     assert.ok(temLacuna('Só o saldo'));
     assert.ok(!temLacuna('Sistema, todo dia'));
@@ -534,7 +534,7 @@ describe('pré-diagnóstico: prompt PENN (consultor, ramo, aprendizado)', () => 
     assert.equal(c.paginas, 8);
     assert.equal(c.arquivo, 'pre-diagnostico_doceria-do-rui_24-12-2026_consultor');
     assert.ok(c.capa.tiles.some(([k, v]) => k === 'Divergência' && v === 'SIM'));
-    assert.match(c.divergencia.fecho, /^Você marcou a área Marketing, mas a dor que você declarou é Financeiro\. A degustação de 7 dias mostra com número se é isso mesmo — e aí sim vale investir\.$/);
+    assert.match(c.divergencia.fecho, /^Você marcou a área de Marketing, mas a dor que você declarou é do Financeiro\. A degustação de 7 dias mostra, com números, se é isso mesmo; só então vale a pena investir\.$/);
     assert.ok(c.matriz.linhas.every((l) => /^[A-Z]+-\d+/.test(l[0])), 'códigos na matriz do consultor');
     assert.ok(c.numeros.ausentes >= 1);
     assert.equal(typeof c.degustacao.kpi, 'string');
@@ -558,7 +558,7 @@ describe('pré-diagnóstico: prompt PENN (consultor, ramo, aprendizado)', () => 
     assert.ok(cli.declarado.semNumero.length >= 1);
     assert.ok(cli.leitura.inventario.length >= 1);
     assert.equal(cli.bonus.divergencia, '', 'sem divergência, não afirma que houve');
-    assert.match(cli.bonus.texto, /^Degustação de 7 dias: sete dias de uso das ferramentas de Financeiro/);
+    assert.match(cli.bonus.texto, /^Durante 7 dias, você usa as ferramentas do Financeiro/);
   });
 
   it('linha de aprendizado: dor em linguagem de ramo, só códigos, sem dado pessoal; histórico sugere prioridade', () => {

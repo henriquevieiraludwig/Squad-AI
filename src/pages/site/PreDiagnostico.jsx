@@ -1,7 +1,7 @@
 // Pré-diagnóstico do site no formato do formulário da EC11: três telas (a empresa e a área que mais dói, as 5 perguntas
 // dessa área e o fecho). No fim, o relatório do handover de 26/12/2026: as dores confirmadas, o achado, "Falta um passo"
 // quando a dor diverge da área marcada (complemento de um bloco só), as quatro áreas do Penn App, os 7 dias de
-// degustação e o aceite pelo WhatsApp. As perguntas e os textos vêm do servidor (domain/preDiagnostico.js).
+// degustação e o aceite: o teste de 7 dias com cartão, na própria plataforma. As perguntas e os textos vêm do servidor (domain/preDiagnostico.js).
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -61,17 +61,17 @@ export default function PreDiagnostico() {
       if (!contato.empresa.trim()) f.empresa = 'Informe o nome da empresa.';
       const d = contato.telefone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
       if (d.length < 10 || d.length > 11) f.telefone = 'Informe o WhatsApp com DDD.';
-      if (!contato.aceite) f.aceite = 'Para receber o pré-diagnóstico, autorize o uso destas respostas.';
+      if (!contato.aceite) f.aceite = 'Para receber o pré-diagnóstico, autorize o uso das suas respostas.';
       if (!r.ramo) f.ramo = 'Escolha uma opção.';
       if (!r.faturamento) f.faturamento = 'Escolha uma opção.';
-      if (!txt('tempoFuncionarios')) f.tempoFuncionarios = 'Responda do jeito que é hoje.';
+      if (!txt('tempoFuncionarios')) f.tempoFuncionarios = 'Informe há quanto tempo a empresa existe e quantos funcionários tem.';
       if (!r.area) f.area = 'Escolha uma opção.';
     } else if (i === 1) {
       if (!areaId) f.sintoma = 'Escolha o sintoma que mais se parece com o seu dia.';
     } else if (i === 2) {
-      for (const p of perguntasArea) if (txt(p.id).length < 2) f[p.id] = 'Responda do jeito que é hoje.';
+      for (const p of perguntasArea) if (txt(p.id).length < 2) f[p.id] = 'Esta resposta é obrigatória.';
     } else {
-      for (const p of meta.fecho) if (txt(p.id).length < (p.min || 2)) f[p.id] = p.min ? 'Conte com um pouco mais de detalhe.' : 'Responda do jeito que é hoje.';
+      for (const p of meta.fecho) if (txt(p.id).length < (p.min || 2)) f[p.id] = p.min ? 'Conte com um pouco mais de detalhes.' : 'Esta resposta é obrigatória.';
     }
     return f;
   }
@@ -169,7 +169,7 @@ export default function PreDiagnostico() {
 
   return (
     <SitePage title="PENN App · Pré-diagnóstico" cta={false}>
-      <SiteHero eyebrow="Pré-diagnóstico gratuito" title="Três telas. As dores confirmadas da sua empresa." lede={meta?.intro || 'Responda do jeito que é hoje — não existe resposta errada, existe resposta útil.'} />
+      <SiteHero eyebrow="Pré-diagnóstico gratuito" title="Em três telas, as dores confirmadas da sua empresa." lede={meta?.intro || 'Responda pensando em como a empresa funciona hoje: não existe resposta errada, existe resposta útil.'} />
       <section className="ss-section ss-paper">
         <div className="ss-wrap pd-wrap" ref={topo} tabIndex={-1}>
           {error && (
@@ -187,7 +187,7 @@ export default function PreDiagnostico() {
               busy={busy}
               onEscolher={escolher}
               onAtualizar={(resultado) => setRes((x) => ({ ...x, resultado }))}
-              onAceite={() => api(`/pre-diagnostico/${res.token}/escolha`, { method: 'POST', body: { opcao: 'penn' } }).catch(() => {})}
+              onAceite={res.opcoes?.some((o) => o.id === 'penn') ? () => escolher('penn') : null}
             />
           ) : passo === -1 ? (
             <div className="pd-card">
@@ -316,7 +316,7 @@ function Opcoes({ id, titulo, ajuda, esconderTitulo, opcoes, valor, onChange, er
   );
 }
 
-// Ao terminar, o cliente recebe o relatório no modelo da EC11 (6 páginas, layout escuro), com o aceite por WhatsApp.
+// Ao terminar, o cliente recebe o relatório no modelo da EC11 (6 páginas, layout escuro), com o aceite: criar a conta e cadastrar o cartão para os 7 dias grátis.
 function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite }) {
   const { recomendado, faltaUmPasso, documento } = res.resultado;
   const area = meta.areas.find((a) => a.id === res.resultado.area);
@@ -336,10 +336,10 @@ function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite
   return (
     <div className="pd-resultado pd-resultado-doc">
       <RelatorioCliente doc={documento} complemento={complemento} onComplemento={() => setAbrirComplemento(true)} onAceite={onAceite} />
-      {res.aceite ? null : res.conversaPedida ? (
+      {res.conversaPedida ? (
         <div className="pd-card" role="status">
           <h2 className="pd-escolha-titulo">Combinado.</h2>
-          <p>A EC11 vai chamar você no WhatsApp que deixou para combinar a conversa. Suas dores confirmadas ficam guardadas: se quiser seguir depois, você não responde de novo.</p>
+          <p>A EC11 vai entrar em contato pelo WhatsApp que você informou para combinar a conversa. As suas dores confirmadas ficam guardadas: se quiser continuar depois, não precisa responder de novo.</p>
         </div>
       ) : (
         <>
@@ -357,11 +357,11 @@ function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite
                 </ul>
                 {o.id === 'penn' && (
                   <p className="pd-teste">
-                    {area ? `Teste de 7 dias em ${area.nome}, a área que trava. ` : '7 dias grátis. '}O cartão é pedido no início e a cobrança só começa no 8º dia; cancele antes e não paga nada.
+                    {area ? `Teste de 7 dias no ${area.nome}, a área que trava o seu resultado. ` : '7 dias grátis. '}O cartão é pedido no início, mas a cobrança só começa no 8º dia; se cancelar antes, você não paga nada.
                   </p>
                 )}
                 <button className={`ss-btn btn ${o.id === recomendado ? 'ss-btn-ink' : 'pd-voltar'}`} disabled={busy} onClick={() => onEscolher(o.id)}>
-                  {o.id === 'penn' ? (area ? `Começar os 7 dias em ${area.nome}` : 'Começar os 7 dias do PENN') : o.id === 'conversa' ? 'Quero a conversa de 30 minutos' : 'Quero o Diagnóstico Consultivo'}
+                  {o.id === 'penn' ? (area ? `Começar os 7 dias no ${area.nome}` : 'Começar os 7 dias do PENN') : o.id === 'conversa' ? 'Quero a conversa de 30 minutos' : 'Quero o Diagnóstico Consultivo'}
                 </button>
               </article>
             ))}
@@ -388,7 +388,7 @@ function Complemento({ areaId, meta, inicial = {}, token, onPronto }) {
     const f = {};
     if (!v.empresa.trim()) f.empresa = 'Informe o nome da empresa.';
     if (!v.nome.trim()) f.nome = 'Informe seu nome.';
-    for (const p of perguntas) if (String(v[p.id] || '').trim().length < 2) f[p.id] = 'Responda do jeito que é hoje.';
+    for (const p of perguntas) if (String(v[p.id] || '').trim().length < 2) f[p.id] = 'Esta resposta é obrigatória.';
     setFields(f);
     if (Object.keys(f).length) return;
     setBusy(true);
@@ -465,7 +465,7 @@ export function PreDiagnosticoComplemento() {
   const nome = meta?.areas.find((a) => a.id === area)?.nome;
   return (
     <SitePage title="PENN App · Complemento do pré-diagnóstico" cta={false}>
-      <SiteHero eyebrow="Complemento do pré-diagnóstico" title={nome ? `Complemento de ${nome}` : 'Complemento do pré-diagnóstico'} lede="Cinco perguntas abertas, 2 a 3 minutos. Responda do jeito que é hoje." />
+      <SiteHero eyebrow="Complemento do pré-diagnóstico" title={nome ? `Complemento do ${nome}` : 'Complemento do pré-diagnóstico'} lede="Cinco perguntas abertas, que levam de 2 a 3 minutos. Responda pensando em como a empresa funciona hoje." />
       <section className="ss-section ss-paper">
         <div className="ss-wrap pd-wrap">
           {error && (
@@ -477,12 +477,12 @@ export function PreDiagnosticoComplemento() {
             !error && <p>Carregando…</p>
           ) : !nome ? (
             <p>
-              Este complemento não existe. <Link to="/pre-diagnostico">Faça o pré-diagnóstico</Link>.
+              Este complemento não foi encontrado. <Link to="/pre-diagnostico">Faça o pré-diagnóstico</Link>.
             </p>
           ) : pronto ? (
             <div className="pd-card" role="status">
               <h2 className="pd-escolha-titulo">Recebido.</h2>
-              <p>As respostas entram junto com o seu pré-diagnóstico. A EC11 envia a nova versão do relatório pelo WhatsApp que você deixou.</p>
+              <p>As respostas foram incluídas no seu pré-diagnóstico. A EC11 vai enviar a nova versão do relatório pelo WhatsApp que você informou.</p>
             </div>
           ) : (
             <Complemento areaId={area} meta={meta} inicial={state || {}} onPronto={() => setPronto(true)} />

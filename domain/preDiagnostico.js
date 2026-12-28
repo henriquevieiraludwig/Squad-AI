@@ -34,91 +34,91 @@ export const SINTOMAS = [
 const q = (id, sobre, texto, extra = {}) => ({ id, sobre, texto, ...extra });
 export const PERGUNTAS_AREA = {
   financeiro: [
-    q('a1', 'o controle do financeiro', 'Como você controla o financeiro hoje — ERP, planilha, caderno ou só o extrato do banco? Quem lança e com que frequência?'),
-    q('a2', 'o caixa', 'Você enxerga o caixa projetado dos próximos 90 dias ou só o saldo do banco? Contas a pagar e a receber estão nesse mesmo controle?'),
-    q('a3', 'a DRE', 'Você fecha DRE mensal com as despesas separadas por natureza? Quem fecha e em que dia do mês?'),
-    q('a4', 'o ponto de equilíbrio', 'Você sabe seu ponto de equilíbrio — quanto precisa faturar por mês para não ter prejuízo?'),
-    q('a5', 'o preço e o CMV', 'Os preços dos 10 itens mais vendidos vieram de custo + margem alvo ou de referência do concorrente? O CMV é real por item (ficha técnica com custo atualizado) ou estimado?'),
+    q('a1', 'o controle do financeiro', 'Como você controla o financeiro hoje: por um sistema de gestão (ERP), planilha, caderno ou só pelo extrato do banco? Quem faz os lançamentos e com que frequência?'),
+    q('a2', 'o caixa', 'Você consegue ver o caixa projetado para os próximos 90 dias ou só o saldo do banco? As contas a pagar e a receber estão nesse mesmo controle?'),
+    q('a3', 'a DRE', 'Você fecha todo mês o demonstrativo de resultado (DRE), com as despesas separadas por tipo? Quem faz esse fechamento e em que dia do mês?'),
+    q('a4', 'o ponto de equilíbrio', 'Você sabe qual é o seu ponto de equilíbrio, ou seja, quanto precisa faturar por mês para não ter prejuízo?'),
+    q('a5', 'o preço e o CMV', 'Os preços dos seus 10 itens mais vendidos foram definidos pelo custo mais uma margem desejada ou pelo preço do concorrente? O custo de cada item (CMV) é real, com ficha técnica atualizada, ou estimado?'),
   ],
   comercial: [
-    q('a1', 'o controle dos clientes', 'Como você controla a jornada do cliente hoje — CRM, planilha, caderno ou WhatsApp e memória? Quem alimenta isso?'),
-    q('a2', 'os clientes novos', 'Quantos clientes novos entraram nos últimos 90 dias e de onde vieram? Você tem o número e a origem?'),
-    q('a3', 'a meta de contato', 'Existe meta semanal de contato a cliente novo, ou a entrada depende de indicação?'),
-    q('a4', 'o registro dos contatos', 'Todo contato fica registrado com nome e próximo passo, ou se perde na conversa? Existe prazo para responder um lead e alguém que cobre esse prazo?'),
-    q('a5', 'a conversão das propostas', 'Você sabe sua taxa de conversão de orçamento em venda? Existe follow-up de proposta não fechada, ou o cliente desaparece e ninguém retoma?'),
+    q('a1', 'o controle dos clientes', 'Como você acompanha hoje o cliente, do primeiro contato até a venda: por um sistema de clientes (CRM), planilha, caderno ou pelo WhatsApp e pela memória? Quem mantém esse controle atualizado?'),
+    q('a2', 'os clientes novos', 'Quantos clientes novos chegaram nos últimos 90 dias e de onde eles vieram? Você tem esse número e a origem de cada um?'),
+    q('a3', 'a meta de contato', 'Existe uma meta semanal de contatos com clientes novos, ou a chegada de clientes depende de indicação?'),
+    q('a4', 'o registro dos contatos', 'Todo contato fica registrado, com nome e próximo passo, ou se perde na conversa? Existe um prazo para responder a quem procura a empresa e alguém que cobre esse prazo?'),
+    q('a5', 'a conversão das propostas', 'Você sabe quantos dos seus orçamentos viram venda? Alguém volta a procurar o cliente que recebeu uma proposta e não fechou, ou ele some e ninguém retoma o contato?'),
   ],
   marketing: [
-    q('a1', 'o que existe hoje', 'O que existe hoje — site, Instagram, Google Meu Negócio? Quem cuida: você, alguém da equipe ou agência?'),
-    q('a2', 'a agência', 'Você tem agência ou freelancer? O que eles entregam e como você confere o que foi entregue?'),
-    q('a3', 'o concorrente e os canais', 'Você sabe o que o concorrente direto cobra e o que oferece a mais? E de que canal vem cada cliente seu, com o custo por cliente?'),
-    q('a4', 'o calendário de conteúdo', 'Existe calendário de conteúdo com frequência definida, ou publica quando dá? Quem cria?'),
-    q('a5', 'o que você mede', 'O que você mede do que publica? Seu nome é lembrado quando alguém pensa nesse tipo de negócio na sua região? Existe rotina de resposta a avaliação e reclamação pública?'),
+    q('a1', 'o que existe hoje', 'Quais canais a empresa tem hoje: site, Instagram, perfil no Google (Google Meu Negócio)? Quem cuida deles: você, alguém da equipe ou uma agência?'),
+    q('a2', 'a agência', 'Você trabalha com agência ou freelancer? O que eles entregam e como você confere essas entregas?'),
+    q('a3', 'o concorrente e os canais', 'Você sabe quanto o seu concorrente direto cobra e o que ele oferece a mais? E sabe por qual canal chega cada cliente seu e quanto custa conquistar cada um?'),
+    q('a4', 'o calendário de conteúdo', 'Existe um calendário de publicações com frequência definida, ou você publica quando dá? Quem cria o conteúdo?'),
+    q('a5', 'o que você mede', 'O que você mede daquilo que publica? A sua marca é lembrada quando alguém da sua região pensa nesse tipo de negócio? Existe uma rotina para responder a avaliações e reclamações públicas?'),
   ],
   estrategia: [
-    q('a1', 'o tamanho do mercado', 'Você sabe quantos clientes potenciais existem na sua região e quanto eles gastam por ano nesse tipo de produto?'),
-    q('a2', 'os concorrentes', 'Quais são seus 3 concorrentes diretos hoje e quanto cada um cobra pelo item equivalente?'),
-    q('a3', 'a meta de crescimento', 'Qual sua meta de crescimento para os próximos 12 meses, em número e em %?'),
-    q('a4', 'o que o cliente valoriza', 'Você sabe quais 3 atributos o seu cliente mais valoriza e como sua empresa é percebida em cada um?'),
-    q('a5', 'o preço', 'Seu preço é maior que o do concorrente? Quanto? E o que justifica essa diferença na percepção do cliente?'),
+    q('a1', 'o tamanho do mercado', 'Você sabe quantos clientes em potencial existem na sua região e quanto eles gastam por ano com esse tipo de produto ou serviço?'),
+    q('a2', 'os concorrentes', 'Quais são hoje os seus 3 concorrentes diretos e quanto cada um cobra por um produto ou serviço equivalente ao seu?'),
+    q('a3', 'a meta de crescimento', 'Qual é a sua meta de crescimento para os próximos 12 meses, em valor e em percentual?'),
+    q('a4', 'o que o cliente valoriza', 'Você sabe quais são os 3 atributos que o seu cliente mais valoriza e como a sua empresa é vista em cada um deles?'),
+    q('a5', 'o preço', 'O seu preço é maior que o do concorrente? Quanto maior? E o que, na visão do cliente, justifica essa diferença?'),
   ],
 };
 export const FECHO = [
-  q('f1', 'a maior dor', 'Qual é a maior dor que você sente hoje aqui dentro? Fale do jeito que você diria para um amigo.', { min: 15 }),
-  q('f2', 'o que já custou dinheiro', 'Nos últimos 12 meses, qual fato ligado a isso custou dinheiro? Quanto?', { ajuda: 'Se não souber o número, escreva "não sei". Não estime.' }),
-  q('f3', 'o tempo e o que já tentou', 'Quantas horas por semana isso consome? O que você já tentou e não deu certo?'),
-  q('f4', 'o uso de IA', 'Você usa IA hoje, no trabalho ou na vida pessoal? Onde? E o que ela resolveria aqui dentro, se resolvesse?'),
-  q('f5', 'o que acontece se nada mudar', 'Se nada mudar em 6 meses, o que acontece com a empresa? De 1 a 5, quanto isso dói hoje?'),
+  q('f1', 'a maior dor', 'Qual é hoje a maior dor da sua empresa? Conte do jeito que você contaria a um amigo.', { min: 15 }),
+  q('f2', 'o que já custou dinheiro', 'Nos últimos 12 meses, que fato ligado a essa dor custou dinheiro à empresa? Quanto?', { ajuda: 'Se não souber o valor, escreva "não sei". Não estime.' }),
+  q('f3', 'o tempo e o que já tentou', 'Quantas horas por semana essa dor consome? O que você já tentou fazer e não deu certo?'),
+  q('f4', 'o uso de IA', 'Você usa inteligência artificial (IA) hoje, no trabalho ou na vida pessoal? Para quê? E o que ela poderia resolver na sua empresa?'),
+  q('f5', 'o que acontece se nada mudar', 'Se nada mudar nos próximos 6 meses, o que acontece com a empresa? De 1 a 5, quanto isso dói hoje?'),
 ];
 export const EMPRESA = {
-  descricao: { texto: 'Descreva o seu negócio. Com suas palavras, em poucas linhas: o que a sua empresa faz e quais são os principais produtos ou serviços.', ajuda: 'Opcional. Responda do jeito que você falaria com um amigo.' },
+  descricao: { texto: 'Descreva o seu negócio em poucas linhas, com as suas palavras: o que a empresa faz e quais são os principais produtos ou serviços.', ajuda: 'Opcional. Escreva como se estivesse contando a um amigo.' },
   ramo: { texto: 'Ramo de atuação', opcoes: RAMOS },
   faturamento: { texto: 'Faturamento mensal médio', opcoes: FATURAMENTO },
-  tempoFuncionarios: { texto: 'Tempo de operação e número de funcionários', ajuda: 'Exemplo: 2 anos e 1 funcionário' },
-  area: { texto: 'Em qual área você sente mais dificuldade hoje?', ajuda: 'Escolha a que mais dói. Não precisa ser a mais grave — a que tira seu sono.', opcoes: OPCOES_AREA },
-  sintoma: { titulo: 'Vamos pelos sintomas', texto: 'Qual desses quatro sintomas mais dói hoje?', ajuda: 'Escolha o sintoma que mais se parece com o seu dia hoje.', opcoes: SINTOMAS.map((x) => x.texto) },
+  tempoFuncionarios: { texto: 'Tempo de operação e número de funcionários', ajuda: 'Exemplo: 2 anos e 5 funcionários' },
+  area: { texto: 'Em qual área você sente mais dificuldade hoje?', ajuda: 'Escolha a que mais incomoda hoje. Não precisa ser a mais grave, e sim a que tira o seu sono.', opcoes: OPCOES_AREA },
+  sintoma: { titulo: 'Vamos pelos sintomas', texto: 'Qual destes quatro sintomas mais se parece com o seu dia a dia?', ajuda: 'Escolha só um.', opcoes: SINTOMAS.map((x) => x.texto) },
 };
-export const INTRO = 'Três telas. Responda do jeito que é hoje — não existe resposta errada, existe resposta útil. Ao final você recebe um relatório com as dores confirmadas e o teste de 7 dias na área que trava.';
+export const INTRO = 'São três telas. Responda pensando em como a empresa funciona hoje: não existe resposta errada, existe resposta útil. No final, você recebe um relatório com as dores confirmadas e a degustação de 7 dias na área que trava o seu resultado.';
 export const CONSENTIMENTO = 'Autorizo o uso destas respostas para elaboração do meu pré-diagnóstico empresarial.';
 
 // Complemento: as 5 perguntas abertas de uma área, quando a dor declarada caiu em outra área que não a respondida.
-export const complementoDescricao = (areaId) => `Complemento de ${areaPorId(areaId)?.nome || ''} — 5 perguntas abertas, 2 a 3 minutos. Responda do jeito que é hoje.`;
+export const complementoDescricao = (areaId) => `Complemento do ${areaPorId(areaId)?.nome || ''}: 5 perguntas abertas, de 2 a 3 minutos. Responda pensando em como a empresa funciona hoje.`;
 
 // Textos do relatório (handover, Anexo A). A degustação é descrita pelo ganho da área, nunca pela ferramenta.
 export const PENN_APP_TEXTO = 'O Penn App é uma plataforma de gestão que organiza os setores com planejamento, processos e ferramentas, com IA embarcada operando junto com as pessoas. Não é sistema genérico com módulos soltos: é um ecossistema onde a empresa enxerga onde trava e executa o que muda o resultado.';
 export const GANHO = {
-  financeiro: 'organizar o controle do dinheiro: o mês fechado, o caixa à vista, quanto vender para não ter prejuízo.',
-  comercial: 'organizar a entrada de cliente: cada contato com próximo passo, retomada e quantos orçamentos viram venda.',
-  marketing: 'organizar a presença: o que se publica, com que frequência, o que o concorrente faz e o que isso traz.',
-  estrategia: 'organizar a direção: mercado com fonte, concorrentes com preço, meta de 12 meses e o que justifica o seu preço.',
+  financeiro: 'organizar o controle do dinheiro: o mês fechado, o caixa à vista e quanto vender para não ter prejuízo.',
+  comercial: 'organizar a chegada de clientes: cada contato com o próximo passo, a retomada das propostas paradas e quantos orçamentos viram venda.',
+  marketing: 'organizar a presença da marca: o que se publica, com que frequência, o que o concorrente faz e que resultado isso traz.',
+  estrategia: 'definir a direção: o tamanho do mercado com fonte, os concorrentes com preço, a meta de 12 meses e o que justifica o seu preço.',
 };
-const junto = (id) => (id === 'estrategia' ? 'junto com o dono' : `junto com o responsável do ${areaPorId(id).nome}`);
+const junto = (id) => (id === 'estrategia' ? 'junto com o dono' : `junto com o responsável pelo ${areaPorId(id).nome}`);
 export const AREAS_PENN = [
-  { id: 'financeiro', rotina: 'fecha o mês, diz quanto sobrou e onde está o vazamento, cobra a correção e leva o fechamento ao dono todo mês.', opera: 'contas a pagar e a receber, painel dos números do mês, caixa dos próximos 90 dias, despesas por tipo, custo real de cada produto, quanto vender para não ter prejuízo e metas.' },
-  { id: 'comercial', rotina: 'cuida de transformar orçamento em venda, cobra a meta de falar com cliente novo, acompanha cada contato até fechar, mede quantos orçamentos viram venda e retoma o que ficou parado.', opera: 'busca de cliente novo por ramo e região, mensagem pronta, quadro com cada contato e a etapa em que está, proposta personalizada e agendamento.' },
-  { id: 'marketing', rotina: 'cuida da imagem e do mercado, acompanha o concorrente, define pauta e frequência e mede o que publica.', opera: 'agência virtual, análise do mercado e dos concorrentes, pauta e postagens, avatar, e-mail marketing e medição de resultado.' },
-  { id: 'estrategia', rotina: 'constrói a direção com você — tamanho do mercado com fonte, concorrentes com preço, meta de 12 meses e o que justifica o seu preço.', opera: 'diagnóstico 360, objetivo por área, árvore de metas, painel de números e ciclo de revisão.' },
+  { id: 'financeiro', rotina: 'fecha o mês, mostra quanto sobrou e onde o dinheiro está escapando, cobra a correção e apresenta o fechamento ao dono todo mês.', opera: 'contas a pagar e a receber, painel dos números do mês, caixa dos próximos 90 dias, despesas por tipo, custo real de cada produto, quanto vender para não ter prejuízo e metas.' },
+  { id: 'comercial', rotina: 'cuida de transformar orçamento em venda: cobra a meta de contatos com clientes novos, acompanha cada negociação até o fechamento, mede quantos orçamentos viram venda e retoma o que ficou parado.', opera: 'busca de clientes novos por ramo e região, mensagens prontas, quadro com cada contato e a etapa em que ele está, proposta personalizada e agendamento.' },
+  { id: 'marketing', rotina: 'cuida da imagem da empresa no mercado: acompanha os concorrentes, define a pauta e a frequência das publicações e mede o resultado de cada uma.', opera: 'agência virtual, análise do mercado e dos concorrentes, pauta e postagens, avatar, e-mail marketing e medição de resultado.' },
+  { id: 'estrategia', rotina: 'constrói a direção da empresa com você: o tamanho do mercado com fonte, os concorrentes com preço, a meta de 12 meses e o que justifica o seu preço.', opera: 'diagnóstico 360, objetivo por área, árvore de metas, painel de números e ciclo de revisão.' },
 ].map((a) => ({ ...a, nome: areaPorId(a.id).nome, abre: `Um Gerente de IA atuando ${junto(a.id)}` }));
 export const DEGUSTACAO = {
   kicker: 'Bônus especial',
-  titulo: 'Sete dias de acesso ao Penn App — Grátis para testar',
+  titulo: 'Sete dias de acesso ao Penn App, grátis para testar',
   momentos: [
     ['Dia 1', 'Acesso liberado'],
-    ['Dias 2 a 5', 'Uso livre, na sua operação'],
-    ['Dia 7', 'Conversa de leitura: a decisão é sua'],
+    ['Dias 2 a 5', 'Uso livre, na operação da sua empresa'],
+    ['Dia 7', 'Conversa sobre o que foi usado: a decisão é sua'],
   ],
   naoE: 'Não há resultado prometido, número garantido nem garantia de retorno.',
 };
 export const ACEITE = {
   titulo: 'Quer experimentar?',
-  texto: 'Toque no botão. Ele abre uma conversa no WhatsApp com a primeira frase já escrita: «quero experimentar o Penn App». Você só confirma o envio.',
-  botao: 'Quero experimentar o Penn App',
+  texto: 'Crie a conta da sua empresa e cadastre o cartão aqui mesmo, na plataforma. Os 7 dias são grátis: a cobrança só começa no 8º dia, e você pode cancelar antes, sem pagar nada.',
+  botao: 'Começar os 7 dias grátis',
   mensagem: 'quero experimentar o Penn App',
 };
 // Prompt do pré-diagnóstico: uma linha do que é, sem lista de benefício nem promessa.
-export const degustacaoTexto = (areaId) => (areaId ? `Sete dias de uso das ferramentas de ${areaPorId(areaId).nome}, a área que trava, na sua operação. É degustação de uso: você experimenta e decide depois. Não é projeto de implantação.` : '');
+export const degustacaoTexto = (areaId) => (areaId ? `Na degustação de 7 dias, você usa as ferramentas do ${areaPorId(areaId).nome}, a área que trava o seu resultado, na operação da sua empresa. Você experimenta e decide depois: não é um projeto de implantação.` : '');
 // "O que muda o resultado": prepara a oferta sem prometer número, ganho ou prazo.
 export const oQueMuda = (areaId) =>
-  areaId ? `O que muda o resultado não é mais esforço. É ${GANHO[areaId]} É isso que a área ${areaPorId(areaId).nome} do Penn App coloca de pé, com um Gerente de IA atuando ${junto(areaId)}. Os sete dias de degustação existem para você ver o seu próprio número antes de decidir.` : '';
+  areaId ? `O que muda o resultado não é mais esforço. É ${GANHO[areaId]} É isso que o ${areaPorId(areaId).nome} do Penn App organiza, com um Gerente de IA trabalhando ${junto(areaId)}. A degustação de 7 dias serve para você ver os seus próprios números antes de decidir.` : '';
 
 export function areaPorId(id) {
   return AREAS.find((a) => a.id === id) || null;
@@ -190,7 +190,7 @@ export function lerComplemento(areaId, r = {}) {
   const fields = {};
   for (const p of PERGUNTAS_AREA[areaId]) {
     x[p.id] = limpa(r[p.id]);
-    if (x[p.id].length < 2) fields[p.id] = 'Responda do jeito que é hoje.';
+    if (x[p.id].length < 2) fields[p.id] = 'Esta resposta é obrigatória.';
   }
   if (Object.keys(fields).length) throw new PreDiagnosticoError('Faltam respostas.', fields);
   return x;
@@ -240,11 +240,11 @@ export function lerRespostas(r = {}) {
   const fields = {};
   if (!x.ramo) fields.ramo = 'Escolha o ramo de atuação.';
   if (!x.faturamento) fields.faturamento = 'Escolha o faturamento mensal médio.';
-  if (!x.tempoFuncionarios) fields.tempoFuncionarios = 'Diga há quanto tempo a empresa opera e quantos funcionários tem.';
+  if (!x.tempoFuncionarios) fields.tempoFuncionarios = 'Informe há quanto tempo a empresa existe e quantos funcionários tem.';
   if (!x.area) fields.area = 'Escolha a área que mais dói.';
   else if (!x.areaId) fields.sintoma = 'Escolha o sintoma que mais se parece com o seu dia.';
-  for (const p of x.areaId ? PERGUNTAS_AREA[x.areaId] : []) if (x[p.id].length < 2) fields[p.id] = 'Responda do jeito que é hoje.';
-  for (const p of FECHO) if (x[p.id].length < (p.min || 2)) fields[p.id] = p.min ? 'Conte com um pouco mais de detalhe.' : 'Responda do jeito que é hoje.';
+  for (const p of x.areaId ? PERGUNTAS_AREA[x.areaId] : []) if (x[p.id].length < 2) fields[p.id] = 'Esta resposta é obrigatória.';
+  for (const p of FECHO) if (x[p.id].length < (p.min || 2)) fields[p.id] = p.min ? 'Conte com um pouco mais de detalhes.' : 'Esta resposta é obrigatória.';
   if (Object.keys(fields).length) throw new PreDiagnosticoError('Faltam respostas.', fields);
   return x;
 }
@@ -431,7 +431,7 @@ export function recomendar(respostas, pontos) {
   const dorArea = areaPorId(areaDaDor(respostas));
   const diverge = Boolean(dorArea && marcada && dorArea.id !== marcada.id);
   const disse = diverge
-    ? `Você marcou a área ${marcada.nome}, mas a dor que você declarou é ${dorArea.nome}: "${dor}". A degustação de 7 dias mostra com número se é isso mesmo — e aí sim vale investir.`
+    ? `Você marcou a área de ${marcada.nome}, mas a dor que você declarou é do ${dorArea.nome}: "${dor}". A degustação de 7 dias mostra, com números, se é isso mesmo; só então vale a pena investir.`
     : `Você disse que "${dor}".`;
   const urg = urgente(respostas);
   const quem = !area ? 'o PENN' : area.id === 'estrategia' ? 'o capítulo de mercado e posicionamento do PENN' : `o gerente de ${area.nome} do PENN`;
@@ -439,16 +439,16 @@ export function recomendar(respostas, pontos) {
   const fecho = pontos.length ? disse : '';
   const saida = (recomendado, rota, motivo) => ({ recomendado, rota, urgente: urg, area: area?.id || null, areaDeclarada: marcada?.id || null, areaDaDor: dorArea?.id || null, divergencia: diverge, fecho, motivo });
   if (pontos.length === 0)
-    return saida('consultivo', 'sem_clareza', 'As respostas não apontaram uma dor clara. O Diagnóstico Consultivo é o método investigativo completo: ele vai achar a dor com você antes de propor qualquer solução.');
+    return saida('consultivo', 'sem_clareza', 'As respostas não apontaram uma dor clara. O Diagnóstico Consultivo é o método completo de investigação: ele encontra a dor com você antes de propor qualquer solução.');
   if (!urg)
-    return saida('conversa', 'sem_urgencia', `${disse} Dá para olhar isso com calma: em 30 minutos, presencial ou num café, a EC11 te mostra o método completo e escuta melhor a dor. Nada se vende nessa conversa.`);
+    return saida('conversa', 'sem_urgencia', `${disse} Dá para olhar isso com calma: em uma conversa de 30 minutos, presencial ou num café, a EC11 apresenta o método completo e entende melhor a dor. Nada é vendido nessa conversa.`);
   const dado = area?.id === 'financeiro' || pontos.some((p) => p.estrutural) || DOR_DE_DADO.test(semAcento(respostas.f1));
   if (dado && !usaErp(respostas))
-    return saida('conversa', 'erp_primeiro', `${disse} Sem dado conectado, nada funciona: o primeiro passo é o ERP, o trilho de onde saem os números. Numa conversa de 30 minutos a EC11 mostra por onde começar.`);
-  if (dado) return saida('penn', 'assinatura', `${disse} Seus números já estão no ERP; falta quem cobre. É o que ${quem} faz: lê os números com fonte e cobra a rotina. Teste 7 dias na área que trava.`);
+    return saida('conversa', 'erp_primeiro', `${disse} Sem dados conectados, nada funciona: o primeiro passo é o sistema de gestão (ERP), de onde saem os números. Em uma conversa de 30 minutos, a EC11 mostra por onde começar.`);
+  if (dado) return saida('penn', 'assinatura', `${disse} Os seus números já estão no ERP; falta alguém que cobre a rotina. É o que ${quem} faz: lê os números com a fonte de cada um e cobra a rotina. Teste por 7 dias na área que trava o seu resultado.`);
   if (setores.size >= 3 && porte >= 2)
-    return saida('consultivo', 'dor_ampla', `${disse} As dores aparecem em várias áreas de uma empresa já estruturada: o Diagnóstico Consultivo é o método completo que investiga isso a fundo e mostra a ordem de atacar.`);
-  return saida('penn', 'agente_area', `${disse} É exatamente o que ${quem} resolve. Teste 7 dias na área que trava, junto com o guia passo a passo da gestão.`);
+    return saida('consultivo', 'dor_ampla', `${disse} As dores aparecem em várias áreas de uma empresa já estruturada. O Diagnóstico Consultivo é o método completo que investiga isso a fundo e mostra por onde começar.`);
+  return saida('penn', 'agente_area', `${disse} É exatamente isso que ${quem} resolve. Teste por 7 dias na área que trava o seu resultado, com o guia passo a passo da gestão.`);
 }
 
 export function resultado(respostas, criticas) {
