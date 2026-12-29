@@ -2,7 +2,7 @@
 # No Render: New > Blueprint > escolha este repositório. Depois preencha as variáveis marcadas com sync: false.
 services:
   - type: web
-    name: squad-ai
+    name: penn-app
     runtime: node
     plan: free # troque para starter quando começar a vender (sempre ligado)
     region: oregon

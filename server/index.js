@@ -154,7 +154,23 @@ export function createApp() {
   return app;
 }
 
+// Endereço antigo (ex.: squad-ai-gjtt.onrender.com): com REDIRECIONAR_PARA definido, o serviço só redireciona para o
+// endereço novo, mantendo caminho e consulta (308 preserva o método, para POST e webhooks). Não abre o banco nem roda
+// tarefas: assim dois serviços no mesmo banco não executam nada em dobro. /api/health responde para o Render.
+export function appDeRedirecionamento(destino) {
+  const alvo = String(destino).replace(/\/$/, '');
+  const app = express();
+  app.disable('x-powered-by');
+  app.get('/api/health', (req, res) => res.json({ ok: true, version: VERSION, redireciona: alvo }));
+  app.use((req, res) => res.redirect(308, alvo + req.originalUrl));
+  return app;
+}
+
 export async function start() {
+  if (process.env.REDIRECIONAR_PARA) {
+    const app = appDeRedirecionamento(process.env.REDIRECIONAR_PARA);
+    return app.listen(PORT, () => console.log(`Endereço antigo: redirecionando para ${process.env.REDIRECIONAR_PARA}`));
+  }
   if (process.env.SENTRY_DSN) {
     Sentry = await import('@sentry/node');
     Sentry.init({
