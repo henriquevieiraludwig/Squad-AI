@@ -90,9 +90,9 @@ export const OPCOES = {
 // Uma oferta por mês (doc 07, regra 7): quem já recebeu oferta nos últimos 30 dias vê os pontos cegos e, como próximo
 // passo, só a conversa. Nunca a repetição da oferta.
 const DIAS_ENTRE_OFERTAS = 30;
-// Aceite por WhatsApp (handover): o número de aceite da EC11, (51) 98242-2707, escolhido pela EC11. A variável
+// Aceite por WhatsApp (handover): o número de aceite da EC11, (51) 99242-2707, confirmado pela EC11 em 29/12/2026. A variável
 // PRE_DIAGNOSTICO_WHATSAPP do Render troca o número; "0" desliga o botão. Nos testes começa desligado.
-const ACEITE_PADRAO = process.env.NODE_ENV === 'test' ? '' : '5551982422707';
+const ACEITE_PADRAO = process.env.NODE_ENV === 'test' ? '' : '5551992422707';
 const whatsappAceite = () => String(process.env.PRE_DIAGNOSTICO_WHATSAPP ?? ACEITE_PADRAO).replace(/\D/g, '').replace(/^0$/, '');
 const linkAceite = () => (whatsappAceite() ? `https://wa.me/${whatsappAceite()}?text=${encodeURIComponent(ACEITE.mensagem)}` : '');
 // O que o lead vê do resultado: sem códigos de crítica nem notas internas (isso fica no console da EC11).
