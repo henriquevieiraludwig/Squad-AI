@@ -61,10 +61,10 @@ export const hashToken = (t) => createHash('sha256').update(String(t || '')).dig
 export const OPCOES = {
   penn: {
     id: 'penn',
-    nome: 'PENN',
+    nome: 'PENN App',
     resumo: 'Um guia: organiza a empresa do início e vai conduzindo, passo a passo, até a gestão ficar estruturada.',
     itens: [
-      'Os 9 capítulos do método PENN, um de cada vez, com perguntas simples e confirmação sua antes de avançar',
+      'Os 9 capítulos do PENN Diagnóstico, um de cada vez, com perguntas simples e confirmação sua antes de avançar',
       'Gerente Financeiro, Gerente Comercial e Gerente de Marketing de IA, cada um no chat da sua área',
       'Indicadores com fonte e período, a régua de cobrança e o ToDo semanal da equipe',
       'Ligação com o seu ERP para trazer vendas, caixa e estoque sem digitar de novo',
@@ -84,7 +84,7 @@ export const OPCOES = {
     id: 'conversa',
     nome: 'Conversa de 30 minutos',
     resumo: 'Apresentação ou café, presencial ou virtual: a EC11 mostra o método completo e escuta melhor a dor. Nada se vende nessa conversa.',
-    itens: ['Sem preço e sem pressão', 'A EC11 chama você no WhatsApp que deixou para combinar o dia', 'Suas dores confirmadas ficam guardadas: você não responde de novo'],
+    itens: ['Sem preço e sem pressão', 'A EC11 chama você no WhatsApp que deixou para combinar o dia', 'Suas respostas ficam guardadas: você não responde de novo'],
   },
 };
 // Uma oferta por mês (doc 07, regra 7): quem já recebeu oferta nos últimos 30 dias vê os pontos cegos e, como próximo
@@ -96,7 +96,7 @@ const ACEITE_PADRAO = process.env.NODE_ENV === 'test' ? '' : '5551982422707';
 const whatsappAceite = () => String(process.env.PRE_DIAGNOSTICO_WHATSAPP ?? ACEITE_PADRAO).replace(/\D/g, '').replace(/^0$/, '');
 const linkAceite = () => (whatsappAceite() ? `https://wa.me/${whatsappAceite()}?text=${encodeURIComponent(ACEITE.mensagem)}` : '');
 // O que o lead vê do resultado: sem códigos de crítica nem notas internas (isso fica no console da EC11).
-// documento: o relatório do cliente (6 páginas), montado das respostas e do resultado.
+// documento: o relatório do cliente (4 páginas e um anexo), montado das respostas e do resultado.
 const paraOLead = (r, respostas, ctx) => ({
   // Sem lista de benefícios nem promessa (handover): a crítica e a fala do cliente.
   pontos: r.pontos.map(({ setor, critica, gravidade, ancora, achado }) => ({ setor, critica, gravidade, ancora: { sobre: ancora.sobre, trecho: ancora.trecho }, achado: Boolean(achado) })),
@@ -111,7 +111,7 @@ const paraOLead = (r, respostas, ctx) => ({
   faltaUmPasso: r.faltaUmPasso || null,
   oQueMuda: r.oQueMuda || '',
   degustacao: r.degustacao || '',
-  documento: respostas ? relatorioCliente(respostas, r, { ...ctx, whatsapp: linkAceite() }) : undefined,
+  documento: respostas ? relatorioCliente(respostas, r, ctx) : undefined,
 });
 
 async function estudioDoParceiro(partnerId) {

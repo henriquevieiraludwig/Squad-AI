@@ -7,7 +7,8 @@ import { startPlatform } from './helpers.js';
 import { lerRespostas, pontosCegos, recomendar, resultado, quantificada, notaDaDor, usaErp, respostasLegiveis, areaDaDor, resolverEmpresa, incorporarComplemento, lerComplemento, PERGUNTAS_AREA, FECHO, PreDiagnosticoError } from '../domain/preDiagnostico.js';
 import { limparCritica } from '../domain/bancoCriticas.js';
 import { verificarWebhook } from '../server/billing/stripe.js';
-import { relatorioCliente, relatorioConsultor, operacaoEquipe, temLacuna, linhaAprendizado, historicoPorRamo, nomeDeArquivo } from '../domain/relatorioPreDiagnostico.js';
+import { relatorioCliente, relatorioConsultor, operacaoEquipe, linhaAprendizado, historicoPorRamo, nomeDeArquivo } from '../domain/relatorioPreDiagnostico.js';
+import { lerPreDiagnostico, lerResposta, temasDaDor, frentesDaArea } from '../domain/leituraPreDiagnostico.js';
 import { criticaAplicavel } from '../domain/bancoCriticas.js';
 
 const CRITICAS = [
@@ -133,8 +134,8 @@ describe('pré-diagnóstico: motor', () => {
     assert.equal(res.divergencia, true);
     assert.equal(res.areaDeclarada, 'marketing');
     assert.equal(res.area, 'financeiro', 'a área que trava sai do achado, não da área marcada');
-    assert.match(res.motivo, /Você marcou a área de Marketing, mas a dor que você declarou é do Financeiro/);
-    assert.match(res.fecho, /^Você marcou a área de Marketing/);
+    assert.match(res.motivo, /^Você disse que "/);
+    assert.doesNotMatch(res.motivo + res.fecho, /Você marcou/, 'o texto para o cliente aponta uma área só');
     assert.doesNotMatch(res.fecho, /ERP/, 'o fecho não traz a rota nem jargão');
     assert.deepEqual(res.faltaUmPasso?.area, 'financeiro');
     assert.equal(res.oQueMuda, '', 'sem o complemento, "O que muda o resultado" sai');
@@ -268,9 +269,9 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     const doc = r.body.resultado.documento;
     assert.equal(doc.capa.empresa, 'Restaurante da Lia');
     assert.equal(doc.capa.preparadoPara, 'Lia');
-    assert.equal(doc.capa.tiles.length, 8);
+    assert.equal(doc.modelo, 2);
+    assert.ok(doc.pontos.length >= 1 && doc.pontos.length <= 3);
     assert.match(doc.arquivo, /^pre-diagnostico_restaurante-da-lia_\d{2}-\d{2}-\d{4}_cliente$/);
-    assert.equal(doc.bonus.aceite.link, '', 'sem número de aceite configurado, o botão não aparece');
     assert.equal((await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'outra' })).status, 400);
     assert.equal((await anon.post('/api/pre-diagnostico/token-falso/escolha', { opcao: 'penn' })).status, 404);
     const e = await anon.post(`/api/pre-diagnostico/${token}/escolha`, { opcao: 'penn' });
@@ -447,71 +448,110 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
   });
 });
 
-describe('pré-diagnóstico: relatório do cliente (modelo de 6 páginas)', () => {
+describe('pré-diagnóstico: leitura das respostas', () => {
+  const estado = (area, i, t) => lerResposta(t, frentesDaArea(area)[i]);
+  it('cada resposta tem um estado só, e a que não responde vira pergunta', () => {
+    assert.equal(estado('financeiro', 0, 'Usamos o VHSYS, a financeira lança todo dia'), 'tem');
+    assert.equal(estado('financeiro', 0, 'Não uso sistema, anoto num caderno'), 'parcial');
+    assert.equal(estado('financeiro', 1, 'Só o saldo do banco'), 'falta');
+    assert.equal(estado('financeiro', 2, 'Sim, todo dia 30'), 'tem', 'fechar o mês não é um problema');
+    assert.equal(estado('financeiro', 3, 'Sim'), 'esclarecer', 'sabe o valor, mas não disse qual é');
+    assert.equal(estado('financeiro', 3, 'R$ 85 mil'), 'tem');
+    assert.equal(estado('financeiro', 4, 'Trata-se de uma empresa de serviços'), 'esclarecer', 'não responde à pergunta');
+    assert.equal(estado('comercial', 3, 'Sim, fica registrado no WhatsApp com prazo de resposta'), 'tem');
+    assert.equal(estado('comercial', 3, 'Fica registrado, mas ninguém cobra prazo'), 'parcial');
+    assert.equal(estado('comercial', 0, 'Tudo na minha cabeça'), 'falta');
+    assert.equal(estado('marketing', 1, 'Não tenho agência'), 'nota', 'não ter agência não é um problema');
+    for (const area of ['financeiro', 'comercial', 'marketing', 'estrategia']) for (let i = 0; i < 5; i++) assert.equal(estado(area, i, 'Não sei'), 'falta');
+  });
+
+  it('lê todas as dores que o cliente contou, cada uma com o seu trecho', () => {
+    const temas = (t) => temasDaDor(t).map((x) => x.tema.id);
+    const d = temasDaDor('Não há um caminho definido para o crescimento e há grande dependência dos sócios para tudo');
+    assert.deepEqual(d.map((x) => [x.tema.id, x.trecho]), [['cresc', 'Não há um caminho definido para o crescimento'], ['socios', 'há grande dependência dos sócios para tudo']]);
+    assert.deepEqual(temas('Não sei a margem de lucro dos pratos e o vendedor não bate a meta'), ['lucro', 'equipe']);
+    assert.deepEqual(temas('Se eu viajo a empresa para'), ['socios']);
+    assert.deepEqual(temas('Crescemos rápido demais e o caixa não acompanhou'), ['caixa'], 'crescer não é a dor');
+    assert.deepEqual(temas('Não tenho problema de caixa, o que falta é cliente'), ['vendas'], 'o que vai bem não vira dor');
+    assert.deepEqual(temas('Não consigo cobrar os clientes, muita inadimplência'), ['receber']);
+  });
+});
+
+describe('pré-diagnóstico: relatório do cliente (4 páginas e o anexo)', () => {
   const r = ler();
   const res = resultado(r, CRITICAS);
-  const doc = relatorioCliente(r, res, { empresa: 'Restaurante da Lia', nome: 'Lia', coletaEm: '2026-12-24T15:00:00Z', whatsapp: 'https://wa.me/5551982422707?text=quero%20experimentar%20o%20Penn%20App' });
+  const gera = (x, y = resultado(x, CRITICAS), ctx = {}) => relatorioCliente(x, y, { empresa: 'Restaurante da Lia', nome: 'Lia', coletaEm: '2026-12-24T15:00:00Z', ...ctx });
+  const doc = gera(r, res);
 
-  it('capa: empresa, ramo e data, manchete do achado e 8 indicadores das respostas', () => {
-    assert.equal(doc.capa.subtitulo, 'Restaurante / Food service · coleta em 24/12/2026');
-    assert.equal(doc.capa.manchete, 'Margem de lucro desconhecida por produto.');
-    assert.deepEqual(doc.capa.tiles.slice(0, 4), [['Operação', '6 anos'], ['Equipe', '14 funcionários'], ['Faturamento', 'R$ 80 a 200 mil por mês'], ['Onde trava', 'Financeiro']]);
-    assert.deepEqual(doc.capa.tiles[5], ['Caixa', 'Só o saldo do banco']);
+  it('capa: a leitura principal sai da dor escrita, em linguagem de dono, com o número real de pontos cegos', () => {
+    assert.equal(doc.capa.subtitulo, 'Restaurante / Food service · respostas de 24/12/2026');
+    assert.equal(doc.capa.perfil, '6 anos de operação · 14 funcionários · R$ 80 a 200 mil por mês');
+    assert.equal(doc.capa.manchete, 'Restaurante da Lia vende sem saber quanto sobra e precisa de uma equipe que entregue o combinado.');
+    assert.equal(doc.capa.resumo, `Encontramos ${doc.pontos.length} pontos cegos nas suas respostas. Leitura de 3 minutos.`);
     assert.equal(doc.arquivo, 'pre-diagnostico_restaurante-da-lia_24-12-2026_cliente');
+    assert.match(gera(ler({ f1: 'Uma situação bem particular da casa' })).capa.manchete, /^A sua maior dor hoje: “Uma situação bem particular da casa”\.$/, 'dor sem tema é citada, não adivinhada');
   });
 
-  it('leitura executiva: primeiro a empresa, depois "Agora o ponto" com a fala literal', () => {
-    const [p1, p2] = doc.leitura.paragrafos;
-    assert.match(p1, /^A empresa Restaurante da Lia tem 6 anos de operação\./);
-    assert.doesNotMatch(p1, /\bmas\b/i, 'o primeiro parágrafo não aponta problema');
-    assert.match(p2, /^O ponto central é a dor/);
-    assert.ok(p2.includes(`«${RESP.f1}»`), 'citação literal');
+  it('pontos cegos: as dores contadas vêm primeiro, com prova, consequência e primeiro passo', () => {
+    assert.deepEqual(doc.pontos.map((p) => p.gravidadeNome), ['Alta', 'Alta', 'Alta']);
+    assert.deepEqual([doc.pontos[2].titulo, doc.pontos[2].provas[0].texto], ['Gastos sem acompanhamento', '“Perdemos uns R$ 12 mil com desperdício”'], 'a dor contada só na pergunta do custo também entra');
+    assert.equal(doc.pontos[0].provas[0].texto, '“Não sei a margem de lucro dos pratos”');
+    assert.equal(doc.pontos[1].provas[0].texto, '“o vendedor não bate a meta”');
+    assert.ok(doc.pontos.every((p) => p.titulo && p.provas.length && p.provoca && p.passo));
+    assert.equal(new Set(doc.pontos.map((p) => p.passo)).size, doc.pontos.length, 'sem passo repetido');
+    assert.ok(gera(ler({ f1: 'As vendas caíram, tenho dívida com juros altos. A equipe não cumpre nada. Ninguém conhece a marca.' })).tambem.length, 'dor que não coube nos 3 pontos continua no relatório');
   });
 
-  it('diagnóstico: a dor e as frentes com lacuna, cada uma com custo e o que mudar; o que funciona não vira problema', () => {
-    const l = doc.diagnostico.linhas;
-    assert.ok(l.length >= 4 && l.length <= 6, String(l.length));
-    assert.equal(l[0].frente, 'A maior dor');
-    assert.doesNotMatch(l[0].custa, /R\$/, 'sem seção de custo declarado na versão do cliente');
-    assert.ok(doc.declarado.declarados.some(([, v]) => v === '«Perdemos uns R$ 12 mil com desperdício»'), 'o custo dito aparece como declarado, nas palavras do cliente');
-    assert.ok(l.every((x) => x.custa && x.mudar && x.declarou.startsWith('«')));
-    assert.ok(l.some((x) => x.declarou === '«Só o saldo do banco»'));
-    const ok = relatorioCliente(ler({ a1: 'Usamos o VHSYS, a financeira lança todo dia' }), res, { empresa: 'X' });
-    assert.ok(!ok.diagnostico.linhas.some((x) => x.frente === 'Controle do dinheiro'), 'resposta que mostra controle não vira lacuna');
+  it('uma resposta não aparece em dois estados, e todas estão no anexo', () => {
+    const linhas = doc.anexo.grupos.flatMap((g) => g.linhas);
+    for (const p of PERGUNTAS_AREA.financeiro) assert.equal(linhas.filter(([, t]) => t === `“${r[p.id]}”`).length, 1);
+    for (const p of FECHO) assert.ok(linhas.some(([, t]) => t === `“${r[p.id]}”`), p.id);
+    assert.ok(doc.caminho.provas.every((p) => linhas.some(([, t, e]) => t === p.texto && e === p.estado)));
   });
 
-  it('achado, áreas e bônus seguem a área que trava, sem promessa de número', () => {
-    assert.equal(doc.achado.titulo, doc.capa.manchete);
-    assert.equal(doc.achado.paragrafos.length, 1);
-    assert.match(doc.achado.oQueMuda, /^O que muda o resultado/);
-    assert.equal(doc.areas.cards.length, 4);
-    assert.deepEqual(doc.areas.cards.map((c) => c.titulo), ['Financeiro', 'Comercial', 'Marketing', 'Planejamento Estratégico']);
-    assert.ok(doc.areas.cards.every((c) => c.texto.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length === 1), 'card de uma frase');
-    assert.equal(JSON.stringify(doc).split(doc.areas.texto).length - 1, 1, 'parágrafo canônico uma única vez');
-    assert.equal(doc.areas.fecho, 'Hoje, a área que trava o seu resultado é o Financeiro.');
-    assert.equal(doc.bonus.momentos.length, 3);
-    assert.match(doc.bonus.momentos[2][1], /A decisão de continuar é sua\.$/);
-    assert.equal(doc.bonus.aceite.numero, '(51) 98242-2707');
-    // Os indicadores da capa repetem a resposta do cliente (palavras dele); o resto é texto do relatório.
-    const tudo = JSON.stringify({ ...doc, capa: { ...doc.capa, tiles: doc.capa.tiles.map(([k]) => k) } });
-    assert.doesNotMatch(tudo.replace(/«[^»]*»/g, ''), /\b(KPI|funil|convers[aã]o|ERP|DRE|CMV|dashboard|lead|ROI|ticket m[eé]dio|n[aã]o informado|FIN-\d)/i, 'sem jargão nem código fora das citações');
-    assert.doesNotMatch(tudo, /garantimos|vai aumentar|aumento de \d/i);
-  });
-
-  it('divergência: "Falta um passo" vai nas áreas e o "O que muda" espera o complemento', () => {
+  it('caminho: uma área só, com a ponte entre a dor e o primeiro passo', () => {
+    assert.equal(doc.caminho.titulo, 'Comece pelo Financeiro');
+    assert.match(doc.caminho.ponte, /apontam para o mesmo lugar\. Por isso, começamos pelo Financeiro\.$/);
+    assert.equal(doc.caminho.areas.find((a) => a.id === 'marketing').cor, 'sem', 'área sem resposta não é julgada');
+    const cresc = ler({ f1: 'A empresa não tem um caminho para crescer e depende de mim para tudo', f2: 'não sei' });
+    const c = gera(cresc, { ...resultado(cresc, CRITICAS), area: 'financeiro' });
+    assert.equal(c.caminho.ponte, 'Você quer crescer. Antes de investir nisso, precisa saber quanto pode investir sem apertar o caixa. Por isso, começamos pelo Financeiro.');
     const d = ler({ area: 'Marketing', a1: 'Ninguém cuida', a2: 'Não', a3: 'Não', a4: 'Quando dá', a5: 'Nada', f1: 'Não sei quanto sobra no fim do mês, o caixa não fecha' });
     const rd = resultado(d, CRITICAS);
-    const dd = relatorioCliente(d, rd, { empresa: 'Y' });
-    assert.ok(rd.faltaUmPasso);
-    assert.equal(dd.areas.faltaUmPasso.area, rd.faltaUmPasso.area);
-    assert.equal(dd.achado.oQueMuda, '');
+    const dd = gera(d, rd);
+    assert.equal(dd.caminho.faltaUmPasso.area, rd.faltaUmPasso.area);
+    assert.doesNotMatch(JSON.stringify(dd), /Você marcou|trava o seu resultado/, 'não culpa uma segunda área');
+  });
+
+  it('próximo passo: a oferta segue a rota e liga cada dor à parte da EC11 / PENN que cuida dela', () => {
+    assert.equal(res.recomendado, 'conversa');
+    assert.equal(doc.proximo.oferta, 'Conversa de 30 minutos');
+    assert.equal(doc.proximo.semana, null, 'sem teste de 7 dias quando a rota é a conversa');
+    assert.deepEqual(doc.proximo.liga.flatMap((l) => l.dores).sort(), doc.pontos.map((p) => p.titulo).sort());
+    const erp = ler({ a1: 'Usamos o VHSYS, a financeira lança todo dia' });
+    const p = gera(erp).proximo;
+    assert.equal(p.oferta, 'PENN App');
+    assert.deepEqual(p.semana.momentos.map(([q]) => q), ['Dia 1', 'Dias 2 a 6', 'Dia 7'], 'os 7 dias, sem buraco');
+    assert.equal(gera(r, { ...res, recomendado: 'consultivo' }).proximo.oferta, 'Diagnóstico Consultivo');
+  });
+
+  it('linguagem: sem jargão, sem promessa, sem marca de texto automático', () => {
+    for (const d of [doc, gera(ler({ a1: 'Usamos o VHSYS, a financeira lança todo dia' }))]) {
+      const tudo = JSON.stringify({ ...d, proximo: { ...d.proximo, aceite: null } }).replace(/“[^”]*”/g, '');
+      assert.doesNotMatch(tudo, /\b(KPI|funil|convers[aã]o|ERP|DRE|CMV|SGI|dashboard|lead|ROI|ticket m[eé]dio|n[aã]o informado|FIN-\d)/i);
+      assert.doesNotMatch(tudo, /garantimos|vai aumentar|aumento de \d|só então|bônus|contador|«|»|…|undefined|null null/i);
+    }
   });
 
   it('operação e equipe vêm do texto livre; "sozinho" vira "só você"', () => {
     assert.deepEqual([operacaoEquipe('1 mês, só eu').operacao, operacaoEquipe('1 mês, só eu').equipe], ['1 mês', 'só você']);
     assert.equal(operacaoEquipe('12 anos, 3 colaboradores').equipe, '3 funcionários');
-    assert.ok(temLacuna('Só o saldo'));
-    assert.ok(!temLacuna('Sistema, todo dia'));
+  });
+
+  it('a mesma leitura serve ao consultor', () => {
+    const l = lerPreDiagnostico(r, { area: 'financeiro' });
+    const c = relatorioConsultor(r, res, { empresa: 'X' });
+    assert.equal(c.matriz.frentes.length, l.itens.filter((x) => ['falta', 'parcial'].includes(x.estado)).length);
   });
 });
 
@@ -553,16 +593,14 @@ describe('pré-diagnóstico: prompt PENN (consultor, ramo, aprendizado)', () => 
     const ctx = { empresa: 'Restaurante da Lia', nome: 'Lia', coletaEm: '2026-12-24T15:00:00Z' };
     const cli = relatorioCliente(r, res, ctx);
     const cons = JSON.stringify(relatorioConsultor(r, res, ctx));
-    assert.equal(cli.paginas, 6);
-    const citacoes = JSON.stringify(cli).match(/«[^»]*»/g) || [];
+    assert.equal(cli.paginas, 4);
+    const respostas = Object.values(r).join(' | ');
+    const citacoes = JSON.stringify(cli).match(/“[^”]*”/g) || [];
     assert.ok(citacoes.length > 3);
-    for (const q of citacoes) if (q !== '«quero experimentar o Penn App»') assert.ok(cons.includes(q), `dado do cliente sem origem no consultor: ${q}`);
+    for (const q of citacoes) assert.ok(respostas.includes(q.slice(1, -1)), `citação que o cliente não escreveu: ${q}`);
+    assert.ok(cons.includes(`“${r.f1}”`));
     assert.doesNotMatch(JSON.stringify(cli), /\b(FIN|COM|MKT|CAP1|CAP2|LOG)-\d/, 'sem código na versão do cliente');
     assert.doesNotMatch(JSON.stringify(cli), /contrate o diagn|o que você passa a ter|o que você vai sentir|o que você leva|o que vai mudar na sua empresa|mensalidade|preço do plano/i);
-    assert.ok(cli.declarado.semNumero.length >= 1);
-    assert.ok(cli.leitura.inventario.length >= 1);
-    assert.equal(cli.bonus.divergencia, '', 'sem divergência, não afirma que houve');
-    assert.match(cli.bonus.texto, /^Durante 7 dias, você usa as ferramentas do Financeiro/);
   });
 
   it('linha de aprendizado: dor em linguagem de ramo, só códigos, sem dado pessoal; histórico sugere prioridade', () => {

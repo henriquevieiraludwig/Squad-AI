@@ -1,7 +1,8 @@
 // Relatórios do pré-diagnóstico no layout escuro da EC11 (prompt "Pré-diagnóstico PENN" e modelo da Zadok):
-// o do cliente (6 páginas, no fim do site) e o do consultor (8 páginas, só no console da EC11). O conteúdo vem pronto
+// o do consultor (8 páginas, só no console da EC11) é desenhado aqui; o do cliente, em RelatorioLeitura.jsx. O conteúdo vem pronto
 // do servidor (domain/relatorioPreDiagnostico.js); aqui só se desenha. "Baixar PDF" usa a impressão do navegador, com
 // uma página A4 em retrato por folha e o nome de arquivo no padrão da EC11.
+import RelatorioLeitura from './RelatorioLeitura.jsx';
 import './relatorio.css';
 
 function Pagina({ n, total, children, className = '', rodape }) {
@@ -98,137 +99,21 @@ function Acoes({ arquivo, texto }) {
   );
 }
 
-export default function RelatorioCliente({ doc, onComplemento, complemento, onAceite, texto = 'Seu relatório está pronto. Você pode ler aqui ou baixar em PDF.' }) {
+export default function RelatorioCliente({ doc, onComplemento, complemento, onAceite, texto }) {
   if (!doc) return null;
   if (doc.tipo === 'consultor') return <RelatorioConsultor doc={doc} />;
-  const { capa, leitura, diagnostico, declarado, achado, areas, bonus, rodape } = doc;
-  const T = 6;
-  return (
-    <div className="rel">
-      <Acoes arquivo={doc.arquivo} texto={texto} />
-      <Capa capa={capa} rodape={rodape} total={T} />
-
-      <Pagina n={2} total={T} rodape={rodape}>
-        <Faixa>Leitura executiva</Faixa>
-        {leitura.nota && <p className="rel-nota">{leitura.nota}</p>}
-        {leitura.paragrafos.map((p, i) => (
-          <p key={i} className="rel-texto">
-            {p}
-          </p>
-        ))}
-        {leitura.inventario?.length > 0 && (
-          <div className="rel-caixa">
-            <h3>O que já existe hoje</h3>
-            <ul className="rel-chips">
-              {leitura.inventario.map(([k, v]) => (
-                <li key={k}>
-                  <span>{k}</span> {v}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Pagina>
-
-      <Pagina n={3} total={T} rodape={rodape}>
-        <Faixa>Diagnóstico</Faixa>
-        <Tabela
-          colunas={diagnostico.colunas}
-          linhas={diagnostico.linhas.map((l) => [
-            l.frente,
-            <>
-              {l.declarou}
-              {l.quem && <small> — {l.quem}</small>}
-            </>,
-            `Custa hoje: ${l.custa} Teria de mudar: ${l.mudar}`,
-          ])}
-        />
-        <p className="rel-nota">{diagnostico.nota}</p>
-      </Pagina>
-
-      <Pagina n={4} total={T} rodape={rodape}>
-        <Faixa>{declarado.titulo}</Faixa>
-        <div className="rel-caixa">
-          <h3>O que você declarou</h3>
-          <ul className="rel-chips">
-            {declarado.declarados.map(([k, v]) => (
-              <li key={k}>
-                <span>{k}</span> {v}
-              </li>
-            ))}
-          </ul>
-        </div>
-        {declarado.semNumero.length > 0 && (
-          <div className="rel-caixa rel-caixa-alerta">
-            <h3>O que ficou sem número</h3>
-            <ul className="rel-chips">
-              {declarado.semNumero.map(([k, v]) => (
-                <li key={k}>
-                  <span>{k}</span> {v}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <p className="rel-nota">{declarado.nota}</p>
-      </Pagina>
-
-      <Pagina n={5} total={T} rodape={rodape}>
-        <Faixa>O achado e as quatro áreas do Penn App</Faixa>
-        <div className="rel-achado">
-          <h3>{achado.titulo}</h3>
-          {achado.paragrafos.map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
-          {achado.oQueMuda && <p className="rel-muda">{achado.oQueMuda}</p>}
-        </div>
-        {areas.faltaUmPasso && (
-          <div className="rel-falta">
-            <h3>Falta um passo</h3>
-            <p>{areas.faltaUmPasso.texto}</p>
-            {complemento ||
-              (onComplemento && (
-                <button type="button" className="rel-botao" onClick={onComplemento}>
-                  Responder o complemento do {areas.faltaUmPasso.nome} →
-                </button>
-              ))}
-          </div>
-        )}
-        <p className="rel-caixa">{areas.texto}</p>
-        <div className="rel-cards rel-cards-curtos">
-          {areas.cards.map((c) => (
-            <article key={c.id} className={c.trava ? 'trava' : ''}>
-              <h3>{c.titulo}</h3>
-              <p>{c.texto}</p>
-            </article>
-          ))}
-        </div>
-        <p className="rel-fecho">{areas.fecho}</p>
-      </Pagina>
-
-      <Pagina n={6} total={T} rodape={rodape}>
-        <span className="rel-kicker">{bonus.kicker}</span>
-        <Faixa>{bonus.titulo}</Faixa>
-        <p className="rel-texto">{bonus.texto}</p>
-        {bonus.divergencia && <p className="rel-texto rel-destaque">{bonus.divergencia}</p>}
-        <Tabela className="rel-momentos" colunas={['Momento', 'O que acontece']} linhas={bonus.momentos} />
-        <div className="rel-caixa">
-          <h3>O que esta degustação não é</h3>
-          <p>{bonus.naoE}</p>
-        </div>
-        {onAceite && (
-          <div className="rel-aceite">
-            <h3>{bonus.aceite.titulo}</h3>
-            <p className="rel-texto">{bonus.aceite.texto}</p>
-            <button type="button" className="rel-botao" onClick={onAceite}>
-              {bonus.aceite.botao}
-            </button>
-            <p className="rel-nota">O cartão é cadastrado num ambiente de pagamento seguro (Stripe). Para cancelar, use o botão "Gerenciar assinatura", em Conta › Assinatura, dentro do app.</p>
-          </div>
-        )}
-      </Pagina>
-    </div>
+  const aceite = doc.proximo.aceite;
+  const iniciar = onAceite && doc.proximo.semana && (
+    <>
+      <h3>{aceite.titulo}</h3>
+      <p>{aceite.texto}</p>
+      <p className="r2-nota">O cartão é cadastrado num ambiente de pagamento seguro (Stripe). Para cancelar, use o botão "Gerenciar assinatura", em Conta › Assinatura, dentro do app.</p>
+      <button type="button" className="ss-btn ss-btn-gold btn" style={{ marginTop: 20 }} onClick={onAceite}>
+        {aceite.botao}
+      </button>
+    </>
   );
+  return <RelatorioLeitura doc={doc} texto={texto} logo={{ escuro: '/marca/ec11-escuro.png', claro: '/marca/ec11.png' }} botao="ss-btn ss-btn-gold btn" onComplemento={onComplemento} complemento={complemento} fecho={iniciar} />;
 }
 
 // Relatório do consultor: 8 páginas, com códigos, só no console da EC11.

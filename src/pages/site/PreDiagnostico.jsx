@@ -169,7 +169,7 @@ export default function PreDiagnostico() {
 
   return (
     <SitePage title="PENN App · Pré-diagnóstico" cta={false}>
-      <SiteHero eyebrow="Pré-diagnóstico gratuito" title="Em três telas, as dores confirmadas da sua empresa." lede={meta?.intro || 'Responda pensando em como a empresa funciona hoje: não existe resposta errada, existe resposta útil.'} />
+      <SiteHero eyebrow="Pré-diagnóstico gratuito" title="Em três telas, os pontos cegos da sua empresa." lede={meta?.intro || 'Responda pensando em como a empresa funciona hoje: não existe resposta errada, existe resposta útil.'} />
       <section className="ss-section ss-paper">
         <div className="ss-wrap pd-wrap" ref={topo} tabIndex={-1}>
           {error && (
@@ -316,7 +316,7 @@ function Opcoes({ id, titulo, ajuda, esconderTitulo, opcoes, valor, onChange, er
   );
 }
 
-// Ao terminar, o cliente recebe o relatório no modelo da EC11 (6 páginas, layout escuro), com o aceite: criar a conta e cadastrar o cartão para os 7 dias grátis.
+// Ao terminar, o cliente recebe o relatório no modelo da EC11 (4 páginas e o anexo com as respostas), com o aceite: criar a conta e cadastrar o cartão para os 7 dias grátis.
 function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite }) {
   const { recomendado, faltaUmPasso, documento } = res.resultado;
   const area = meta.areas.find((a) => a.id === res.resultado.area);
@@ -339,7 +339,7 @@ function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite
       {res.conversaPedida ? (
         <div className="pd-card" role="status">
           <h2 className="pd-escolha-titulo">Combinado.</h2>
-          <p>A EC11 vai entrar em contato pelo WhatsApp que você informou para combinar a conversa. As suas dores confirmadas ficam guardadas: se quiser continuar depois, não precisa responder de novo.</p>
+          <p>A EC11 vai entrar em contato pelo WhatsApp que você informou para combinar a conversa. As suas respostas ficam guardadas: se quiser continuar depois, não precisa responder de novo.</p>
         </div>
       ) : (
         <>
@@ -357,7 +357,7 @@ function Resultado({ res, meta, contato, busy, onEscolher, onAtualizar, onAceite
                 </ul>
                 {o.id === 'penn' && (
                   <p className="pd-teste">
-                    {area ? `Teste de 7 dias no ${area.nome}, a área que trava o seu resultado. ` : '7 dias grátis. '}O cartão é pedido no início, mas a cobrança só começa no 8º dia; se cancelar antes, você não paga nada.
+                    {area ? `Teste de 7 dias no ${area.nome}. ` : '7 dias grátis. '}O cartão é pedido no início, mas a cobrança só começa no 8º dia; se cancelar antes, você não paga nada.
                   </p>
                 )}
                 <button className={`ss-btn btn ${o.id === recomendado ? 'ss-btn-ink' : 'pd-voltar'}`} disabled={busy} onClick={() => onEscolher(o.id)}>

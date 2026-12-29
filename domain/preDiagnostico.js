@@ -77,7 +77,7 @@ export const EMPRESA = {
   area: { texto: 'Em qual área você sente mais dificuldade hoje?', ajuda: 'Escolha a que mais incomoda hoje. Não precisa ser a mais grave, e sim a que tira o seu sono.', opcoes: OPCOES_AREA },
   sintoma: { titulo: 'Vamos pelos sintomas', texto: 'Qual destes quatro sintomas mais se parece com o seu dia a dia?', ajuda: 'Escolha só um.', opcoes: SINTOMAS.map((x) => x.texto) },
 };
-export const INTRO = 'São três telas. Responda pensando em como a empresa funciona hoje: não existe resposta errada, existe resposta útil. No final, você recebe um relatório com as dores confirmadas e a degustação de 7 dias na área que trava o seu resultado.';
+export const INTRO = 'São três telas. Responda pensando em como a empresa funciona hoje: não existe resposta errada, existe resposta útil. No final, você recebe um relatório com os seus pontos cegos e o primeiro passo para cada um.';
 export const CONSENTIMENTO = 'Autorizo o uso destas respostas para elaboração do meu pré-diagnóstico empresarial.';
 
 // Complemento: as 5 perguntas abertas de uma área, quando a dor declarada caiu em outra área que não a respondida.
@@ -99,11 +99,11 @@ export const AREAS_PENN = [
   { id: 'estrategia', rotina: 'constrói a direção da empresa com você: o tamanho do mercado com fonte, os concorrentes com preço, a meta de 12 meses e o que justifica o seu preço.', opera: 'diagnóstico 360, objetivo por área, árvore de metas, painel de números e ciclo de revisão.' },
 ].map((a) => ({ ...a, nome: areaPorId(a.id).nome, abre: `Um Gerente de IA atuando ${junto(a.id)}` }));
 export const DEGUSTACAO = {
-  kicker: 'Bônus especial',
+  kicker: 'Teste grátis',
   titulo: 'Sete dias de acesso ao Penn App, grátis para testar',
   momentos: [
     ['Dia 1', 'Acesso liberado'],
-    ['Dias 2 a 5', 'Uso livre, na operação da sua empresa'],
+    ['Dias 2 a 6', 'Uso livre, na operação da sua empresa'],
     ['Dia 7', 'Conversa sobre o que foi usado: a decisão é sua'],
   ],
   naoE: 'Não há resultado prometido, número garantido nem garantia de retorno.',
@@ -417,9 +417,13 @@ export function usaErp(respostas) {
 //   dor ampla, empresa estabelecida    -> Diagnóstico Consultivo
 //   dor de uma área                    -> PENN, teste de 7 dias com o gerente dessa área
 // A área que trava sai do achado, nunca da área marcada; sem achado de uma das 4 áreas, vale a dor declarada.
+// O achado só decide quando é de uma área de que o cliente falou: a da dor, a respondida ou a de um complemento.
 export function areaQueTrava(respostas, pontos) {
   const achado = pontos.find((p) => p.achado);
-  return (achado && areaDoSetor(achado.setor)) || areaDaDor(respostas) || respostas.areaId || null;
+  const doAchado = achado && areaDoSetor(achado.setor);
+  const dor = areaDaDor(respostas);
+  if (doAchado && (doAchado === dor || doAchado === respostas.areaId || respostas.complementos?.[doAchado]?.length)) return doAchado;
+  return dor || respostas.areaId || doAchado || null;
 }
 export function recomendar(respostas, pontos) {
   const porte = FATURAMENTO.indexOf(respostas.faturamento);
@@ -430,12 +434,11 @@ export function recomendar(respostas, pontos) {
   const marcada = areaPorId(respostas.areaId);
   const dorArea = areaPorId(areaDaDor(respostas));
   const diverge = Boolean(dorArea && marcada && dorArea.id !== marcada.id);
-  const disse = diverge
-    ? `Você marcou a área de ${marcada.nome}, mas a dor que você declarou é do ${dorArea.nome}: "${dor}". A degustação de 7 dias mostra, com números, se é isso mesmo; só então vale a pena investir.`
-    : `Você disse que "${dor}".`;
+  // Uma área só no texto para o cliente. A divergência entre a área marcada e a dor fica registrada para o consultor.
+  const disse = `Você disse que "${dor}".`;
   const urg = urgente(respostas);
-  const quem = !area ? 'o PENN' : area.id === 'estrategia' ? 'o capítulo de mercado e posicionamento do PENN' : `o gerente de ${area.nome} do PENN`;
-  // O fecho do relatório (handover): só a fala do cliente e, na divergência, "você marcou X, mas a dor é Y".
+  const quem = !area ? 'o PENN App' : area.id === 'estrategia' ? 'o capítulo de mercado do PENN Diagnóstico' : `o gerente de ${area.nome} do PENN App`;
+  // O fecho do relatório: só a fala do cliente.
   const fecho = pontos.length ? disse : '';
   const saida = (recomendado, rota, motivo) => ({ recomendado, rota, urgente: urg, area: area?.id || null, areaDeclarada: marcada?.id || null, areaDaDor: dorArea?.id || null, divergencia: diverge, fecho, motivo });
   if (pontos.length === 0)

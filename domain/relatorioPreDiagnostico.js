@@ -1,20 +1,26 @@
-// Relatórios do pré-diagnóstico PENN, conforme o prompt "Pré-diagnóstico PENN" da EC11 (27/12/2026), no layout escuro
-// do modelo da Zadok. Ordem de produção: primeiro o do CONSULTOR (8 páginas, com códigos), depois o do CLIENTE (6
-// páginas), derivado do consultor: mesma densidade de dados, na linguagem do cliente, sem código, um achado só.
-// Por fim, a LINHA DE APRENDIZADO, sem dado pessoal. Tudo determinístico (código testado, sem modelo): cada citação é a
-// resposta do cliente, sem paráfrase; o texto em volta é fixo por área. Nenhum valor em reais é estimado.
+// Relatórios do pré-diagnóstico PENN, conforme o prompt "Pré-diagnóstico PENN" da EC11 (27/12/2026) e a análise crítica
+// do relatório do cliente (28/12/2026). O do CONSULTOR (8 páginas, com códigos) é interno. O do CLIENTE tem 4 páginas e
+// um anexo com todas as respostas. Os dois saem da mesma leitura (leituraPreDiagnostico.js), em que cada resposta tem um
+// estado só. Por fim, a LINHA DE APRENDIZADO, sem dado pessoal. Tudo determinístico (código testado, sem modelo): cada
+// citação é um trecho literal da resposta. Nenhum valor em reais é estimado.
 //
 // Consultor: 1 capa · 2 divergência registrada · 3 matriz de dores · 4 leitura de funil e números ausentes ·
 //            5 achado silencioso · 6 degustação de 7 dias · 7 o que o instrumento errou · 8 linha de aprendizado.
-// Cliente:   1 capa com indicadores · 2 leitura executiva e inventário · 3 diagnóstico em tabela · 4 o que foi
-//            declarado e o que ficou sem número · 5 o achado e as quatro áreas · 6 sete dias de acesso ao Penn App.
+// Cliente:   1 capa, com a leitura principal e os pontos cegos · 2 pontos cegos em detalhe · 3 caminho recomendado, com
+//            uma área só · 4 próximo passo com a EC11 e o PENN · anexo com todas as respostas.
 import { semAcento } from './bancoCriticas.js';
-import { PERGUNTAS_AREA, FATURAMENTO, PENN_APP_TEXTO, DEGUSTACAO, ACEITE, areaPorId, quantificada, areaDaDor } from './preDiagnostico.js';
+import { FATURAMENTO, ACEITE, AREAS_PENN, areaPorId, quantificada, areaDaDor } from './preDiagnostico.js';
+import { lerPreDiagnostico, cita, ESTADOS } from './leituraPreDiagnostico.js';
 
 export const RODAPE = {
   lgpd: 'Documento Confidencial — Uso Restrito. Informações protegidas pela Lei nº 13.709/2018 (LGPD).',
   contato: 'ec11@ec11consultoria.com.br · (51) 99242-2707 · www.ec11consultoria.com.br',
   site: 'ec11consultoria.com.br',
+};
+// No relatório do cliente, o rodapé diz para que os dados servem e como pedir a exclusão.
+const RODAPE_CLIENTE = {
+  ...RODAPE,
+  lgpd: 'Usamos as suas respostas para elaborar este pré-diagnóstico. Para corrigir ou excluir os seus dados, escreva para ec11@ec11consultoria.com.br.',
 };
 
 // ——— Textos fixos por área ———
@@ -25,23 +31,10 @@ const FALTA = {
   estrategia: 'Falta uma direção por escrito: o tamanho do mercado, os concorrentes com preço e a meta de 12 meses.',
 };
 const EXPLICA = {
-  financeiro: 'O contador fecha o mês que já passou, mas não diz quanto você precisa faturar para não ter prejuízo. Sem esse número, não há como saber quanto dinheiro falta.',
+  financeiro: 'Sem saber quanto é preciso faturar para não ter prejuízo, não há como saber quanto dinheiro falta.',
   comercial: 'Quando a venda depende da memória, o cliente que não volta por conta própria se perde. Sem saber quantos orçamentos viram venda, não dá para ver em que etapa o cliente desiste.',
   marketing: 'Quem não aparece com regularidade é esquecido na região. Sem medir o que cada canal traz, não há como saber onde vale a pena investir.',
   estrategia: 'Sem conhecer o tamanho do mercado e o preço dos concorrentes, a direção é decidida no palpite. Sem uma meta de 12 meses, não há como saber se o ano foi bom.',
-};
-const MUDA = {
-  financeiro: 'É saber quanto custa manter a empresa funcionando e quanto vai entrar nos próximos 90 dias.',
-  comercial: 'É registrar o próximo passo de cada contato e retomar os orçamentos parados.',
-  marketing: 'É aparecer com regularidade e saber o que cada canal traz.',
-  estrategia: 'É ter a direção por escrito, com o mercado, os concorrentes e a meta de 12 meses.',
-};
-// Card de uma frase por área (cliente). A descrição das frentes aparece uma vez só no documento.
-const CARD = {
-  financeiro: 'Fecha o mês com as despesas separadas por tipo e mostra o caixa dos próximos 90 dias, o custo de cada item e quanto vender para não ter prejuízo.',
-  comercial: 'Busca clientes novos por ramo e região, prepara as mensagens, acompanha cada contato, etapa por etapa, até o fechamento e retoma as propostas paradas.',
-  marketing: 'Analisa o mercado e os concorrentes, monta a pauta e as postagens, responde às avaliações e mede o que cada publicação traz.',
-  estrategia: 'Mede o mercado com fonte, compara os preços dos concorrentes, define a meta de 12 meses e deixa claro o que justifica o seu preço.',
 };
 // Definição fechada das frentes (consultor), com as descrições que não podem sair erradas.
 export const FRENTES_PENN = {
@@ -56,7 +49,7 @@ export const FRENTES_PENN = {
   marketing: ['Agência virtual', 'Análise de mercado e concorrência', 'Pauta e postagens', 'Avatar', 'E-mail marketing', 'Medição de resultado'],
   estrategia: ['Cap 1 (mercado) e Cap 2 (proposta de valor)', 'Diagnóstico 360', 'Objetivo por área', 'Árvore de metas', 'Painel de KPI', 'Ciclo de revisão'],
 };
-// Degustação de 7 dias: uma área, um KPI. Dia 1 registro, dias 2 a 5 execução, dia 7 o número e a decisão.
+// Degustação de 7 dias: uma área, um KPI. Dia 1 registro, dias 2 a 6 execução, dia 7 o número e a decisão.
 export const DEGUSTACAO_AREA = {
   financeiro: {
     executa: 'Fluxo de 90 dias, DRE do mês e ponto de equilíbrio',
@@ -86,50 +79,16 @@ export const DEGUSTACAO_AREA = {
     ],
   },
   estrategia: {
-    executa: 'Capítulo 1 do PENN: mercado endereçável com fonte, 3 concorrentes com preço, meta dos 12 meses, mapa de atributos e prêmio de preço sustentado. Sem críticas operacionais',
+    executa: 'Capítulo 1 do PENN Diagnóstico: mercado endereçável com fonte, 3 concorrentes com preço, meta dos 12 meses, mapa de atributos e prêmio de preço sustentado. Sem críticas operacionais',
     kpi: 'Mercado em R$ e prêmio sustentado em proposta',
     momentos: [
-      'Acesso liberado: começa o Capítulo 1 do PENN, sobre o mercado da sua região.',
+      'Acesso liberado: começa o Capítulo 1 do PENN Diagnóstico, sobre o mercado da sua região.',
       'Uso livre: você levanta o mercado com fonte, 3 concorrentes com preço, a meta dos próximos 12 meses e o mapa do que o cliente valoriza.',
       'Conversa sobre o que foi usado: o tamanho do mercado e o preço que você consegue sustentar. A decisão de continuar é sua.',
     ],
   },
 };
 
-// ——— Frentes do bloco (uma por pergunta da Tela 2) ———
-// tile: rótulo do indicador na capa; numero: o número que a pergunta pede (null = a pergunta não pede número).
-const LACUNA = /\b(nao|nunca|nenhum|nenhuma|nada|sem|so|apenas|somente|olho|chute|estimad\w*|achismo|memoria|cabeca|depende|ninguem|as vezes|mais ou menos|acho|talvez|quando da)\b/;
-const f = (frente, tile, numero, custa, mudar, extra) => ({ frente, tile, numero, custa, mudar, extra });
-const FRENTES = {
-  financeiro: [
-    f('Controle do dinheiro', 'Controle', null, 'o resultado do mês depende de quem faz os lançamentos e de quando os faz.', 'todos os lançamentos registrados com data e valor.', /planilha|caderno|extrato|excel/),
-    f('Caixa', 'Caixa', 'Caixa dos próximos 90 dias', 'só se vê o saldo de hoje, não os próximos 90 dias.', 'a previsão do que entra e sai nas próximas semanas.', /saldo/),
-    f('Fechamento do mês', 'Fechamento', 'Dia do fechamento do mês', 'o resultado só é conhecido depois que o mês termina.', 'acompanhar o resultado durante o mês, com as despesas separadas por tipo.', /contador|dia 30|fim do mes|final do mes/),
-    f('Quanto custa operar', 'Ponto de equilíbrio', 'Ponto de equilíbrio', 'não se sabe quanto é preciso faturar para não ter prejuízo.', 'o ponto de equilíbrio calculado.'),
-    f('Preço e custo', 'Preço e custo', 'Custo real de cada item', 'a venda pode estar dando prejuízo sem que ninguém perceba.', 'o custo e o preço de cada item.', /concorrente|mercado|estima/),
-  ],
-  comercial: [
-    f('Controle dos clientes', 'Controle', null, 'o histórico de cada cliente fica na cabeça de alguém.', 'todos os contatos registrados num lugar só.', /whatsapp|caderno|planilha/),
-    f('Cliente novo', 'Clientes novos', 'Clientes novos em 90 dias e a origem', 'não se sabe de onde vêm os clientes nem quantos chegam.', 'o número de clientes novos e a origem de cada um.'),
-    f('Busca de cliente', 'Meta de contato', 'Meta semanal de contato', 'a chegada de clientes depende da sorte da semana.', 'uma meta semanal de contatos com clientes novos.', /indicacao/),
-    f('Registro e prazo', 'Registro', 'Prazo de resposta ao contato', 'o contato sem próximo passo esfria e se perde.', 'nome, próximo passo e prazo em cada contato.', /perde/),
-    f('Orçamento em venda', 'Orçamento em venda', 'Quantos orçamentos viram venda', 'a proposta parada é esquecida e ninguém a retoma.', 'quantos orçamentos viram venda e a retomada dos que ficaram parados.', /desaparece|some/),
-  ],
-  marketing: [
-    f('Presença', 'Presença', null, 'a empresa só aparece quando alguém se lembra de postar.', 'um responsável por cada canal, com rotina definida.'),
-    f('Quem entrega', 'Agência', null, 'paga-se pelo serviço sem conferir o que foi entregue.', 'as entregas conferidas todo mês.'),
-    f('Concorrente e canais', 'Concorrente', 'Preço do concorrente e custo por cliente', 'não se sabe quanto custa conquistar cada cliente.', 'o canal de origem de cada cliente e o que o concorrente faz.'),
-    f('Calendário', 'Calendário', 'Frequência de publicação', 'publicar só quando dá deixa a marca semanas sem aparecer.', 'uma pauta com frequência definida.'),
-    f('O que se mede', 'O que mede', 'O que cada publicação traz', 'não se sabe o que traz resultado e o que não traz.', 'o resultado de cada publicação e a resposta às avaliações.'),
-  ],
-  estrategia: [
-    f('Tamanho do mercado', 'Mercado', 'Clientes potenciais e gasto por ano', 'não se sabe até onde a empresa pode crescer.', 'quantos clientes existem na região, com fonte.'),
-    f('Concorrentes', 'Concorrentes', 'Preço dos 3 concorrentes', 'o preço é definido sem saber quanto cobram os concorrentes.', 'os 3 concorrentes diretos e os preços de cada um.'),
-    f('Meta de 12 meses', 'Meta de 12 meses', 'Meta de 12 meses em valor e em percentual', 'sem uma meta por escrito, não há como saber se o ano foi bom.', 'a meta de 12 meses em valor e em percentual.'),
-    f('O que o cliente valoriza', 'Atributos', null, 'investe-se no que o cliente talvez não valorize.', 'os 3 atributos que o cliente mais valoriza.'),
-    f('Preço e diferença', 'Preço', 'Diferença de preço para o concorrente', 'o cliente não vê o que justifica a diferença de preço.', 'o que justifica o seu preço, por escrito.'),
-  ],
-};
 // A dor reescrita em linguagem de ramo (aprendizado): nunca a frase literal do cliente.
 const DOR_PADRAO = {
   financeiro: 'não sabe quanto sobra nem quanto custa operar',
@@ -148,30 +107,16 @@ const OBJECOES = [
 
 const dataBR = (d) => (d ? new Date(d) : new Date()).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 const horaBR = (d) => (d ? new Date(d) : new Date()).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
-const cita = (t) => `«${String(t || '').trim().replace(/[.;]+$/, '')}»`;
 const curta = (t, max = 28) => {
-  const s = String(t || '').trim().split(/(?<=[.;!?])\s|\s—\s|\n/)[0].replace(/[.;]+$/, '');
-  return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, '')}…` : s;
+  const x = String(t || '').trim().split(/(?<=[.;!?])\s|\s—\s|\n/)[0].replace(/[.;]+$/, '');
+  return x.length > max ? `${x.slice(0, max).replace(/\s+\S*$/, '')}…` : x;
 };
 const temNumero = (t) => /\d/.test(String(t || '')) && !/^\s*(nao|não)\b/i.test(String(t || ''));
-export const temLacuna = (texto, extra) => {
-  const t = semAcento(String(texto || '')).toLowerCase();
-  if (!t) return false;
-  return LACUNA.test(t) || Boolean(extra && extra.test(t));
-};
-// Como cada frente é nomeada numa frase ("sobre o caixa, …").
-const SOBRE = {
-  'Controle do dinheiro': 'o controle do dinheiro', Caixa: 'o caixa', 'Fechamento do mês': 'o fechamento do mês', 'Quanto custa operar': 'o ponto de equilíbrio', 'Preço e custo': 'o preço e o custo',
-  'Controle dos clientes': 'o controle dos clientes', 'Cliente novo': 'os clientes novos', 'Busca de cliente': 'a busca de clientes', 'Registro e prazo': 'o registro dos contatos', 'Orçamento em venda': 'os orçamentos que viram venda',
-  Presença: 'a presença da marca', 'Quem entrega': 'quem entrega o marketing', 'Concorrente e canais': 'o concorrente e os canais', Calendário: 'o calendário de publicações', 'O que se mede': 'o que você mede',
-  'Tamanho do mercado': 'o tamanho do mercado', Concorrentes: 'os concorrentes', 'Meta de 12 meses': 'a meta de 12 meses', 'O que o cliente valoriza': 'o que o cliente valoriza', 'Preço e diferença': 'o preço',
-};
 // Primeira letra minúscula no meio da frase, sem mexer em nome próprio nem sigla (Instagram, CMV, DRE…).
 const minuscula = (t) => {
   const x = String(t || '').trim().replace(/\.$/, '');
   return /^(Instagram|Google|WhatsApp|Facebook|LinkedIn|TikTok|YouTube|[A-ZÀ-Ú]{2,}\b)/.test(x) ? x : x.replace(/^./, (c) => c.toLowerCase());
 };
-const artigo = (id) => (id === 'estrategia' ? 'o Planejamento Estratégico' : `o ${areaPorId(id).nome}`);
 const ordinal = (n) => `${n}ª`;
 export const nomeDeArquivo = (empresa, data, tipo) =>
   `pre-diagnostico_${semAcento(String(empresa || '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'empresa'}_${dataBR(data).replace(/\//g, '-')}_${tipo}`;
@@ -206,28 +151,16 @@ function analisar(respostas, res, ctx = {}) {
   const empresa = String(ctx.empresa || 'Sua empresa').trim();
   const oe = operacaoEquipe(respostas.tempoFuncionarios);
   const achado = res.pontos.find((p) => p.achado) || null;
-  const blocos = [[respostas.areaId, respostas, null]];
-  for (const [id, lista] of Object.entries(respostas.complementos || {})) for (const c of lista || []) blocos.push([id, c, c.respondente || null]);
-  const lacunas = [];
-  const funciona = [];
-  const numeros = [];
-  for (const [areaId, fonte, quem] of blocos) {
-    (FRENTES[areaId] || []).forEach((fr, i) => {
-      const pergunta = PERGUNTAS_AREA[areaId][i];
-      const resp = fonte[pergunta.id];
-      if (!resp) return;
-      const forte = LACUNA.test(semAcento(String(resp)).toLowerCase());
-      const item = { area: areaId, pergunta: pergunta.id, frente: fr.frente, declarou: cita(resp), custa: fr.custa, mudar: fr.mudar, quem, forte };
-      (temLacuna(resp, fr.extra) ? lacunas : funciona).push(item);
-      if (fr.numero) numeros.push({ area: areaId, pergunta: pergunta.id, pedido: fr.numero, resposta: cita(resp), comNumero: temNumero(resp) });
-    });
-  }
+  const leitura = lerPreDiagnostico(respostas, { area: trava });
+  const lacunas = leitura.itens
+    .filter((x) => x.estado === 'falta' || x.estado === 'parcial')
+    .map((x) => ({ area: x.area, pergunta: x.pergunta, frente: x.fr.frente, declarou: cita(x.resposta), custa: x.fr.provoca, mudar: x.fr.passo }))
+    .sort((x, y) => (y.area === trava) - (x.area === trava));
+  const numeros = leitura.itens.filter((x) => x.fr.numero).map((x) => ({ area: x.area, pergunta: x.pergunta, pedido: x.fr.numero, resposta: cita(x.resposta), comNumero: temNumero(x.resposta) }));
   numeros.push({ area: null, pergunta: 'f2', pedido: 'Custo do problema nos últimos 12 meses', resposta: cita(respostas.f2), comNumero: quantificada(respostas.f2) });
   numeros.push({ area: null, pergunta: 'f3', pedido: 'Horas por semana que isso consome', resposta: cita(respostas.f3), comNumero: /\d+\s*(h\b|hora)/i.test(respostas.f3 || '') });
-  lacunas.sort((a, b) => (b.area === trava) - (a.area === trava));
-  const fortes = [...lacunas].sort((a, b) => (b.area === trava) - (a.area === trava) || b.forte - a.forte);
   const ultimo = (res.complementos || []).slice(-1)[0];
-  return { trava, areaTrava: areaPorId(trava), empresa, oe, achado, lacunas, fortes, funciona, numeros, ultimo, versao: res.relatorio || 1, est: estagio(respostas, trava), dorArea: res.areaDaDor || areaDaDor(respostas) || null };
+  return { trava, areaTrava: areaPorId(trava), empresa, oe, achado, leitura, lacunas, numeros, ultimo, versao: res.relatorio || 1, est: estagio(respostas, trava), dorArea: res.areaDaDor || areaDaDor(respostas) || null };
 }
 
 // Encaminhamento depois da degustação (quem decide a profundidade é o consultivo).
@@ -361,7 +294,7 @@ export function relatorioConsultor(respostas, res, ctx = {}) {
         custoDeclarado && /^f[1-5]$/.test(p.ancora?.pergunta || '') && /financ/i.test(semAcento(p.setor)) ? custoDeclarado : '—',
       ]),
       vazio: 'Nenhuma crítica do ramo teve âncora nas respostas.',
-      frentes: a.lacunas.map((x) => [x.frente, x.declarou, `Custa hoje: ${x.custa} Teria de mudar: ${x.mudar}`]),
+      frentes: a.lacunas.map((x) => [x.frente, x.declarou, `${x.custa} Primeiro passo: ${x.mudar}`]),
     },
     numeros: {
       titulo: a.trava === 'comercial' ? 'Leitura de funil e números ausentes' : 'Números declarados e números ausentes',
@@ -384,7 +317,7 @@ export function relatorioConsultor(respostas, res, ctx = {}) {
       area: a.areaTrava?.nome || '—',
       executa: deg.executa,
       kpi: deg.kpi,
-      momentos: ['Dia 1', 'Dias 2 a 5', 'Dia 7'].map((q, i) => [q, deg.momentos[i]]),
+      momentos: ['Dia 1', 'Dias 2 a 6', 'Dia 7'].map((q, i) => [q, deg.momentos[i]]),
       frentes: FRENTES_PENN[a.trava],
       naoE: 'Não há resultado prometido, número garantido nem garantia de retorno.',
       encaminhamento: encaminhamento(res),
@@ -406,7 +339,8 @@ export function relatorioConsultor(respostas, res, ctx = {}) {
         ['data', aprendizado.data],
       ],
       proximos: [
-        'Enviar o relatório do cliente (6 páginas).',
+        'Enviar o relatório do cliente (4 páginas e o anexo com as respostas).',
+        ...(a.leitura.perguntas.length ? [`Perguntar na conversa: ${a.leitura.perguntas.join(' ')}`] : []),
         'Na conversa de convite, registrar quem decide sobre investimentos (isso nunca é perguntado no formulário).',
         `Degustação de 7 dias em ${a.areaTrava?.nome}: ${deg.kpi.toLowerCase()}.`,
         'Dia 7: conversa sobre o que foi usado; a decisão de continuar é do cliente.',
@@ -418,93 +352,76 @@ export function relatorioConsultor(respostas, res, ctx = {}) {
   };
 }
 
-// ——— Relatório do CLIENTE (6 páginas), derivado do consultor ———
+// ——— Relatório do CLIENTE (4 páginas e o anexo) ———
+// O próximo passo sai da rota calculada em recomendar(): uma oferta só, dita com a dor do cliente.
+function proximoPasso(res, area) {
+  const a = AREAS_PENN.find((x) => x.id === area.id);
+  const penn = area.id === 'estrategia' ? `O PENN Diagnóstico é a metodologia da EC11 para organizar a empresa e montar o planejamento. Nele, um Gerente de IA ${a.rotina}` : `O PENN App é o ecossistema da EC11 para planejar, executar e auditar o resultado. No ${area.nome}, um Gerente de IA ${a.rotina}`;
+  if (res.recomendado === 'penn') return { oferta: 'PENN App', titulo: `PENN App, começando ${area.id === 'estrategia' ? 'pelo PENN Diagnóstico' : `pelo ${area.nome}`}`, texto: penn };
+  if (res.recomendado === 'consultivo')
+    return { oferta: 'Diagnóstico Consultivo', titulo: 'Diagnóstico Consultivo da EC11', texto: 'A EC11 entrevista as pessoas de cada área, encontra a causa e o custo de cada dor e entrega um plano de ação com responsáveis e prazos.' };
+  if (res.rota === 'erp_primeiro')
+    return { oferta: 'Conversa de 30 minutos', titulo: 'Uma conversa de 30 minutos com a EC11', texto: `O primeiro passo é ter os números da empresa num sistema de gestão, e na conversa a EC11 mostra por onde começar. Com os números registrados, entra ${penn.replace('O PENN', 'o PENN').replace(' é ', ', ')}` };
+  return { oferta: 'Conversa de 30 minutos', titulo: 'Uma conversa de 30 minutos com a EC11', texto: `Presencial ou virtual, para olhar estes pontos com você e mostrar por onde começar. ${penn}` };
+}
+
 export function relatorioCliente(respostas, res, ctx = {}) {
-  const consultor = relatorioConsultor(respostas, res, ctx);
-  const a = consultor._base;
-  const { trava, areaTrava, empresa, oe, achado } = a;
-  const marcada = areaPorId(respostas.areaId);
-  const dorA = areaPorId(a.dorArea);
-  const bloco = FRENTES[respostas.areaId] || [];
-  const tiles = [
-    ['Operação', oe.operacao || curta(oe.bruto, 24)],
-    ['Equipe', oe.equipe || '—'],
-    ['Faturamento', respostas.faturamento ? `${respostas.faturamento.replace(/^Até/, 'até').replace(/^Acima/, 'acima')} por mês` : '—'],
-    ['Onde trava', areaTrava?.nome || '—'],
-    ...bloco.slice(0, 4).map((fr, i) => [fr.tile, curta(respostas[PERGUNTAS_AREA[respostas.areaId][i].id]) || '—']),
-  ];
-  const manchete = achado ? achado.critica.replace(/\.?$/, '.') : FALTA[trava];
-  const selo = a.versao > 1 && a.ultimo ? `${ordinal(a.versao)} versão, com o complemento do ${areaPorId(a.ultimo.area)?.nome}` : '';
-
-  const p1 = [
-    oe.operacao ? `A empresa ${empresa} tem ${oe.operacao} de operação.` : oe.bruto ? `Sobre o tempo de operação e a equipe, você respondeu: ${cita(oe.bruto)}.` : '',
-    oe.equipe === 'só você' ? 'Hoje, você toca o negócio sem equipe.' : oe.equipe ? `A equipe tem ${oe.equipe}.` : '',
-    respostas.descricao ? `Nas suas palavras, a empresa faz o seguinte: ${cita(respostas.descricao)}.` : '',
-    respostas.dor ? `Você deu nota ${respostas.dor} de 5 para a urgência do problema.` : '',
-    a.est.cliente,
-  ].filter(Boolean).join(' ');
-  const p2 = [
-    `O ponto central é a dor, descrita por você com estas palavras: ${cita(respostas.f1)}.`,
-    a.fortes.length ? `Nas perguntas da área, você respondeu: ${a.fortes.slice(0, 3).map((x) => `sobre ${SOBRE[x.frente] || x.frente.toLowerCase()}, ${x.declarou}`).join('; ')}.` : '',
-    FALTA[trava],
-  ].filter(Boolean).join(' ');
-  // Inventário de ativo: a pergunta 1 do bloco (o que existe hoje) e o que já funciona.
-  const inv = [];
-  const a1 = respostas.a1;
-  if (a1) inv.push([bloco[0]?.frente || 'Como controla hoje', cita(a1)]);
-  for (const x of a.funciona) if (!(x.pergunta === 'a1' && x.area === respostas.areaId)) inv.push([x.frente, x.declarou]);
-
-  const linhaDor = { frente: 'A maior dor', declarou: cita(respostas.f1), custa: 'o tempo e o dinheiro que essa dor consome não estão medidos em lugar nenhum.', mudar: MUDA[trava].replace(/^É /, '').replace(/^./, (c) => c.toLowerCase()) };
-  const linhas = [linhaDor, ...a.lacunas.map(({ frente, declarou, custa, mudar, quem }) => ({ frente, declarou, custa, mudar, quem }))].slice(0, 6);
-
-  const declarados = [
-    ['Faturamento por mês', respostas.faturamento || '—'],
-    ['Tempo de operação', oe.operacao || curta(oe.bruto, 24) || '—'],
-    ['Equipe', oe.equipe || '—'],
-    ...(respostas.dor ? [['Quanto dói hoje', `${respostas.dor} de 5`]] : []),
-    ...a.numeros.filter((x) => x.comNumero).map((x) => [x.pedido, x.resposta]),
-  ];
-  const semNumero = a.numeros.filter((x) => !x.comNumero).map((x) => [x.pedido, x.resposta]);
-
-  // O achado não repete a dor nem as respostas já citadas na leitura: cita a âncora e explica a consequência.
-  const ancora = achado?.ancora?.trecho && String(achado.ancora.trecho).trim() !== String(respostas.f1 || '').trim() ? achado.ancora : null;
-  const p5 = [
-    achado ? `O que mais pesa no seu resultado, e não aparece na dor que você descreveu, é este ponto: ${minuscula(achado.critica)}.` : '',
-    ancora ? `Ele aparece na sua resposta sobre ${ancora.sobre}: ${cita(ancora.trecho)}.` : '',
-    EXPLICA[trava],
-  ].filter(Boolean).join(' ');
-  const oQueMuda = res.faltaUmPasso ? '' : `O que muda o resultado não é mais esforço. ${MUDA[trava]} É isso que o ${areaTrava.nome} do Penn App organiza, com um Gerente de IA trabalhando ${trava === 'estrategia' ? 'junto com o dono' : `junto com o responsável pelo ${areaTrava.nome}`}.`;
+  const a = analisar(respostas, res, ctx);
+  const { trava, areaTrava, empresa, oe, leitura } = a;
+  const { pontos, caminho } = leitura;
+  const n = pontos.length;
+  const complemento = a.ultimo ? areaPorId(a.ultimo.area)?.nome : '';
+  const falta = res.faltaUmPasso ? areaPorId(res.faltaUmPasso.area)?.nome : '';
+  const proximo = proximoPasso(res, areaTrava);
   const deg = DEGUSTACAO_AREA[trava];
-
+  const nomes = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
   return {
     tipo: 'cliente',
-    paginas: 6,
+    modelo: 2,
+    paginas: 4,
     arquivo: nomeDeArquivo(empresa, ctx.coletaEm, 'cliente'),
-    capa: { kicker: 'Pré-diagnóstico empresarial', empresa, subtitulo: [respostas.ramo, `coleta em ${dataBR(ctx.coletaEm)}`, a.ultimo ? `complemento do ${areaPorId(a.ultimo.area)?.nome} em ${dataBR(a.ultimo.em)}` : ''].filter(Boolean).join(' · '), selo, manchete, tiles, preparadoPara: ctx.nome || '' },
-    leitura: {
-      nota: selo ? `${ordinal(a.versao)} versão: o primeiro relatório pediu o complemento do ${areaPorId(a.ultimo.area)?.nome}. As respostas chegaram em ${dataBR(a.ultimo.em)} e já estão incluídas aqui.` : '',
-      paragrafos: [p1, p2],
-      inventario: inv.slice(0, 5),
+    capa: {
+      kicker: 'Pré-diagnóstico empresarial',
+      empresa,
+      subtitulo: [respostas.ramo, `respostas de ${dataBR(ctx.coletaEm)}`].filter(Boolean).join(' · '),
+      perfil: [oe.operacao && `${oe.operacao} de operação`, oe.equipe, respostas.faturamento && `${respostas.faturamento.replace(/^Até/, 'até').replace(/^Acima/, 'acima')} por mês`].filter(Boolean).join(' · '),
+      selo: complemento ? `Atualizado com as suas respostas sobre o ${complemento}` : '',
+      manchete: leitura.frases.length ? `${empresa} ${leitura.frases.join(' e ')}.` : `A sua maior dor hoje: ${cita(respostas.f1)}.`,
+      resumo: n ? `Encontramos ${n} ${n === 1 ? 'ponto cego' : 'pontos cegos'} nas suas respostas. Leitura de 3 minutos.` : 'As suas respostas não apontaram um ponto cego claro. A conversa com a EC11 serve para encontrar a causa.',
+      preparadoPara: ctx.nome || '',
     },
-    diagnostico: { colunas: ['Frente', 'O que você declarou', 'O que isso custa hoje e o que teria de mudar'], linhas, nota: 'As citações reproduzem as palavras do respondente exatamente como foram escritas.' },
-    declarado: { titulo: 'O que foi declarado e o que ficou sem número', declarados, semNumero, nota: 'Sem número, não dá para saber o tamanho do problema. A degustação serve para trazer esse número.' },
-    achado: { titulo: manchete, paragrafos: [p5], oQueMuda },
-    areas: {
-      texto: PENN_APP_TEXTO,
-      cards: ['financeiro', 'comercial', 'marketing', 'estrategia'].map((id) => ({ id, titulo: areaPorId(id).nome, texto: CARD[id], trava: id === trava })),
-      fecho: `Hoje, a área que trava o seu resultado é ${artigo(trava)}.`,
-      faltaUmPasso: res.faltaUmPasso ? { area: res.faltaUmPasso.area, nome: areaPorId(res.faltaUmPasso.area)?.nome, texto: `Você respondeu às perguntas de ${marcada?.nome}, mas a dor que você declarou é do ${areaPorId(res.faltaUmPasso.area)?.nome}. Faltam as 5 perguntas do ${areaPorId(res.faltaUmPasso.area)?.nome}, que levam de 2 a 3 minutos.` } : null,
+    pontos: pontos.map((p) => ({ gravidade: p.gravidade, gravidadeNome: nomes[p.gravidade], titulo: p.titulo, provas: p.provas, provoca: p.provoca, passo: p.passo })),
+    tambem: leitura.tambem.map((p) => ({ titulo: p.titulo, passo: p.passo })),
+    caminho: {
+      titulo: `Comece ${trava === 'estrategia' ? 'pelo Planejamento Estratégico' : `pelo ${areaTrava.nome}`}`,
+      ponte: caminho.ponte,
+      provas: caminho.provas,
+      passos: caminho.passos,
+      areas: leitura.areas,
+      faltaUmPasso: falta ? { area: res.faltaUmPasso.area, nome: falta, texto: `Para confirmar este caminho, faltam as suas respostas sobre o ${falta}. São 5 perguntas, de 2 a 3 minutos.` } : null,
     },
-    bonus: {
-      kicker: DEGUSTACAO.kicker,
-      titulo: DEGUSTACAO.titulo,
-      texto: `Durante 7 dias, você usa as ferramentas do ${areaTrava.nome}, a área que trava o seu resultado, na operação da empresa ${empresa}. Você experimenta e decide depois: não é um projeto de implantação.`,
-      divergencia: res.divergencia && marcada && dorA ? `Você marcou a área de ${marcada.nome}, mas a dor que você declarou é do ${dorA.nome}. A degustação de 7 dias mostra, com números, se é isso mesmo; só então vale a pena investir.` : '',
-      momentos: ['Dia 1', 'Dias 2 a 5', 'Dia 7'].map((q, i) => [q, deg.momentos[i]]),
-      naoE: 'Não há resultado prometido, número garantido nem garantia de retorno.',
-      aceite: { ...ACEITE, link: ctx.whatsapp || '', numero: ctx.whatsapp ? formatarZap(ctx.whatsapp) : '' },
+    proximo: {
+      ...proximo,
+      // Cada dor com a parte da EC11 / PENN que cuida dela, sem repetir a mesma solução.
+      liga: pontos.reduce((l, p) => {
+        const igual = l.find((x) => x.solucao === p.solucao);
+        if (igual) igual.dores.push(p.titulo);
+        else l.push({ dores: [p.titulo], solucao: p.solucao });
+        return l;
+      }, []),
+      perguntas: leitura.perguntas.slice(0, 4),
+      semana: res.recomendado === 'penn' ? { titulo: `Os 7 dias de teste no ${areaTrava.nome}`, momentos: ['Dia 1', 'Dias 2 a 6', 'Dia 7'].map((q, i) => [q, deg.momentos[i]]), nota: 'O teste não promete resultado nem número. Ele mostra os números da sua empresa para você decidir.' } : null,
+      aceite: ACEITE,
     },
-    rodape: RODAPE,
+    anexo: {
+      titulo: 'Anexo: o que você respondeu',
+      nota: 'As citações reproduzem as suas palavras exatamente como foram escritas.',
+      grupos: [
+        { titulo: 'Sobre a empresa e a dor', linhas: [...(respostas.descricao ? [['O que a empresa faz', cita(respostas.descricao), ESTADOS.nota]] : []), ...leitura.fecho.map((x) => [x.frente, cita(x.resposta), ESTADOS[x.estado]]), ...(respostas.dor ? [['Quanto isso dói hoje', `${respostas.dor} de 5`, ESTADOS.nota]] : [])] },
+        ...[...new Set(leitura.itens.map((x) => x.area))].map((id) => ({ titulo: areaPorId(id).nome, linhas: leitura.itens.filter((x) => x.area === id).map((x) => [x.quem ? `${x.fr.frente} (${x.quem})` : x.fr.frente, cita(x.resposta), ESTADOS[x.estado]]) })),
+      ],
+    },
+    rodape: RODAPE_CLIENTE,
   };
 }
 
@@ -512,10 +429,4 @@ export function relatorioCliente(respostas, res, ctx = {}) {
 export function consultorParaApi(respostas, res, ctx) {
   const { _base, ...doc } = relatorioConsultor(respostas, res, ctx);
   return doc;
-}
-
-function formatarZap(link) {
-  const d = (String(link).match(/wa\.me\/(\d+)/) || [])[1] || '';
-  const n = d.replace(/^55/, '');
-  return n.length >= 10 ? `(${n.slice(0, 2)}) ${n.slice(2, n.length - 4)}-${n.slice(-4)}` : '';
 }

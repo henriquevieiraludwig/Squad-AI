@@ -58,7 +58,7 @@ export function SiteCta() {
     <section className="ss-cta">
       <div className="ss-wrap ss-cta-inner rv">
         <h2>Descubra o que a sua gestão ainda não está vendo.</h2>
-        <p>Responda três telas e receba as dores confirmadas da sua empresa, de graça.</p>
+        <p>Responda três telas e receba os pontos cegos da sua empresa, de graça.</p>
         <Link to={PRE_DIAGNOSTICO} className="ss-btn ss-btn-gold btn">
           Fazer o pré-diagnóstico grátis
         </Link>
@@ -86,7 +86,7 @@ export function SiteFooter() {
         <div className="ss-footer-top">
           <div className="ss-footer-brand">
             <PennLogo size={28} onDark />
-            <span>Metodologia de gestão com IA embarcada.</span>
+            <span>Ecossistema de gestão com IA embarcada.</span>
           </div>
           <div className="ss-footer-cols">
             <div>
