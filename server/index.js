@@ -49,7 +49,7 @@ import { startProcessos } from './processos.js';
 import { startConselhosAuto } from './conselhos-auto.js';
 import { createToken } from './routes/auth.js';
 import { partnerBaseUrl } from './brand.js';
-import { securityHeaders, httpsOnly, csrfGuard, apiRateLimit, inlineScriptHashes, limparEventoSentry } from './security.js';
+import { securityHeaders, httpsOnly, csrfGuard, corsDoSite, apiRateLimit, inlineScriptHashes, limparEventoSentry } from './security.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const VERSION = process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || 'dev';
@@ -77,6 +77,7 @@ export function createApp() {
   app.use(/^\/api\/agents\/\d+\/chat$/, express.json({ limit: '70mb' }));
   app.use(express.json({ limit: '1mb', verify: keepRaw }));
   app.use(cookieParser());
+  app.use(corsDoSite);
   app.use(csrfGuard);
   app.use(apiRateLimit());
 
@@ -138,6 +139,12 @@ export function createApp() {
   registerDashboardRoutes(app);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
+
+  // O site institucional e o pré-diagnóstico ficam no site oficial: com SITE_URL, as páginas antigas levam para lá.
+  if (process.env.SITE_URL) {
+    const site = process.env.SITE_URL.replace(/\/$/, '');
+    app.get(['/pre-diagnostico', '/pre-diagnostico/*'], (req, res) => res.redirect(302, site + req.originalUrl));
+  }
 
   if (existsSync(dist)) {
     app.use(express.static(dist, { maxAge: '1h', index: false }));

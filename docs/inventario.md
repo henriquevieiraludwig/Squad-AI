@@ -249,3 +249,14 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   - Console: botões "Relatório do consultor" e "Relatório do cliente" em cada pré-diagnóstico, com Baixar PDF.
   - Diferença do PDF da Zadok: o prompt pede o achado junto com as áreas (página 5) e uma página de "declarado e sem
     número" (página 4); segui o prompt, mantendo o visual do PDF.
+
+## Site separado do app (29/12/2026)
+- O site institucional saiu deste projeto: `/` leva ao login (`/entrar`). Ficam o login, o cadastro, os documentos
+  legais e o app. As páginas Home, Gestores, Como funciona, Segurança, Dúvidas e Contato foram removidas.
+- O pré-diagnóstico passa a morar no site oficial (repositório Penn-app-site), que usa a API pública
+  `/api/pre-diagnostico/*` deste app. CORS só para essas rotas e só para as origens do site
+  (`https://penn-app-site.onrender.com` + `SITE_ORIGINS`). `GET /api/pre-diagnostico/:token/cadastro` preenche o cadastro.
+- Com `SITE_URL` definido, `/pre-diagnostico` do app redireciona para o site. Sem ela, a página do app continua
+  funcionando (transição).
+- Endereço novo do app: serviço `pennapp` no Render (https://pennapp.onrender.com). Com `REDIRECIONAR_PARA`, um
+  serviço só redireciona (308) e não abre o banco nem roda tarefas.

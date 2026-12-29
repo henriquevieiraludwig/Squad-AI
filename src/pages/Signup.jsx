@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import AceiteTermos from '../components/AceiteTermos.jsx';
 import { useAuth } from '../auth.jsx';
 import { useBrand } from '../brand.jsx';
+import { api } from '../api.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -29,6 +30,13 @@ export default function Signup() {
   const plano = ['penn', 'consultivo'].includes(params.get('plano')) ? params.get('plano') : '';
   const [values, setValues] = useState({ name: vindo.nome || '', company: vindo.empresa || '', email: vindo.email || '', password: '', acceptTerms: false });
   const [fields, setFields] = useState({});
+  // Vindo do site oficial (outro endereço), o estado da navegação não vem: o token preenche o cadastro.
+  useEffect(() => {
+    if (!preDiagnostico || vindo.email) return;
+    api(`/pre-diagnostico/${encodeURIComponent(preDiagnostico)}/cadastro`)
+      .then(({ cadastro }) => setValues((v) => ({ ...v, name: v.name || cadastro.nome || '', company: v.company || cadastro.empresa || '', email: v.email || cadastro.email || '' })))
+      .catch(() => {});
+  }, [preDiagnostico]);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 

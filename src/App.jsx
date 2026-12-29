@@ -1,12 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import Signup from './pages/Signup.jsx';
 import { GuestOnly, RequireAuth, RequirePartner } from './auth.jsx';
-import Home from './pages/site/Home.jsx';
-import Gestores from './pages/site/Gestores.jsx';
-import ComoFunciona from './pages/site/ComoFunciona.jsx';
-import Seguranca from './pages/site/Seguranca.jsx';
-import Duvidas from './pages/site/Duvidas.jsx';
-import Contato from './pages/site/Contato.jsx';
 import PreDiagnostico, { PreDiagnosticoComplemento } from './pages/site/PreDiagnostico.jsx';
 import { Privacidade, Termos, PoliticaCookies, TransparenciaIA, Suboperadores, Cancelamento } from './pages/site/Legal.jsx';
 import PublicDashboard from './pages/PublicDashboard.jsx';
@@ -41,14 +35,10 @@ export default function App() {
       )}
       <Cookies />
       <Routes>
-        {/* Site do PENN App (empresa mãe EC11). Parceiros com marca própria vão direto ao login. */}
+        {/* O site institucional fica no site oficial: aqui, a entrada é o login. O pré-diagnóstico continua
+            disponível no app (e a API dele atende o site oficial); com SITE_URL, o servidor leva para o site. */}
+        <Route path="/" element={<Navigate to="/entrar" replace />} />
         {[
-          ['/', <Home />],
-          ['/gestores', <Gestores />],
-          ['/como-funciona', <ComoFunciona />],
-          ['/seguranca', <Seguranca />],
-          ['/duvidas', <Duvidas />],
-          ['/contato', <Contato />],
           ['/pre-diagnostico', <PreDiagnostico />],
           ['/pre-diagnostico/complemento/:area', <PreDiagnosticoComplemento />],
         ].map(([path, page]) => (

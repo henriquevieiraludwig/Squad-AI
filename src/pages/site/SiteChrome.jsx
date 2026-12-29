@@ -6,17 +6,11 @@ import { api } from '../../api.js';
 import { abrirPreferenciasCookies } from '../../components/Cookies.jsx';
 import './site.css';
 
-const NAV = [
-  ['Gestores', '/gestores'],
-  ['Como funciona', '/como-funciona'],
-  ['Segurança', '/seguranca'],
-  ['Dúvidas', '/duvidas'],
-];
+// O site institucional fica no site oficial; aqui só restam o pré-diagnóstico, os documentos legais e o login.
+const NAV = [];
 
 // Chamada principal do site: o Pré-Diagnóstico de três telas (formulário da EC11), que termina na escolha entre PENN, Consultivo e conversa.
 export const PRE_DIAGNOSTICO = '/pre-diagnostico';
-export const CONTATO = '/contato';
-export const VER_APP = '/#dia-a-dia';
 
 // Título da aba e rolagem: topo ao trocar de página, ou até a seção da âncora ("/#dia-a-dia").
 export function useSitePage(title) {
@@ -38,7 +32,7 @@ export function SiteHeader() {
   return (
     <header className="ss-header a-in">
       <div className="ss-wrap ss-header-inner">
-        <PennLogo to="/" size={28} />
+        <PennLogo to="/entrar" size={28} />
         <nav aria-label="Páginas" className="ss-nav">
           {NAV.map(([label, to]) => (
             <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>
@@ -92,24 +86,11 @@ export function SiteFooter() {
         <div className="ss-footer-top">
           <div className="ss-footer-brand">
             <PennLogo size={28} onDark />
-            <span>Gestores de IA para a sua empresa.</span>
+            <span>Metodologia de gestão com IA embarcada.</span>
           </div>
           <div className="ss-footer-cols">
             <div>
-              <span>Produto</span>
-              <Link to="/gestores">Gestores</Link>
-              <Link to="/como-funciona">Como funciona</Link>
-              <Link to={VER_APP}>Demonstração</Link>
-            </div>
-            <div>
-              <span>Ajuda</span>
-              <Link to="/duvidas">Dúvidas</Link>
-              <Link to="/seguranca">Segurança</Link>
-              <Link to={CONTATO}>Fale com a EC11</Link>
-            </div>
-            <div>
-              <span>Empresa</span>
-              <Link to={CONTATO}>Contato</Link>
+              <span>Acesso</span>
               <Link to="/entrar">Entrar</Link>
             </div>
             <div>

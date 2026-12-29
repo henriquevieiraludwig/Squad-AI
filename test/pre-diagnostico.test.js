@@ -254,6 +254,10 @@ describe('pré-diagnóstico no site, escolha, cadastro e assinatura', () => {
     const r = await anon.post('/api/pre-diagnostico', { nome: 'Lia', email: 'lia@rest.com', telefone: '(11) 98888-7777', empresa: 'Restaurante da Lia', aceite: true, respostas: { ...RESP, a1: 'Usamos o VHSYS, a financeira lança todo dia' } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     token = r.body.token;
+    const cad = await anon.get(`/api/pre-diagnostico/${token}/cadastro`);
+    assert.equal(cad.status, 200);
+    assert.equal(cad.body.cadastro.email, 'lia@rest.com', 'o site oficial leva o token e o cadastro vem preenchido');
+    assert.equal((await anon.get('/api/pre-diagnostico/token-falso/cadastro')).status, 404);
     assert.ok(r.body.resultado.pontos.some((p) => p.critica === 'Margem de lucro desconhecida por produto' && p.achado));
     assert.ok(r.body.resultado.pontos.every((p) => p.codigo === undefined && p.notas === undefined), 'sem código de crítica na versão do cliente');
     assert.equal(r.body.aceite, null);

@@ -86,8 +86,26 @@ export function origemPermitida(req, origin) {
   return proprios.has(origin);
 }
 
+// Site oficial (outro endereço) usa a API pública do pré-diagnóstico: só essas rotas, só as origens do site.
+// SITE_ORIGINS: lista separada por vírgula; o site no Render já vem incluído. Sem cookie (o token vai na URL).
+const ROTAS_DO_SITE = /^\/api\/pre-diagnostico(\/|$)/;
+export const origensDoSite = () =>
+  new Set(['https://penn-app-site.onrender.com', ...String(process.env.SITE_ORIGINS || '').split(',')].map((x) => origemDe(x.trim())).filter(Boolean));
+export function corsDoSite(req, res, next) {
+  const origin = req.get('origin');
+  if (!origin || !ROTAS_DO_SITE.test(req.path) || !origensDoSite().has(origin)) return next();
+  res.set('Access-Control-Allow-Origin', origin);
+  res.set('Vary', 'Origin');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Max-Age', '600');
+  req.origemDoSite = true;
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+}
+
 export function csrfGuard(req, res, next) {
-  if (!INSEGUROS.has(req.method) || !req.path.startsWith('/api/') || SEM_ORIGEM.some((r) => r.test(req.path))) return next();
+  if (!INSEGUROS.has(req.method) || !req.path.startsWith('/api/') || SEM_ORIGEM.some((r) => r.test(req.path)) || req.origemDoSite) return next();
   const site = req.get('sec-fetch-site');
   const origin = req.get('origin');
   // Navegadores mandam Origin em todo POST entre sites; clientes sem navegador (testes, scripts) não mandam.

@@ -21,3 +21,24 @@ describe('redirecionamento do endereço antigo', () => {
     }
   });
 });
+
+describe('site oficial usa a API do pré-diagnóstico (CORS)', async () => {
+  const { corsDoSite } = await import('../server/security.js');
+  const chamar = (path, origin, method = 'POST') => {
+    const headers = {};
+    const req = { path, method, get: (k) => (k.toLowerCase() === 'origin' ? origin : undefined) };
+    const res = { statusCode: 200, set: (k, v) => (headers[k] = v), status(c) { this.statusCode = c; return this; }, end() { this.fim = true; } };
+    let seguiu = false;
+    corsDoSite(req, res, () => (seguiu = true));
+    return { headers, res, seguiu, req };
+  };
+  it('libera só as rotas do pré-diagnóstico e só a origem do site', () => {
+    const ok = chamar('/api/pre-diagnostico', 'https://penn-app-site.onrender.com');
+    assert.equal(ok.headers['Access-Control-Allow-Origin'], 'https://penn-app-site.onrender.com');
+    assert.equal(ok.req.origemDoSite, true);
+    const pre = chamar('/api/pre-diagnostico/abc/escolha', 'https://penn-app-site.onrender.com', 'OPTIONS');
+    assert.equal(pre.res.statusCode, 204);
+    assert.equal(chamar('/api/auth/login', 'https://penn-app-site.onrender.com').headers['Access-Control-Allow-Origin'], undefined, 'login não abre');
+    assert.equal(chamar('/api/pre-diagnostico', 'https://outro.com').headers['Access-Control-Allow-Origin'], undefined, 'outra origem não');
+  });
+});

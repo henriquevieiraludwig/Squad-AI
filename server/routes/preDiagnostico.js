@@ -238,6 +238,13 @@ export function registerPreDiagnosticoRoutes(app) {
   }));
 
   // A escolha: PENN ou Diagnóstico Consultivo. Segue para criar a conta com o plano escolhido.
+  // Cadastro vindo do site oficial: o token do pré-diagnóstico preenche nome, e-mail e empresa na criação da conta.
+  app.get('/api/pre-diagnostico/:token/cadastro', h(async (req, res) => {
+    if (!rateLimit({ key: `prediag-cadastro:${req.ip}`, max: 60, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas. Tente mais tarde.' });
+    const row = await db.get('SELECT nome, email, empresa FROM pre_diagnosticos WHERE token_hash = $1 AND cliente_org_id IS NULL', [hashToken(req.params.token)]);
+    if (!row) return res.status(404).json({ error: 'Pré-diagnóstico não encontrado ou já usado para criar uma conta.' });
+    res.json({ cadastro: { nome: row.nome, email: row.email || '', empresa: row.empresa } });
+  }));
   app.post('/api/pre-diagnostico/:token/escolha', h(async (req, res) => {
     if (!rateLimit({ key: `prediag-escolha:${req.ip}`, max: 30, windowMs: HOUR })) return res.status(429).json({ error: 'Muitas tentativas. Tente mais tarde.' });
     const opcao = req.body?.opcao;
