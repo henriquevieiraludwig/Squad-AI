@@ -42,7 +42,9 @@ export async function createSchedule(orgId, agentId, data, userId) {
 }
 
 // Verifica as tarefas que chegaram na hora e coloca na fila. Cada uma é reservada (próxima execução
-// já recalculada) antes de entrar na fila, então duas instâncias do servidor não executam a mesma.
+// já recalculada) antes de entrar na fila, então duas instâncias do servidor não executam a mesma: quem chega depois
+// já encontra o horário no futuro (ou a tarefa desligada). A reserva confere "ainda está vencida", e não o horário
+// exato: o Postgres guarda microssegundos e o Date do JavaScript só milissegundos, então a igualdade podia nunca bater.
 export async function enqueueDueSchedules(now = new Date()) {
   const due = await db.all(
     `SELECT * FROM agent_schedules WHERE active = true AND next_run_at IS NOT NULL AND next_run_at <= $1 ORDER BY next_run_at LIMIT 20`,
@@ -55,13 +57,13 @@ export async function enqueueDueSchedules(now = new Date()) {
     if (!horarios.has(s.org_id)) horarios.set(s.org_id, await horarioDaEmpresa(s.org_id));
     const abre = proximaAbertura(now, horarios.get(s.org_id));
     if (abre && abre.getTime() > now.getTime()) {
-      await db.run('UPDATE agent_schedules SET next_run_at = $2 WHERE id = $1 AND next_run_at = $3', [s.id, abre, s.next_run_at]);
+      await db.run('UPDATE agent_schedules SET next_run_at = $2 WHERE id = $1 AND active = true AND next_run_at <= $3', [s.id, abre, now]);
       continue;
     }
     const next = nextRunAt(s, now);
     const claimed = await db.get(
-      `UPDATE agent_schedules SET next_run_at = $2, active = $3 WHERE id = $1 AND next_run_at = $4 RETURNING id`,
-      [s.id, next, s.frequency === 'uma_vez' ? false : s.active, s.next_run_at],
+      `UPDATE agent_schedules SET next_run_at = $2, active = $3 WHERE id = $1 AND active = true AND next_run_at <= $4 RETURNING id`,
+      [s.id, next, s.frequency === 'uma_vez' ? false : s.active, now],
     );
     if (!claimed) continue;
     await enqueue('tarefa_agendada', { scheduleId: s.id });

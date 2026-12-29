@@ -86,6 +86,28 @@ describe('tarefas agendadas', () => {
     assert.match(mail.text, /2 reuniões/);
   });
 
+  it('duas instâncias ao mesmo tempo: só uma reserva a tarefa vencida; fora do horário, adia', async () => {
+    const { db } = await import('../server/db.js');
+    const { enqueueDueSchedules } = await import('../server/schedules.js');
+    const pendentes = async () => (await db.get("SELECT COUNT(*)::int AS n FROM jobs WHERE kind = 'tarefa_agendada' AND status = 'pendente'")).n;
+    const antes = (await db.get('SELECT next_run_at FROM agent_schedules WHERE id = $1', [scheduleId])).next_run_at;
+    const vencer = () => db.run(`UPDATE agent_schedules SET next_run_at = '2027-01-05T11:00:00.123456Z' WHERE id = $1`, [scheduleId]);
+
+    await vencer();
+    const quarta10h = new Date('2027-01-06T13:00:00Z');
+    const feitas = await Promise.all([enqueueDueSchedules(quarta10h), enqueueDueSchedules(quarta10h), enqueueDueSchedules(quarta10h)]);
+    assert.equal(feitas.reduce((a, b) => a + b, 0), 1);
+    assert.equal(await pendentes(), 1);
+    await db.run("DELETE FROM jobs WHERE kind = 'tarefa_agendada' AND status = 'pendente'");
+
+    await vencer();
+    const quarta3h = new Date('2027-01-06T06:00:00Z');
+    assert.equal(await enqueueDueSchedules(quarta3h), 0);
+    assert.ok((await db.get('SELECT next_run_at FROM agent_schedules WHERE id = $1', [scheduleId])).next_run_at > quarta3h, 'adiada para a abertura');
+    assert.equal(await pendentes(), 0);
+    await db.run('UPDATE agent_schedules SET next_run_at = $2 WHERE id = $1', [scheduleId, antes]);
+  });
+
   it('dá para conversar com o agente na conversa da tarefa agendada', async () => {
     const s = (await ana.get('/api/schedules')).body.schedules[0];
     const convId = s.conversationId;

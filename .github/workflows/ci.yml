@@ -10,7 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # Com pgvector, como em produção: a busca por significado da base de conhecimento depende da extensão.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: squad
           POSTGRES_PASSWORD: squad
