@@ -40,6 +40,12 @@ const RESP = {
 const ler = (x = {}) => lerRespostas({ ...RESP, ...x });
 
 describe('pré-diagnóstico: motor', () => {
+  it('registro antigo sem a dor escrita ainda abre, sem citação vazia', () => {
+    const d = relatorioCliente({ area: 'Marketing' }, { area: 'marketing', pontos: [] }, { empresa: 'Empresa Teste' });
+    assert.match(d.capa.manchete, /^Falta saber/);
+    assert.doesNotMatch(JSON.stringify(d.capa), /“”/);
+  });
+
   it('segue o formulário: opções da lista, área escolhida ou pelo sintoma, 5 perguntas da área e o fecho', () => {
     assert.throws(() => ler({ ramo: 'Outra coisa' }), PreDiagnosticoError);
     assert.throws(() => ler({ f1: 'curto' }), PreDiagnosticoError);

@@ -386,7 +386,7 @@ export function relatorioCliente(respostas, res, ctx = {}) {
       subtitulo: [respostas.ramo, `respostas de ${dataBR(ctx.coletaEm)}`].filter(Boolean).join(' · '),
       perfil: [oe.operacao && `${oe.operacao} de operação`, oe.equipe, respostas.faturamento && `${respostas.faturamento.replace(/^Até/, 'até').replace(/^Acima/, 'acima')} por mês`].filter(Boolean).join(' · '),
       selo: complemento ? `Atualizado com as suas respostas sobre o ${complemento}` : '',
-      manchete: leitura.frases.length ? `${empresa} ${leitura.frases.join(' e ')}.` : `A sua maior dor hoje: ${cita(respostas.f1)}.`,
+      manchete: leitura.frases.length ? `${empresa} ${leitura.frases.join(' e ')}.` : String(respostas.f1 || '').trim() ? `A sua maior dor hoje: ${cita(respostas.f1)}.` : FALTA[trava] || FALTA.financeiro,
       resumo: n ? `Encontramos ${n} ${n === 1 ? 'ponto cego' : 'pontos cegos'} nas suas respostas. Leitura de 3 minutos.` : 'As suas respostas não apontaram um ponto cego claro. A conversa com a EC11 serve para encontrar a causa.',
       preparadoPara: ctx.nome || '',
     },
