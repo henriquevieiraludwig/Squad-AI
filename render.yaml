@@ -34,7 +34,7 @@ services:
       - key: ZERNIO_API_KEY
         sync: false # Zernio > API keys. Só no servidor: liga o Instagram das empresas (server/zernio/client.js)
       - key: ZERNIO_WEBHOOK_SECRET
-        sync: false # whsec_ devolvido ao criar o webhook da Zernio para /api/webhooks/zernio
+        sync: false # opcional: o servidor cadastra o webhook e guarda o segredo sozinho; preencha só para forçar um segredo
       - key: STRIPE_WEBHOOK_SECRET
         sync: false # Stripe > Developers > Webhooks > o endpoint /api/webhooks/stripe > Signing secret (whsec_)
       - key: STRIPE_PRICE_PENN

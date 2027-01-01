@@ -1739,4 +1739,14 @@ export const MIGRATIONS = [
     recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   ALTER TABLE zernio_eventos ENABLE ROW LEVEL SECURITY;`,
+  // Webhook da Zernio (01/01/2027): um por plataforma, cadastrado pelo próprio servidor. O segredo de assinatura é
+  // gerado aqui e guardado criptografado (ninguém copia segredo); a URL acompanha o endereço público do app.
+  `CREATE TABLE IF NOT EXISTS zernio_webhook (
+    id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    webhook_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    segredo_enc TEXT NOT NULL,
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE zernio_webhook ENABLE ROW LEVEL SECURITY;`,
 ];

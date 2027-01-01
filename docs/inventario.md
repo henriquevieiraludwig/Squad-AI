@@ -276,4 +276,7 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   `GET /api/instagram/posts/:id`, `POST /api/webhooks/zernio`. O navegador só vê o id interno da conta.
 - Gestores: ferramentas `instagram_listar_contas`, `instagram_publicar` (escrita, passa pelo gateway) e
   `instagram_conferir_post`. Nenhuma recebe o `accountId` da Zernio; a conta é escolhida pelo @ entre as da empresa.
+- Webhook: o servidor cadastra `/api/webhooks/zernio` ao subir (`server/zernio/webhook.js`), com segredo gerado e
+  guardado criptografado em `zernio_webhook`; acompanha o endereço público e desliga webhook v1 no mesmo endereço.
+  A equipe da plataforma refaz em `POST /api/plataforma/zernio/webhook`.
 - Releitura das contas a cada 6 horas (`server/zernio/sync.js`). Testes: `test/instagram-zernio.test.js`.

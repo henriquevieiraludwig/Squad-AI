@@ -11,6 +11,7 @@ import { registerOrgRoutes } from './routes/org.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerInstagramRoutes } from './routes/instagram.js';
 import { startZernioSync } from './zernio/sync.js';
+import { iniciarWebhook } from './zernio/webhook.js';
 import { registerScheduleRoutes } from './routes/schedules.js';
 import { registerDashboardRoutes } from './routes/dashboards.js';
 import { registerPennRoutes } from './routes/penn.js';
@@ -202,6 +203,7 @@ export async function start() {
   startScheduler();
   startErpSync();
   startZernioSync();
+  iniciarWebhook();
   startProcessos();
   startConselhosAuto();
   startRetencao();

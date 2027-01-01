@@ -95,6 +95,9 @@ export const zernio = {
   listarContas: ({ profileId, platform, cursor }) => zernioRequest('GET', '/accounts', { query: { profileId, platform, cursor } }),
   criarPost: (body, idempotencyKey) => zernioRequest('POST', '/posts', { body, idempotencyKey }),
   lerPost: (postId) => zernioRequest('GET', `/posts/${encodeURIComponent(postId)}`),
+  listarWebhooks: (cursor) => zernioRequest('GET', '/webhooks', { query: { limit: 100, cursor } }),
+  criarWebhook: (body) => zernioRequest('POST', '/webhooks', { body, idempotencyKey: randomUUID() }),
+  atualizarWebhook: (id, body) => zernioRequest('PATCH', `/webhooks/${encodeURIComponent(id)}`, { body }),
 };
 
 // ---------- Assinatura dos webhooks (Standard Webhooks) ----------

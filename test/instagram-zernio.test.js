@@ -12,7 +12,7 @@ const SEGREDO = `whsec_${Buffer.alloc(32, 9).toString('base64')}`;
 
 // Zernio falsa (API v2): profiles, conexões, contas e posts em memória.
 function zernioFalsa() {
-  const z = { pedidos: [], perfis: [], conexoes: {}, contas: {}, posts: {}, seq: 0, extraDestino: false };
+  const z = { pedidos: [], webhooks: {}, perfis: [], conexoes: {}, contas: {}, posts: {}, seq: 0, extraDestino: false };
   const id = (p) => `${p}${++z.seq}`;
   const server = http.createServer((req, res) => {
     let raw = '';
@@ -51,6 +51,18 @@ function zernioFalsa() {
         const p = { id: id('post_'), status: body.scheduledFor ? 'scheduled' : 'publishing', content: body.content, mediaItems: body.mediaItems, platforms: pernas };
         z.posts[p.id] = p;
         return send(body.scheduledFor ? 201 : 202, p);
+      }
+      if (req.method === 'GET' && path === '/webhooks') return send(200, { data: Object.values(z.webhooks).map(({ secret, ...w }) => ({ ...w, hasSecret: Boolean(secret) })), pagination: { hasMore: false } });
+      if (req.method === 'POST' && path === '/webhooks') {
+        const w = { id: id('wh_'), payloadVersion: 2, isActive: true, ...body };
+        z.webhooks[w.id] = w;
+        const { secret, ...pub } = w;
+        return send(201, { ...pub, hasSecret: Boolean(secret), secret });
+      }
+      if (req.method === 'PATCH' && (m = path.match(/^\/webhooks\/(.+)$/))) {
+        Object.assign(z.webhooks[m[1]], body);
+        const { secret, ...pub } = z.webhooks[m[1]];
+        return send(200, { ...pub, hasSecret: Boolean(secret) });
       }
       if (req.method === 'GET' && (m = path.match(/^\/posts\/(.+)$/))) return z.posts[m[1]] ? send(200, z.posts[m[1]]) : send(404, { error: { code: 'not_found', message: 'Not found' } });
       send(404, { error: { code: 'not_found', message: `Sem rota ${req.method} ${path}` } });
@@ -268,6 +280,43 @@ describe('Instagram pela Zernio', () => {
     // A sincronização relê a conta na Zernio e limpa o pedido de reconexão.
     assert.equal((await ana.post('/api/instagram/sincronizar')).status, 200);
     assert.equal((await ana.get('/api/integrations')).body.providers.find((p) => p.id === 'instagram').reconectar, undefined);
+  });
+
+  it('o servidor cadastra o próprio webhook na Zernio, guarda o segredo criptografado e segue o endereço do app', async () => {
+    const { garantirWebhook } = await import('../server/zernio/webhook.js');
+    delete process.env.ZERNIO_WEBHOOK_SECRET;
+    try {
+      // Um webhook v1 feito à mão no painel, no mesmo endereço, é desligado.
+      Z.z.webhooks.wh_v1 = { id: 'wh_v1', url: 'https://app.penn.test/api/webhooks/zernio', events: ['post.published'], isActive: true, payloadVersion: 1 };
+      assert.deepEqual(await garantirWebhook({ url: 'http://sem-https.test/api/webhooks/zernio' }), { acao: 'sem_https', url: 'http://sem-https.test/api/webhooks/zernio' });
+      assert.equal((await garantirWebhook({ url: 'https://app.penn.test/api/webhooks/zernio' })).acao, 'criado');
+      assert.equal(Z.z.webhooks.wh_v1.isActive, false);
+      const criado = Object.values(Z.z.webhooks).find((w) => w.payloadVersion === 2);
+      assert.deepEqual(criado.events, ['post.published', 'post.failed', 'post.partial', 'account.connected', 'account.disconnected']);
+      assert.match(criado.secret, /^whsec_/);
+      const salvo = await P.db.get('SELECT * FROM zernio_webhook WHERE id = 1');
+      assert.ok(!salvo.segredo_enc.includes(criado.secret), 'segredo guardado criptografado');
+      assert.equal((await garantirWebhook({ url: 'https://app.penn.test/api/webhooks/zernio' })).acao, 'ok', 'sem mudança, nada é chamado');
+      // App mudou de endereço: o mesmo webhook passa para o novo, com o mesmo segredo.
+      assert.equal((await garantirWebhook({ url: 'https://pennapp.test/api/webhooks/zernio' })).acao, 'atualizado');
+      assert.equal(Object.values(Z.z.webhooks).filter((w) => w.payloadVersion === 2).length, 1);
+      assert.equal(criado.url, 'https://pennapp.test/api/webhooks/zernio');
+      // O evento assinado com o segredo guardado é aceito; com o antigo do ambiente, não.
+      const corpo = JSON.stringify({ id: 'evt_teste', type: 'webhook.test', apiVersion: 2, data: { object: {} } });
+      const enviar = (headers) =>
+        new Promise((resolve) => {
+          const req = http.request({ host: '127.0.0.1', port: P.port, path: '/api/webhooks/zernio', method: 'POST', headers: { Host: 'plataforma.test', 'Content-Type': 'application/json', ...headers } }, (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          });
+          req.end(corpo);
+        });
+      assert.equal(await enviar(assinar(corpo, { id: 'evt_teste', segredo: criado.secret })), 200);
+      assert.equal(await enviar(assinar(corpo, { id: 'evt_teste' })), 400);
+      assert.equal((await ana.post('/api/plataforma/zernio/webhook')).status, 403, 'só a equipe da plataforma');
+    } finally {
+      process.env.ZERNIO_WEBHOOK_SECRET = SEGREDO;
+    }
   });
 
   it('o gestor de IA publica só pelo gateway, sem escolher o accountId, e o pedido espera aprovação', async () => {

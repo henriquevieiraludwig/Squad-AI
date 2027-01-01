@@ -7,6 +7,7 @@ import { enqueue } from '../jobs.js';
 import { PUBLIC_URL } from '../connectors/http.js';
 import { platformReady } from '../connectors/index.js';
 import { ZernioError, assinaturaValida, semSegredo } from '../zernio/client.js';
+import { segredoDoWebhook, garantirWebhook } from '../zernio/webhook.js';
 import {
   iniciarConexao,
   concluirRetorno,
@@ -103,10 +104,16 @@ export function registerInstagramRoutes(app) {
     res.json({ post: await conferirPostDaEmpresa(req.user.orgId, Number(req.params.id)) });
   }));
 
+  // Equipe da plataforma: cadastra de novo (ou confere) o webhook da Zernio, sem mostrar o segredo.
+  app.post('/api/plataforma/zernio/webhook', zh(async (req, res) => {
+    if (!req.user?.isPlatformAdmin) return res.status(403).json({ error: 'Esta ação é da equipe da plataforma.' });
+    res.json(await garantirWebhook());
+  }));
+
   // Webhook da Zernio: assinatura conferida no corpo cru, resposta rápida e processamento na fila (dedupe pelo id).
   app.post('/api/webhooks/zernio', h(async (req, res) => {
     const header = (n) => req.get(n);
-    if (!assinaturaValida(req.rawBody, header)) return res.status(400).json({ error: 'Assinatura inválida.' });
+    if (!assinaturaValida(req.rawBody, header, { segredo: await segredoDoWebhook() })) return res.status(400).json({ error: 'Assinatura inválida.' });
     const evento = req.body || {};
     if (!evento.id || !evento.type) return res.status(400).json({ error: 'Evento sem id ou tipo.' });
     await enqueue('zernio_evento', { evento: { id: evento.id, type: evento.type, data: { object: evento.data?.object || {} } } });
