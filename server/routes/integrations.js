@@ -54,6 +54,12 @@ export function registerIntegrationRoutes(app) {
         actionCount: actions.filter((a) => (p.via ? a.provider === p.via && a.service === SERVICE_OF[p.id] : a.provider === p.id)).length,
       };
       if (p.id === 'google' && featuresFor(req.partner).google_restricted) delete out.note;
+      // Instagram (Zernio): avisa no cartão quando alguma conta precisa ser reconectada.
+      if (p.id === 'instagram' && conn) {
+        const reconectar = await db.all("SELECT username FROM zernio_contas WHERE org_id = $1 AND ativa AND (needs_reconnection OR status <> 'connected')", [req.user.orgId]);
+        if (reconectar.length) out.reconectar = true;
+        if (reconectar.length) out.note = `Reconecte ${reconectar.map((c) => `@${c.username}`).join(', ')}: a Meta pediu uma nova autorização. Clique em Reconectar.`;
+      }
       // Endereço do webhook, token de verificação e falhas de entrega: só para quem administra as integrações.
       if (p.channel && conn && can(req.user, 'integracoes')) {
         out.webhookUrl = `${PUBLIC_URL}/api/webhooks/${p.id}/${conn.webhook_key}`;

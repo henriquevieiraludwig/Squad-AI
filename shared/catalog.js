@@ -90,6 +90,16 @@ const ALL_PROVIDERS = [
     monogram: 'C',
     summary: 'Usa a conexão do Google Workspace. O agente envia mensagens em espaços do Chat.',
   },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    group: 'comunicacao',
+    auth: 'oauth',
+    monogram: 'I',
+    summary: 'Conta profissional do Instagram da empresa: o Gerente de Marketing prepara os posts e a publicação passa pela aprovação da equipe.',
+    services: ['Publicações'],
+    note: 'A conta precisa ser profissional (Empresa ou Criador de conteúdo). A autorização é feita na Meta; a senha do Instagram não passa pelo PENN.',
+  },
 ];
 
 const str = (description) => ({ type: 'string', description });
@@ -517,6 +527,41 @@ const ALL_ACTIONS = [
     risk: 'write',
     description: 'Envia uma mensagem pelo bot do Telegram para uma conversa que já falou com o bot.',
     input_schema: obj({ chatId: str('ID da conversa no Telegram'), text: str('Texto da mensagem') }, ['chatId', 'text']),
+  },
+  {
+    id: 'instagram_listar_contas',
+    provider: 'instagram',
+    service: 'Publicações',
+    label: 'Ver as contas do Instagram da empresa',
+    risk: 'read',
+    description: 'Lista as contas do Instagram ligadas à empresa, com o @usuário e se cada uma pode publicar ou precisa ser reconectada. Use antes de publicar quando não souber qual conta usar.',
+    input_schema: obj({}, []),
+  },
+  {
+    id: 'instagram_publicar',
+    provider: 'instagram',
+    service: 'Publicações',
+    label: 'Publicar no Instagram',
+    risk: 'write',
+    description: 'Publica ou agenda um post no Instagram da empresa. Exige pelo menos uma imagem ou vídeo em endereço público https. Depois de enviar, o sistema relê o post na Zernio e devolve o status conferido: só diga que foi publicado se o status vier "publicado"; "agendado" ou "publicando" ainda não é publicado. Se der erro, conte o motivo como veio.',
+    input_schema: obj(
+      {
+        conta: str('@usuário da conta da empresa. Vazio quando a empresa tem uma só conta.'),
+        legenda: str('Texto do post (até 2.200 caracteres), com hashtags se fizer sentido.'),
+        midias: str('Endereços https das imagens ou vídeos, separados por espaço, na ordem do carrossel (até 10).'),
+        agendarPara: str('Data e hora para publicar, com fuso, ex.: 2027-01-10T09:00:00-03:00. Vazio publica agora.'),
+      },
+      ['legenda', 'midias'],
+    ),
+  },
+  {
+    id: 'instagram_conferir_post',
+    provider: 'instagram',
+    service: 'Publicações',
+    label: 'Conferir um post do Instagram',
+    risk: 'read',
+    description: 'Relê na Zernio um post enviado pela empresa e devolve o status atual (agendado, publicando, publicado, falhou) e o link quando publicado.',
+    input_schema: obj({ postId: str('Número do post devolvido por instagram_publicar.') }, ['postId']),
   },
 ];
 

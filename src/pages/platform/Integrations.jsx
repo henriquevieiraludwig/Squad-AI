@@ -12,6 +12,7 @@ import logoGoogleDrive from '../../assets/logos/google-drive.webp';
 import logoGoogleChat from '../../assets/logos/google-chat.webp';
 import logoWhatsapp from '../../assets/logos/whatsapp.webp';
 import logoTelegram from '../../assets/logos/telegram.webp';
+import logoInstagram from '../../assets/logos/instagram.svg';
 import logoGmail from '../../assets/logos/gmail.webp';
 import logoGoogleDocs from '../../assets/logos/google-docs.webp';
 import logoGoogleForms from '../../assets/logos/google-forms.webp';
@@ -53,7 +54,7 @@ const ERP_CARDS = [
   { id: 'netsuite', name: 'Oracle NetSuite', logo: logoNetsuite, wide: true, summary: 'Contas a pagar e a receber do NetSuite, por subsidiária e departamento.' },
   { id: 'totvs', name: 'TOTVS Protheus', logo: logoTotvs, wide: true, summary: 'Títulos financeiros do Protheus, com natureza e centro de custo.' },
 ];
-const PROVIDER_LOGOS = { whatsapp: logoWhatsapp, telegram: logoTelegram, slack: logoSlack };
+const PROVIDER_LOGOS = { whatsapp: logoWhatsapp, telegram: logoTelegram, slack: logoSlack, instagram: logoInstagram };
 const FAMILY = {
   microsoft: { account: 'Microsoft', members: 'Outlook, Teams, OneDrive e SharePoint' },
   google: { account: 'Google', members: 'Gmail, Agenda, Drive, Chat, Planilhas, Docs, Apresentações e Formulários' },
@@ -406,9 +407,17 @@ function IntegrationCard({ p, parent, agents, busy, confirming, onConnect, onAsk
               </button>
             </span>
           ) : (
-            <button className="btn btn-secondary btn-sm" onClick={onAskDisconnect}>
-              Desconectar
-            </button>
+            <span className="confirm-row">
+              {/* Instagram: reconectar ou ligar outra conta profissional da empresa. */}
+              {p.id === 'instagram' && (
+                <button className="btn btn-ghost btn-sm" onClick={onConnect} disabled={busy}>
+                  {p.reconectar ? 'Reconectar' : 'Conectar outra'}
+                </button>
+              )}
+              <button className="btn btn-secondary btn-sm" onClick={onAskDisconnect}>
+                Desconectar
+              </button>
+            </span>
           )
         ) : soon ? (
           <button className="btn btn-secondary btn-sm" disabled title="Integração em andamento">

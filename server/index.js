@@ -9,6 +9,8 @@ import { resolvePartner, ensureDefaultPartner } from './brand.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerOrgRoutes } from './routes/org.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerInstagramRoutes } from './routes/instagram.js';
+import { startZernioSync } from './zernio/sync.js';
 import { registerScheduleRoutes } from './routes/schedules.js';
 import { registerDashboardRoutes } from './routes/dashboards.js';
 import { registerPennRoutes } from './routes/penn.js';
@@ -134,6 +136,7 @@ export function createApp() {
   registerProcessosEmpresaRoutes(app);
   registerOrgRoutes(app);
   registerConexoesRoutes(app);
+  registerInstagramRoutes(app); // antes das rotas genéricas de /api/integrations/:provider
   registerIntegrationRoutes(app);
   registerScheduleRoutes(app);
   registerDashboardRoutes(app);
@@ -198,6 +201,7 @@ export async function start() {
   await startWorker();
   startScheduler();
   startErpSync();
+  startZernioSync();
   startProcessos();
   startConselhosAuto();
   startRetencao();

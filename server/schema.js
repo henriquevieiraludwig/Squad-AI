@@ -1670,4 +1670,73 @@ export const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS pre_diagnostico_aprendizado_org ON pre_diagnostico_aprendizado (org_id, ramo, data DESC);
   ALTER TABLE pre_diagnostico_aprendizado ENABLE ROW LEVEL SECURITY;`,
+  // Instagram pela Zernio (01/01/2027): um profile da Zernio por empresa, as tentativas de conexão (o retorno só vale
+  // para a tentativa da mesma empresa e pessoa), as contas ligadas, os posts com o resultado conferido e os eventos
+  // de webhook já processados. A chave da API da Zernio fica só no ambiente do servidor.
+  `CREATE TABLE IF NOT EXISTS zernio_perfis (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+    zernio_profile_id TEXT NOT NULL UNIQUE,
+    external_id TEXT NOT NULL UNIQUE,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE zernio_perfis ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS zernio_conexoes (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    connection_id TEXT NOT NULL UNIQUE,
+    platform TEXT NOT NULL DEFAULT 'instagram',
+    status TEXT NOT NULL DEFAULT 'awaiting_authorization',
+    return_origin TEXT NOT NULL DEFAULT '',
+    expira_em TIMESTAMPTZ NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS zernio_conexoes_org ON zernio_conexoes (org_id, criado_em DESC);
+  ALTER TABLE zernio_conexoes ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS zernio_contas (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    zernio_profile_id TEXT NOT NULL,
+    zernio_account_id TEXT NOT NULL UNIQUE,
+    platform TEXT NOT NULL,
+    username TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'connected',
+    platform_status TEXT NOT NULL DEFAULT 'active',
+    is_enabled BOOLEAN NOT NULL DEFAULT true,
+    needs_reconnection BOOLEAN NOT NULL DEFAULT false,
+    token_expires_at TIMESTAMPTZ,
+    ativa BOOLEAN NOT NULL DEFAULT true,
+    conectada_por INT REFERENCES users(id) ON DELETE SET NULL,
+    sincronizada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS zernio_contas_org ON zernio_contas (org_id, platform);
+  ALTER TABLE zernio_contas ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS zernio_posts (
+    id SERIAL PRIMARY KEY,
+    org_id INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    conta_id INT NOT NULL REFERENCES zernio_contas(id) ON DELETE CASCADE,
+    zernio_post_id TEXT UNIQUE,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    legenda TEXT NOT NULL DEFAULT '',
+    midias JSONB NOT NULL DEFAULT '[]',
+    agendado_para TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'enviando',
+    url_publicada TEXT,
+    erro TEXT,
+    pedido_por INT REFERENCES users(id) ON DELETE SET NULL,
+    verificado_em TIMESTAMPTZ,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS zernio_posts_org ON zernio_posts (org_id, criado_em DESC);
+  ALTER TABLE zernio_posts ENABLE ROW LEVEL SECURITY;
+  CREATE TABLE IF NOT EXISTS zernio_eventos (
+    event_id TEXT PRIMARY KEY,
+    tipo TEXT NOT NULL,
+    org_id INT REFERENCES organizations(id) ON DELETE CASCADE,
+    recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  ALTER TABLE zernio_eventos ENABLE ROW LEVEL SECURITY;`,
 ];

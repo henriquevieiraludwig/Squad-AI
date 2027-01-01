@@ -11,10 +11,10 @@ import { AREAS } from '../../shared/areas.js';
 describe('recorte do MVP', () => {
   it('roda sem a Fase 1', () => assert.equal(FASE1_LIGADA, false));
 
-  it('canais do MVP: Google, WhatsApp e Telegram entre as integrações', () => {
-    assert.deepEqual(PROVIDERS.filter((p) => !p.emBreve).map((p) => p.id), ['google', 'whatsapp', 'telegram']);
+  it('canais do MVP: Google, WhatsApp, Telegram e Instagram entre as integrações', () => {
+    assert.deepEqual(PROVIDERS.filter((p) => !p.emBreve).map((p) => p.id), ['google', 'whatsapp', 'telegram', 'instagram']);
     assert.deepEqual(PROVIDERS.filter((p) => p.emBreve).map((p) => p.id), ['microsoft', 'teams'], 'Microsoft só como vitrine');
-    assert.ok(ACTIONS.every((a) => ['google', 'whatsapp', 'telegram'].includes(a.provider)));
+    assert.ok(ACTIONS.every((a) => ['google', 'whatsapp', 'telegram', 'instagram'].includes(a.provider)));
   });
 
   it('arquitetura v2: os agentes do bloco Marketing voltaram; módulos da Fase 1 continuam de fora', () => {
@@ -53,8 +53,8 @@ describe('recorte do MVP (API)', () => {
     assert.deepEqual((await c.get(`/api/agents/${fin.body.agent.id}`)).body.tools, {}, 'ferramenta da Microsoft (Fase 1) descartada');
     const integ = (await c.get('/api/integrations')).body;
     const ativos = (lista) => lista.filter((p) => !p.comingSoon || p.id === 'telegram').map((p) => p.id);
-    assert.deepEqual(ativos((await cliente.get('/api/integrations')).body.providers), ['google', 'whatsapp', 'telegram']);
-    assert.deepEqual(ativos(integ.providers), ['google', 'whatsapp', 'telegram']);
+    assert.deepEqual(ativos((await cliente.get('/api/integrations')).body.providers), ['google', 'whatsapp', 'telegram', 'instagram']);
+    assert.deepEqual(ativos(integ.providers), ['google', 'whatsapp', 'telegram', 'instagram']);
     // Microsoft volta como vitrine "em breve": aparece, não conecta e não dá ferramenta.
     const ms = integ.providers.find((p) => p.id === 'microsoft');
     assert.equal(ms.comingSoon, true);

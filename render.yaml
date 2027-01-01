@@ -31,6 +31,10 @@ services:
         sync: false # só para chave de usuário (sk-ant-usr): ID do workspace (wrkspc_...)
       - key: STRIPE_SECRET_KEY
         sync: false # Stripe > Developers > API keys > Secret key (sk_test_ para testar, sk_live_ para vender)
+      - key: ZERNIO_API_KEY
+        sync: false # Zernio > API keys. Só no servidor: liga o Instagram das empresas (server/zernio/client.js)
+      - key: ZERNIO_WEBHOOK_SECRET
+        sync: false # whsec_ devolvido ao criar o webhook da Zernio para /api/webhooks/zernio
       - key: STRIPE_WEBHOOK_SECRET
         sync: false # Stripe > Developers > Webhooks > o endpoint /api/webhooks/stripe > Signing secret (whsec_)
       - key: STRIPE_PRICE_PENN

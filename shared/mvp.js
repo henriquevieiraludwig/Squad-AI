@@ -19,7 +19,7 @@ export const FASE1 = FASE1_LIGADA ? { gestores: [], modulos: [], telas: [], area
 
 // Canais e conectores do MVP: chat do sistema, Google (Gmail, Agenda, Drive, Planilhas), WhatsApp, Telegram
 // e e-mail transacional (o e-mail é do próprio sistema). Microsoft, Slack, Teams e Google Chat voltam na Fase 1.
-export const MVP_PROVIDERS = FASE1_LIGADA ? null : ['google', 'whatsapp', 'telegram'];
+export const MVP_PROVIDERS = FASE1_LIGADA ? null : ['google', 'whatsapp', 'telegram', 'instagram'];
 export const inMvpProvider = (id) => !MVP_PROVIDERS || MVP_PROVIDERS.includes(id);
 // Aparecem na tela de Integrações como "em breve": não conectam e não dão ferramentas aos gestores.
 export const MVP_EM_BREVE = FASE1_LIGADA ? [] : ['microsoft'];

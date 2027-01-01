@@ -10,14 +10,19 @@ import * as google from './google.js';
 import * as slack from './slack.js';
 import * as telegram from './telegram.js';
 import * as whatsapp from './whatsapp.js';
+import * as instagram from './instagram.js';
 
-export const connectors = { microsoft, google, slack, telegram, whatsapp };
+export const connectors = { microsoft, google, slack, telegram, whatsapp, instagram };
 export { ConnectorError };
 
 // O provedor está pronto para conectar? OAuth exige um app cadastrado (do parceiro ou da plataforma).
 export function platformReady(providerId, partner) {
   const c = connectors[providerId];
   if (!c) return { ready: false, missing: [] };
+  if (c.plataforma) {
+    const missing = c.plataforma.env.filter((k) => !process.env[k]);
+    return { ready: !missing.length, missing };
+  }
   if (c.oauth) {
     const cfg = oauthConfig(partner, providerId);
     const ready = Boolean(cfg.clientId && cfg.clientSecret);
@@ -116,7 +121,7 @@ export async function credentialsOfRow(row) {
   return creds;
 }
 
-const PROVIDER_NOMES = { google: 'Google Workspace', microsoft: 'Microsoft 365', whatsapp: 'WhatsApp', telegram: 'Telegram', slack: 'Slack' };
+const PROVIDER_NOMES = { instagram: 'Instagram', google: 'Google Workspace', microsoft: 'Microsoft 365', whatsapp: 'WhatsApp', telegram: 'Telegram', slack: 'Slack' };
 
 // Conta usada por uma ação: provedor que aceita conta pessoal e há uma pessoa por trás do pedido = conta dela
 // (decisão de 20/12/2026, sem cair para a da empresa). Sem pessoa (ex.: lead no canal da empresa) = conta da empresa.

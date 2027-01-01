@@ -260,3 +260,20 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
   funcionando (transição).
 - Endereço novo do app: serviço `pennapp` no Render (https://pennapp.onrender.com). Com `REDIRECIONAR_PARA`, um
   serviço só redireciona (308) e não abre o banco nem roda tarefas.
+
+## Instagram pela Zernio (01/01/2027)
+- API v2 da Zernio (`https://api.zernio.com/v2`); a v1 é legada (correções só até 07/03/2027).
+- `server/zernio/client.js`: único ponto que fala com a Zernio. Lê `ZERNIO_API_KEY` do ambiente, repete com segurança
+  (GET ou escrita com `Idempotency-Key`) em rede, 429 e 5xx, e registra só método, caminho, status e tempo.
+  Também confere a assinatura dos webhooks (Standard Webhooks, `ZERNIO_WEBHOOK_SECRET`).
+- `server/zernio/contas.js`: um profile por empresa (`externalId = penn_org_<org_id>`, procurado antes de criar),
+  conexão OAuth (`hostedSelection`), retorno conferido na Zernio (nunca pela URL), contas gravadas só se o profile
+  for o da empresa, publicação com `Idempotency-Key` e releitura do post (destino tem de ser só a conta da empresa;
+  senão o post fica "divergente"). Webhook: um efeito por id de evento; `account.disconnected` pede reconexão.
+- Tabelas: `zernio_perfis`, `zernio_conexoes`, `zernio_contas`, `zernio_posts`, `zernio_eventos` (todas com `org_id`).
+- Rotas: `POST /api/integrations/instagram/oauth`, `GET /api/instagram/retorno`, `GET /api/instagram/contas`,
+  `POST /api/instagram/sincronizar`, `DELETE /api/instagram/contas/:id`, `POST|GET /api/instagram/posts`,
+  `GET /api/instagram/posts/:id`, `POST /api/webhooks/zernio`. O navegador só vê o id interno da conta.
+- Gestores: ferramentas `instagram_listar_contas`, `instagram_publicar` (escrita, passa pelo gateway) e
+  `instagram_conferir_post`. Nenhuma recebe o `accountId` da Zernio; a conta é escolhida pelo @ entre as da empresa.
+- Releitura das contas a cada 6 horas (`server/zernio/sync.js`). Testes: `test/instagram-zernio.test.js`.
