@@ -138,6 +138,12 @@ describe('Instagram pela Zernio', () => {
     const contas = await P.db.all('SELECT * FROM zernio_contas WHERE org_id = $1', [orgA]);
     assert.deepEqual(contas.map((c) => [c.zernio_account_id, c.username, c.zernio_profile_id]), [['acc_acme_shop', 'acme_shop', perfil.id]]);
     assert.equal(String(contas[0].token_expires_at.toISOString()), '2027-03-01T00:00:00.000Z');
+    // Retorno repetido ao mesmo tempo (o navegador às vezes chega duas vezes): conclui uma vez só.
+    const conn1 = await conectar(ana);
+    autorizar(Z.z, conn1.id, 'acme_shop');
+    const duplos = await Promise.all([1, 2].map(() => ana.get(`/api/instagram/retorno?connectionId=${conn1.id}`)));
+    assert.ok(duplos.every((d) => /conectado=instagram/.test(d.headers.location)));
+    assert.equal((await P.db.get("SELECT count(*)::int AS n FROM audit_log WHERE org_id = $1 AND action = 'conectou o Instagram da empresa'", [orgA])).n, 2, 'uma auditoria por conexão, não por retorno');
     const card = (await ana.get('/api/integrations')).body.providers.find((p) => p.id === 'instagram');
     assert.equal(card.connected, true);
     assert.equal(card.accountLabel, '@acme_shop');

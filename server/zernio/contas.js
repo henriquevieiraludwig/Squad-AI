@@ -165,9 +165,13 @@ export async function concluirRetorno(query, sessao = null) {
     await db.run("UPDATE zernio_conexoes SET status = 'failed' WHERE id = $1", [row.id]);
     throw Object.assign(erro(`A conexão foi cancelada: ${semSegredo(query.error_message || query.error)}`, 400, 'cancelada'), { voltar });
   }
+  // O navegador pode chegar duas vezes ao mesmo tempo: só um pedido conclui a conexão; o outro só volta para a tela.
+  const reservado = await db.get("UPDATE zernio_conexoes SET status = 'concluindo' WHERE id = $1 AND status NOT IN ('connected', 'concluindo') RETURNING id", [row.id]);
+  if (!reservado) return { voltar, contas: await contasDaEmpresa(row.org_id) };
   try {
     return { voltar, contas: await concluirConexao(row) };
   } catch (err) {
+    await db.run("UPDATE zernio_conexoes SET status = 'awaiting_authorization' WHERE id = $1 AND status = 'concluindo'", [row.id]);
     throw Object.assign(err, { voltar });
   }
 }
