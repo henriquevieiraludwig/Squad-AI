@@ -10,6 +10,7 @@ import { ZernioError, assinaturaValida, semSegredo } from '../zernio/client.js';
 import { segredoDoWebhook, garantirWebhook } from '../zernio/webhook.js';
 import {
   iniciarConexao,
+  criarConvite,
   concluirRetorno,
   contasDaEmpresa,
   contaView,
@@ -46,8 +47,17 @@ export function registerInstagramRoutes(app) {
   app.post('/api/integrations/instagram/oauth', requireOrg('integracoes'), zh(async (req, res) => {
     if (!pronto(req, res)) return;
     if (!rateLimit({ key: `ig-conectar:${req.user.orgId}`, max: 10, windowMs: 60 * 60_000 })) return res.status(429).json({ error: 'Muitas tentativas de conexão. Tente mais tarde.' });
-    const r = await iniciarConexao({ orgId: req.user.orgId, userId: req.user.id, returnOrigin: originOf(req) });
+    const metodo = req.body?.metodo === 'facebook' ? 'facebook' : 'instagram';
+    const r = await iniciarConexao({ orgId: req.user.orgId, userId: req.user.id, returnOrigin: originOf(req), metodo });
     res.json(r.url ? { url: r.url } : { connected: true });
+  }));
+
+  // Link para o dono da conta conectar no aparelho dele (uso único, vale 7 dias). Mostrado só a quem pediu.
+  app.post('/api/instagram/convites', requireOrg('integracoes'), zh(async (req, res) => {
+    if (!pronto(req, res)) return;
+    if (!rateLimit({ key: `ig-convite:${req.user.orgId}`, max: 20, windowMs: 60 * 60_000 })) return res.status(429).json({ error: 'Muitos links gerados. Tente mais tarde.' });
+    const metodo = req.body?.metodo === 'facebook' ? 'facebook' : 'instagram';
+    res.status(201).json(await criarConvite({ orgId: req.user.orgId, userId: req.user.id, metodo }));
   }));
 
   app.delete('/api/integrations/instagram', requireOrg('integracoes'), zh(async (req, res) => {

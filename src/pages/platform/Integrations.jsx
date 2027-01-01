@@ -69,6 +69,7 @@ export default function Integrations({ user, notify, refreshSummary }) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('todas');
   const [connecting, setConnecting] = useState(null); // provedor com diálogo de token aberto
+  const [instagram, setInstagram] = useState(null); // escolha de como conectar o Instagram
   const [busy, setBusy] = useState(null);
   const [confirmOff, setConfirmOff] = useState(null);
   const [warning, setWarning] = useState(null);
@@ -269,7 +270,7 @@ export default function Integrations({ user, notify, refreshSummary }) {
               agents={data.agents}
               busy={busy === p.id}
               confirming={confirmOff === p.id}
-              onConnect={() => (p.auth === 'token' ? setConnecting(p) : connectOAuth(p))}
+              onConnect={() => (p.auth === 'token' ? setConnecting(p) : p.id === 'instagram' ? setInstagram(p) : connectOAuth(p))}
               onAskDisconnect={() => setConfirmOff(p.id)}
               onCancelDisconnect={() => setConfirmOff(null)}
               onDisconnect={() => disconnect(p)}
@@ -328,6 +329,8 @@ export default function Integrations({ user, notify, refreshSummary }) {
       </ul>
 
       {can(user, 'integracoes') && !DEMO && <ConexoesDaEquipe notify={notify} />}
+
+      {instagram && <InstagramDialog notify={notify} onClose={() => setInstagram(null)} />}
 
       {connecting && (
         <TokenDialog
@@ -431,6 +434,105 @@ function IntegrationCard({ p, parent, agents, busy, confirming, onConnect, onAsk
         )}
       </div>
     </li>
+  );
+}
+
+// Instagram: o login do Instagram usa a conta já aberta no navegador. Para conectar qualquer conta, entre pelo Facebook
+// (escolhe entre as contas ligadas às Páginas que você administra) ou mande um link para o dono da conta.
+const IG_OPCOES = [
+  { id: 'facebook', titulo: 'Escolher pelo Facebook', texto: 'Entre com o Facebook e escolha qualquer conta do Instagram ligada às Páginas que você administra. Use para as contas de clientes e de outras marcas.' },
+  { id: 'link', titulo: 'Enviar um link para o dono da conta', texto: 'Gera um link de uso único, válido por 7 dias. O dono abre no celular ou computador dele e autoriza; a conta aparece aqui sozinha.' },
+  { id: 'instagram', titulo: 'Entrar com o Instagram', texto: 'Usa a conta do Instagram aberta neste navegador. Para usar outra, saia do Instagram antes ou abra o PENN numa janela anônima.' },
+];
+
+function InstagramDialog({ onClose, notify }) {
+  const ref = useRef(null);
+  const [opcao, setOpcao] = useState('facebook');
+  const [loginDoLink, setLoginDoLink] = useState('facebook');
+  const [link, setLink] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+
+  async function continuar(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      if (opcao === 'link') {
+        const r = await api('/instagram/convites', { method: 'POST', body: { metodo: loginDoLink } });
+        setLink(r);
+        setBusy(false);
+        return;
+      }
+      const { url } = await api('/integrations/instagram/oauth', { method: 'POST', body: { metodo: opcao } });
+      window.location.href = url;
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby="ig-title">
+      <form onSubmit={continuar} noValidate>
+        <div className="dialog-head">
+          <h2 id="ig-title">Conectar Instagram</h2>
+          <p>A conta precisa ser profissional (Empresa ou Criador de conteúdo). A senha não passa pelo PENN.</p>
+        </div>
+        <div className="dialog-body">
+          {error && (
+            <div className="form-alert" role="alert">
+              {error}
+            </div>
+          )}
+          {link ? (
+            <>
+              <CopyField id="ig-link" label="Link de conexão" value={link.url} notify={notify} />
+              <p className="hint">
+                Mande este link só para o dono da conta: quem abrir pode ligar um Instagram a esta empresa. Vale uma vez
+                {link.expiraEm ? `, até ${formatDate(link.expiraEm)}` : ''}. Quando ele autorizar, a conta aparece nesta tela.
+              </p>
+            </>
+          ) : (
+            <fieldset className="field ig-choices">
+              <legend>Como conectar</legend>
+              {IG_OPCOES.map((o) => (
+                <label key={o.id} className={`ig-choice ${opcao === o.id ? 'is-selected' : ''}`}>
+                  <input type="radio" name="ig-opcao" value={o.id} checked={opcao === o.id} onChange={() => setOpcao(o.id)} />
+                  <span>
+                    <strong>{o.titulo}</strong>
+                    <span className="hint">{o.texto}</span>
+                  </span>
+                </label>
+              ))}
+              {opcao === 'link' && (
+                <div className="field">
+                  <label htmlFor="ig-login-link">Como o dono vai entrar</label>
+                  <Select id="ig-login-link" value={loginDoLink} onChange={(e) => setLoginDoLink(e.target.value)}>
+                    <option value="facebook">Pelo Facebook (conta ligada a uma Página)</option>
+                    <option value="instagram">Pelo Instagram</option>
+                  </Select>
+                </div>
+              )}
+            </fieldset>
+          )}
+        </div>
+        <div className="dialog-foot">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {link ? 'Fechar' : 'Cancelar'}
+          </button>
+          {!link && (
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy && <span className="spinner" aria-hidden="true" />}
+              {opcao === 'link' ? 'Gerar link' : 'Continuar'}
+            </button>
+          )}
+        </div>
+      </form>
+    </dialog>
   );
 }
 

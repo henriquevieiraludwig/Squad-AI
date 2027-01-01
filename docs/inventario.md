@@ -274,6 +274,9 @@ Planos de ação em cascata (`domain/planos.js`, `server/planos.js`, rotas em `s
 - Rotas: `POST /api/integrations/instagram/oauth`, `GET /api/instagram/retorno`, `GET /api/instagram/contas`,
   `POST /api/instagram/sincronizar`, `DELETE /api/instagram/contas/:id`, `POST|GET /api/instagram/posts`,
   `GET /api/instagram/posts/:id`, `POST /api/webhooks/zernio`. O navegador só vê o id interno da conta.
+- Formas de conectar (diálogo em Integrações): pelo Facebook (`loginMethod: facebook_login`, escolhe qualquer conta
+  ligada às Páginas que a pessoa administra), link de uso único para o dono da conta (`POST /api/instagram/convites`,
+  7 dias; a conta chega pelo webhook `account.connected`) ou pelo Instagram (conta aberta no navegador).
 - Gestores: ferramentas `instagram_listar_contas`, `instagram_publicar` (escrita, passa pelo gateway) e
   `instagram_conferir_post`. Nenhuma recebe o `accountId` da Zernio; a conta é escolhida pelo @ entre as da empresa.
 - Webhook: o servidor cadastra `/api/webhooks/zernio` ao subir (`server/zernio/webhook.js`), com segredo gerado e

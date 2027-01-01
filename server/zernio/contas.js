@@ -108,9 +108,14 @@ export async function sincronizarEmpresa(orgId) {
 
 // ---------- Conexão (OAuth do Instagram pela Zernio) ----------
 
-export async function iniciarConexao({ orgId, userId, returnOrigin }) {
+// Como a pessoa entra: 'instagram' (Instagram Login, usa a conta aberta no navegador) ou 'facebook' (Facebook Login:
+// escolhe qualquer conta do Instagram ligada às Páginas que ela administra).
+export const LOGIN = { instagram: 'instagram_login', facebook: 'facebook_login' };
+const loginDe = (metodo) => LOGIN[metodo] || LOGIN.instagram;
+
+export async function iniciarConexao({ orgId, userId, returnOrigin, metodo = 'instagram' }) {
   const profileId = await perfilDaEmpresa(orgId);
-  const login = await zernio.criarConexao({ profileId, platform: PLATAFORMA, redirectUrl: urlDeRetorno() });
+  const login = await zernio.criarConexao({ profileId, platform: PLATAFORMA, redirectUrl: urlDeRetorno(), loginMethod: loginDe(metodo) });
   if (!login?.id || login.profileId !== profileId) throw erro('A Zernio abriu a conexão em outro profile. Nada foi ligado.', 502, 'perfil_divergente');
   const expira = Date.parse(login.expiresAt) || Date.now() + VALIDADE_CONEXAO_MIN * 60_000;
   await db.run(
@@ -123,6 +128,17 @@ export async function iniciarConexao({ orgId, userId, returnOrigin }) {
   }
   if (!login.authUrl) throw erro('A Zernio não devolveu o endereço de autorização.', 502, 'sem_auth_url');
   return { url: login.authUrl };
+}
+
+// Link de uso único para o dono da conta conectar no aparelho dele. A conta cai no profile da empresa e chega aqui
+// pelo webhook account.connected (e pela releitura periódica), sempre conferida contra o profile.
+export const VALIDADE_CONVITE_DIAS = 7;
+export async function criarConvite({ orgId, userId, metodo = 'instagram' }) {
+  const profileId = await perfilDaEmpresa(orgId);
+  const c = await zernio.criarConvite({ profileId, platform: PLATAFORMA, loginMethod: loginDe(metodo), expiresInDays: VALIDADE_CONVITE_DIAS });
+  if (!c?.inviteUrl || c.profileId !== profileId) throw erro('A Zernio criou o link em outro profile. Nada foi enviado.', 502, 'perfil_divergente');
+  await audit({ orgId, actorType: 'pessoa', actorId: userId, action: 'gerou um link de conexão do Instagram', entity: 'integracao', after: { provider: 'instagram', login: loginDe(metodo), expiraEm: c.expiresAt } });
+  return { url: c.inviteUrl, expiraEm: c.expiresAt };
 }
 
 // Lê a conexão na Zernio (nunca os parâmetros da URL de retorno) e grava as contas que ela ligou.
@@ -334,8 +350,11 @@ export async function aplicarEvento(evento) {
     // Relê a conta em vez de confiar no corpo do evento; grava só se o profile for o da empresa.
     const profileId = (await db.get('SELECT zernio_profile_id FROM zernio_perfis WHERE org_id = $1', [orgId]))?.zernio_profile_id;
     if (profileId) {
-      await gravarConta(orgId, profileId, await zernio.lerConta(obj.id)).catch((err) => console.warn('[zernio] evento de conta ignorado:', err.code));
+      const antes = await db.get('SELECT ativa FROM zernio_contas WHERE zernio_account_id = $1 AND org_id = $2', [obj.id, orgId]);
+      const conta = await gravarConta(orgId, profileId, await zernio.lerConta(obj.id)).catch((err) => console.warn('[zernio] evento de conta ignorado:', err.code));
       await atualizarIntegracao(orgId);
+      // Conta nova pelo link do dono (ou pelo painel da Zernio): fica registrada na auditoria.
+      if (conta && !antes?.ativa) await audit({ orgId, actorType: 'sistema', actorLabel: 'Zernio (webhook)', action: 'conectou o Instagram da empresa', entity: 'integracao', after: { provider: 'instagram', contas: [`@${conta.username}`], via: 'link de conexão' } });
     }
   } else if (tipo === 'post.published' || tipo === 'post.failed' || tipo === 'post.partial') {
     const row = await db.get('SELECT * FROM zernio_posts WHERE zernio_post_id = $1 AND org_id = $2', [obj.id, orgId]);

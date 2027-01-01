@@ -12,7 +12,7 @@ const SEGREDO = `whsec_${Buffer.alloc(32, 9).toString('base64')}`;
 
 // Zernio falsa (API v2): profiles, conexões, contas e posts em memória.
 function zernioFalsa() {
-  const z = { pedidos: [], webhooks: {}, perfis: [], conexoes: {}, contas: {}, posts: {}, seq: 0, extraDestino: false };
+  const z = { pedidos: [], convites: [], webhooks: {}, perfis: [], conexoes: {}, contas: {}, posts: {}, seq: 0, extraDestino: false };
   const id = (p) => `${p}${++z.seq}`;
   const server = http.createServer((req, res) => {
     let raw = '';
@@ -35,8 +35,13 @@ function zernioFalsa() {
         return send(201, p);
       }
       if (req.method === 'POST' && path === '/connections') {
-        const c = { id: id('conn_'), platform: body.platform, profileId: body.profileId, status: 'awaiting_authorization', accountIds: [], authUrl: 'https://www.instagram.com/oauth/authorize?client_id=x', redirectUrl: body.redirectUrl };
+        const c = { id: id('conn_'), platform: body.platform, profileId: body.profileId, loginMethod: body.loginMethod, status: 'awaiting_authorization', accountIds: [], authUrl: 'https://www.instagram.com/oauth/authorize?client_id=x', redirectUrl: body.redirectUrl };
         z.conexoes[c.id] = c;
+        return send(201, c);
+      }
+      if (req.method === 'POST' && path === '/connections/invites') {
+        const c = { id: id('inv_'), platform: body.platform, profileId: body.profileId, loginMethod: body.loginMethod, status: 'pending', inviteUrl: `https://zernio.com/connect/invite/${z.seq}`, expiresAt: '2027-01-08T00:00:00.000Z' };
+        z.convites.push(c);
         return send(201, c);
       }
       if (req.method === 'GET' && (m = path.match(/^\/connections\/(.+)$/))) return z.conexoes[m[1]] ? send(200, z.conexoes[m[1]]) : send(404, { error: { code: 'not_found', message: 'Not found' } });
@@ -280,6 +285,34 @@ describe('Instagram pela Zernio', () => {
     // A sincronização relê a conta na Zernio e limpa o pedido de reconexão.
     assert.equal((await ana.post('/api/instagram/sincronizar')).status, 200);
     assert.equal((await ana.get('/api/integrations')).body.providers.find((p) => p.id === 'instagram').reconectar, undefined);
+  });
+
+  it('conecta qualquer conta: pelo Facebook (escolha entre as Páginas) ou por um link para o dono da conta', async () => {
+    const pelaFace = await ana.post('/api/integrations/instagram/oauth', { metodo: 'facebook' });
+    assert.equal(pelaFace.status, 200);
+    assert.equal(Object.values(Z.z.conexoes).at(-1).loginMethod, 'facebook_login');
+    assert.equal((await ana.post('/api/integrations/instagram/oauth', { metodo: 'qualquer' })).status, 200);
+    assert.equal(Object.values(Z.z.conexoes).at(-1).loginMethod, 'instagram_login', 'valor desconhecido cai no padrão');
+
+    const link = await ana.post('/api/instagram/convites', { metodo: 'facebook' });
+    assert.equal(link.status, 201, JSON.stringify(link.body));
+    assert.match(link.body.url, /^https:\/\/zernio\.com\/connect\/invite\//);
+    const convite = Z.z.convites.at(-1);
+    const perfilA = Z.z.perfis.find((p) => p.externalId === `penn_org_${orgA}`).id;
+    assert.deepEqual([convite.profileId, convite.loginMethod], [perfilA, 'facebook_login']);
+    assert.equal((await P.db.get("SELECT count(*)::int AS n FROM audit_log WHERE org_id = $1 AND action = 'gerou um link de conexão do Instagram'", [orgA])).n, 1);
+
+    // O dono autoriza pelo link: a conta cai no profile da Acme e chega pelo webhook account.connected.
+    Z.z.contas.acc_cliente_x = { id: 'acc_cliente_x', profileId: perfilA, platform: 'instagram', username: 'cliente_x', status: 'connected', platformStatus: 'active', isEnabled: true, needsReconnection: false, tokenExpiresAt: null };
+    const { aplicarEvento } = await import('../server/zernio/contas.js');
+    await aplicarEvento({ id: 'evt_link', type: 'account.connected', data: { object: { id: 'acc_cliente_x', type: 'account', profileId: perfilA, platform: 'instagram', username: 'cliente_x' } } });
+    const nova = await P.db.get("SELECT org_id FROM zernio_contas WHERE zernio_account_id = 'acc_cliente_x'");
+    assert.equal(nova.org_id, orgA);
+    assert.ok((await ana.get('/api/instagram/contas')).body.contas.some((c) => c.usuario === '@cliente_x'));
+    assert.ok(!(await beto.get('/api/instagram/contas')).body.contas.some((c) => c.usuario === '@cliente_x'), 'não aparece na outra empresa');
+    assert.equal((await P.db.get("SELECT count(*)::int AS n FROM audit_log WHERE org_id = $1 AND actor_label = 'Zernio (webhook)'", [orgA])).n, 1);
+    // Colaborador sem a função de integrações não gera link.
+    assert.equal((await P.client().post('/api/instagram/convites', {})).status, 401);
   });
 
   it('o servidor cadastra o próprio webhook na Zernio, guarda o segredo criptografado e segue o endereço do app', async () => {

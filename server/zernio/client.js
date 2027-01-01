@@ -88,8 +88,10 @@ export async function zernioRequest(method, path, { query, body, idempotencyKey 
 export const zernio = {
   listarPerfis: (externalId) => zernioRequest('GET', '/profiles', { query: { externalId } }),
   criarPerfil: ({ name, externalId }) => zernioRequest('POST', '/profiles', { body: { name, externalId }, idempotencyKey: `perfil-${externalId}` }),
-  criarConexao: ({ profileId, platform, redirectUrl }) =>
-    zernioRequest('POST', '/connections', { body: { profileId, platform, redirectUrl, hostedSelection: true }, idempotencyKey: randomUUID() }),
+  criarConexao: ({ profileId, platform, redirectUrl, loginMethod }) =>
+    zernioRequest('POST', '/connections', { body: { profileId, platform, redirectUrl, hostedSelection: true, ...(loginMethod ? { loginMethod } : {}) }, idempotencyKey: randomUUID() }),
+  criarConvite: ({ profileId, platform, loginMethod, expiresInDays }) =>
+    zernioRequest('POST', '/connections/invites', { body: { profileId, platform, loginMethod, expiresInDays }, idempotencyKey: randomUUID() }),
   lerConexao: (connectionId) => zernioRequest('GET', `/connections/${encodeURIComponent(connectionId)}`),
   lerConta: (accountId) => zernioRequest('GET', `/accounts/${encodeURIComponent(accountId)}`),
   listarContas: ({ profileId, platform, cursor }) => zernioRequest('GET', '/accounts', { query: { profileId, platform, cursor } }),
